@@ -1,10 +1,50 @@
 //! Public application facade consumed by the desktop and CLI.
 
-pub use lawkb_engine::{KbError, Result, SearchOutcome, SearchRequest};
+use std::path::Path;
+
+use lawkb_engine::retrieval::LocalHashEmbedding;
+pub use lawkb_engine::{
+    AuthorityStatus, BlockRevisionId, GenerationId, GenerationInfo, ImportOutcome, KbError,
+    NewDocument, Result, SearchOutcome, SearchRequest, SourceKind, StoredBlock, Workspace,
+};
 pub use lawkb_llm::{StreamEvent, Usage};
 
-/// Stable facade boundary.
-///
-/// Concrete workspace and generation use cases are attached by their feature branches.
-#[derive(Debug, Default)]
-pub struct KbApp;
+/// Stable facade used by both GPUI and CLI.
+pub struct KbApp {
+    workspace: Workspace,
+    embedding: LocalHashEmbedding,
+}
+
+impl KbApp {
+    pub fn open(root: impl AsRef<Path>) -> Result<Self> {
+        Ok(Self {
+            workspace: Workspace::open(root)?,
+            embedding: LocalHashEmbedding::default(),
+        })
+    }
+
+    pub fn import(&mut self, document: &NewDocument) -> Result<ImportOutcome> {
+        self.workspace.import_document(document)
+    }
+
+    pub async fn rebuild_index(&mut self) -> Result<GenerationId> {
+        self.workspace.rebuild_hybrid_index(&self.embedding).await
+    }
+
+    pub async fn search(&self, request: &SearchRequest) -> Result<SearchOutcome> {
+        self.workspace.search_hybrid(request, &self.embedding).await
+    }
+
+    pub async fn search_now(&self, query: &str, limit: usize) -> Result<SearchOutcome> {
+        let as_of = time::OffsetDateTime::now_utc().date();
+        self.search(&SearchRequest::new(query, limit, as_of)).await
+    }
+
+    pub fn show(&self, block_id: BlockRevisionId) -> Result<Option<StoredBlock>> {
+        self.workspace.block(block_id)
+    }
+
+    pub fn index_status(&self) -> Result<Option<GenerationInfo>> {
+        self.workspace.active_generation()
+    }
+}
