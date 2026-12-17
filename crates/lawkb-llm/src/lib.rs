@@ -1,24 +1,15 @@
 //! Pluggable generation backends.
 //!
-//! The generation layer is intentionally independent from storage and retrieval.
+//! This crate owns normalized generation types and provider adapters. It never
+//! reads a knowledge workspace or logs prompts, evidence, credentials, or model
+//! output. HTTP callers must obtain explicit user consent outside this crate.
 
-use serde::{Deserialize, Serialize};
+mod profile;
+mod sse;
+mod stream;
 
-#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
-pub enum StreamEvent {
-    Started {
-        model: String,
-    },
-    Delta(String),
-    Completed {
-        finish_reason: Option<String>,
-        usage: Option<Usage>,
-    },
-    Failed(String),
-}
-
-#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
-pub struct Usage {
-    pub input_tokens: Option<u64>,
-    pub output_tokens: Option<u64>,
-}
+pub use profile::{ChatBackend, ModelProfile, OutboundDataClass, ProfileError};
+pub use sse::{SseDecoder, SseError, SseEvent};
+pub use stream::{
+    ChatCompletionClient, ChatMessage, ChatRequest, ChatRole, LlmError, StreamEvent, Usage,
+};
