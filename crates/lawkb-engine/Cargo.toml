@@ -1,0 +1,19 @@
+[package]
+name = "lawkb-engine"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+uuid.workspace = true
+sha2.workspace = true
+hex.workspace = true
+time.workspace = true
+
+[lints]
+workspace = true
+

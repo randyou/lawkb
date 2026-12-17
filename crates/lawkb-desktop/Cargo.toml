@@ -1,0 +1,13 @@
+[package]
+name = "lawkb-desktop"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+lawkb-app = { path = "../lawkb-app" }
+
+[lints]
+workspace = true
+
