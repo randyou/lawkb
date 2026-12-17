@@ -1,0 +1,738 @@
+# Task List: Minimal Offline Legal Knowledge Base v0.1
+
+Source plan: [tasks/plan.md](plan.md)  
+Spec: [最小个人法律知识库架构设计 v0.2](../docs/architecture/minimal-hybrid-kb-design.md)
+
+> 约定：路径是实施时的建议位置，不是已存在代码。每个任务由一个 owner 在独立 worktree 完成；共享清单、公共枚举和 migration registry 由 Integrator 合并。任务关闭前必须勾选验收与验证项。
+
+## Ordered Index
+
+- [ ] FND-01 工程骨架与依赖方向检查
+- [ ] FND-02 Contract v1
+- [ ] VAL-01 法律小样与评测划分
+- [ ] VAL-02 LanceDB 技术验证
+- [ ] VAL-03 解析器与离线模型资源验证
+- [ ] FND-03 SQLite Schema v1 与迁移
+- [ ] AUTH-01 工作区、锁与不可变对象
+- [ ] ING-01 Worker 协议与主进程监督
+- [ ] ING-02 解析器适配与父子结构
+- [ ] ING-03 本地嵌入任务
+- [ ] AUTH-02 法律身份、版本与导入幂等
+- [ ] AUTH-03 笔记修订与稳定锚点
+- [ ] AUTH-04 墓碑、引用查询与回收
+- [ ] GEN-01 候选索引代际构建
+- [ ] GEN-02 校验、发布与固定版本读取
+- [ ] GEN-03 故障恢复与租约回收
+- [ ] RET-01 LanceDB 代际索引适配
+- [ ] RET-02 混合检索与确定性 RRF
+- [ ] RET-03 精确查找与时效过滤
+- [ ] RET-04 活动代际配置、降级与模式
+- [ ] ING-04 导入到候选索引的幂等流水线
+- [ ] BAK-01 权威快照备份与暂存恢复
+- [ ] EVA-01 评测运行器与报告
+- [ ] EVA-02 预留验收集的混合检索结论
+- [ ] APP-01 `KbApp` 深模块与 fakes
+- [ ] CLI-01 CLI 初始化、导入与状态
+- [ ] UI-01 GPUI 外壳与 fake 数据流
+- [ ] MOD-01 模型配置、凭据引用与外发同意
+- [ ] MOD-02 OpenAI-compatible HTTP/SSE 适配器
+- [ ] MOD-03 回答编排与来源成员边界
+- [ ] UI-02 GPUI 资料、检索、阅读与笔记
+- [ ] CLI-02 CLI 混合搜索、维护与备份
+- [ ] UI-03 GPUI 任务、恢复与降级状态
+- [ ] UI-04 GPUI 模型设置、流式问答与来源
+- [ ] EMB-01 可选内嵌模型 worker
+- [ ] REL-01 三平台离线构建与资源包
+- [ ] REL-02 跨进程、故障、隐私与性能总验收
+- [ ] REL-03 v0.1 发行说明、限制与回退手册
+
+## Phase 0 — Contracts and Fail-Fast Spikes
+
+### FND-01 工程骨架与依赖方向检查
+
+**Description:** 建立 Cargo workspace、六个包的最小空壳、共享 lint/format/test 入口和依赖方向检查。暂无业务实现。
+
+**Acceptance criteria:**
+- [ ] 根清单只声明 workspace 与统一配置，六个包依赖符合架构图；
+- [ ] 一条命令能列出/检查禁止依赖，例如 UI 直接依赖 LanceDB；
+- [ ] CI 至少运行 `fmt`、`clippy -D warnings`、workspace tests 和依赖检查。
+
+**Verification:**
+- [ ] `cargo test --workspace` 与依赖检查通过；
+- [ ] 人工确认 `lawkb-engine` 不依赖 GPUI/Clap/worker crate。
+
+**Dependencies:** None.  
+**Likely paths:** `Cargo.toml`, member `Cargo.toml`, CI config, dependency-check script.  
+**Estimated scope:** M.
+
+### FND-02 Contract v1
+
+**Description:** 定义跨车道稳定的 ID/修订/查询/命中/任务/错误/取消/流事件类型与内存 fake。只含最小行为，不泄漏 SQLite 行或供应商结构。
+
+**Acceptance criteria:**
+- [ ] 覆盖 work/version/unit/note revision、索引代际、`pending_index`、`needs_review`、`lexical-only`；
+- [ ] 错误可区分无效输入、缺失资源、锁忙、索引不可用、隐私拒绝和 worker 失败；
+- [ ] 序列化契约有版本号，结果不包含密钥或数据库实现类型。
+
+**Verification:**
+- [ ] 序列化 round-trip、错误映射与 fake 用例通过；
+- [ ] Retrieval、Ingest、Client、Models 各一名 agent 评审后冻结 v1。
+
+**Dependencies:** None.  
+**Likely paths:** `lawkb-engine/src/model/`, `lawkb-app/src/lib.rs`, contract tests.  
+**Estimated scope:** M.
+
+### VAL-01 法律小样与评测划分
+
+**Description:** 收集有来源且可合法用于本地测试的小批法规、案例、个人文书与不合格材料，冻结查询标签及调参/验收划分。
+
+**Acceptance criteria:**
+- [ ] 覆盖精确法规/条号、专名、口语化、否定例外、新旧法、法域不符、表格、扫描/损坏、无答案；
+- [ ] 每条查询写明期望单元/版本、允许结果和过滤标签；调参集与验收集互不重叠；
+- [ ] 测试夹具不提交法院凭据、真实敏感个人信息或无权再分发的材料。
+
+**Verification:**
+- [ ] 清单校验脚本确认查询 ID 唯一、标签/划分完整、来源许可有记录；
+- [ ] 人工复核至少一次冻结版本和校验和。
+
+**Dependencies:** None.  
+**Likely paths:** `tests/fixtures/`, fixture manifest, evaluation query files, source notes.  
+**Estimated scope:** M.
+
+### VAL-02 LanceDB 技术验证
+
+**Description:** 在隔离 spike 中验证锁定版本 LanceDB 的本地 FTS/向量/RRF、jieba 资源、过滤、表版本、跨句柄刷新和错误形态。
+
+**Acceptance criteria:**
+- [ ] 同一小样能输出 BM25/dense/RRF 名次与 explain，空臂和重复命中可观察；
+- [ ] 验证显式打开旧代际能读固定内容，其他进程提交后不会依赖自动刷新误读；
+- [ ] 记录可用 Rust API、资源/平台依赖、失败回退和锁定版本。
+
+**Verification:**
+- [ ] spike 测试覆盖同过滤、确定性、旧版本读取、索引重建；
+- [ ] 报告附命令、版本和输出；不通过则提出内部替换方案。
+
+**Dependencies:** None.  
+**Likely paths:** disposable spike crate/example, `docs/spikes/lancedb-report.md`.  
+**Estimated scope:** M.
+
+### VAL-03 解析器与离线模型资源验证
+
+**Description:** 用 VAL-01 材料比较 `docling.rs`/退路、固定一个本地嵌入模型并验证 CPU、许可、词典和离线包装。
+
+**Acceptance criteria:**
+- [ ] 记录各格式层级、表格、失败类型、内存、吞吐、Windows 构建和取消行为；
+- [ ] 选定模型/后端/量化/维度/最大输入及文件哈希，列清全部模型、词典和运行库；
+- [ ] 给出默认离线资源清单或明确 `lexical-only` 决定，不留实现时临场选择。
+
+**Verification:**
+- [ ] 在断网干净环境完成一次解析、嵌入和资源校验；
+- [ ] 许可/再分发核对与基准报告归档。
+
+**Dependencies:** VAL-01（可用临时小样先开始，冻结时改用 VAL-01）。  
+**Likely paths:** spike scripts, `docs/spikes/offline-resources.md`, resource manifest prototype.  
+**Estimated scope:** M.
+
+### FND-03 SQLite Schema v1 与迁移
+
+**Description:** 落表 work、source mapping、version、representation、object、legal unit、block revision、note/note revision/anchor、tombstone、task、index generation/lease 与关键约束。
+
+**Acceptance criteria:**
+- [ ] 唯一/外键/检查约束表达幂等键、唯一 active generation、未知值状态与墓碑；
+- [ ] 原文件对象不被行删除级联误删；迁移可空库创建、校验与失败回滚；
+- [ ] schema 版本和迁移日志可备份校验。
+
+**Verification:**
+- [ ] 空库迁移、重复迁移、约束冲突、回滚测试通过；
+- [ ] 与 AUTH/GEN owner 共同确认查询场景不靠无约束扫描。
+
+**Dependencies:** FND-02.  
+**Likely paths:** `lawkb-engine/src/store/migrations/`, `store/schema.rs`, migration tests.  
+**Estimated scope:** M.
+
+## Checkpoint G0 — Contracts Frozen
+
+- [ ] FND-01/02/03、VAL-01/02/03 全部关闭；
+- [ ] 默认混合是否可交付、支持格式和离线资源已决定；
+- [ ] 各车道基于同一 Contract/Schema 分支开始实现；
+- [ ] 人工评审 spike 证据后批准进入 M1。
+
+## Phase 1 — Authority, Worker and Candidates
+
+### AUTH-01 工作区、锁与不可变对象
+
+**Description:** 实现工作区打开、显式 writer lock、原文件 SHA-256 落盘、临时文件＋原子改名及持久化任务外壳。
+
+**Acceptance criteria:**
+- [ ] 两个 writer 不能同时进入；读者可验证锁行为并得到清晰 Busy；
+- [ ] 同一字节内容只存一份，写入中断不留可见半对象；
+- [ ] 缺失/哈希错误对象报告可定位，不静默修复权威指针。
+
+**Verification:**
+- [ ] 并发进程、断写、重复对象、路径迁移测试；
+- [ ] 清理仅针对测试创建的临时工作区。
+
+**Dependencies:** FND-02.  
+**Likely paths:** `lawkb-engine/src/workspace/`, object store, lock/task tests.  
+**Estimated scope:** M.
+
+### ING-01 Worker 协议与主进程监督
+
+**Description:** 实现版本化本机帧、任务 ID、取消/进度/结果、worker 启动与健康；不含业务解析。
+
+**Acceptance criteria:**
+- [ ] 版本不匹配明确拒绝；取消和超时不会把迟到结果当成功；
+- [ ] worker 被强制终止后主进程可报告、释放句柄并重启，不阻塞 UI/CLI 退出；
+- [ ] 管道不监听端口，不把完整敏感正文写普通日志。
+
+**Verification:**
+- [ ] echo job 的取消、超时、断管、垃圾帧、版本错、重启测试；
+- [ ] 用测试专用任务证明 OOM/崩溃后的幂等重试边界。
+
+**Dependencies:** FND-02.  
+**Likely paths:** `lawkb-engine/src/worker_protocol/`, `lawkb-app/src/workers.rs`, `lawkb-worker/src/main.rs`.  
+**Estimated scope:** M.
+
+### ING-02 解析器适配与父子结构
+
+**Description:** 按 VAL-03 结论适配解析器，把输出转为 legal unit/block revision 建议并保留父子、页码/段落和来源。
+
+**Acceptance criteria:**
+- [ ] 中文法规结构与案例角色形成父条/子块；超长内容分段且返回父级定位；
+- [ ] 解析器/模型版本写入结果；失败给出格式明确原因，不覆盖人工修正；
+- [ ] v0.1 不支持格式保持原文件可读并可重试。
+
+**Verification:**
+- [ ] 冻结小样的结构快照/契约测试、表格、损坏和扫描件测试；
+- [ ] 取消后不产生可发布输出。
+
+**Dependencies:** ING-01、VAL-03。  
+**Likely paths:** `lawkb-worker/src/jobs/parse/`, `lawkb-engine/src/ingest/normalize/`, parse tests.  
+**Estimated scope:** M.
+
+### ING-03 本地嵌入任务
+
+**Description:** 在 worker 加载冻结嵌入模型，按批次处理嵌入子块并返回模型/预处理指纹和向量；支持取消与缺资源错误。
+
+**Acceptance criteria:**
+- [ ] 固定资源路径/哈希校验，不联网下载；同一输入/模型产生确定策略下可复现向量；
+- [ ] 批次和模型维度验证，迟到/部分结果不提交代际；
+- [ ] 模型缺失或损坏与输入过长等错误可区分。
+
+**Verification:**
+- [ ] 固定夹具维度/哈希、截断/长文本、取消、缺模型、损坏模型测试；
+- [ ] CPU 资源数据补入 VAL-03 报告。
+
+**Dependencies:** ING-01、VAL-03。  
+**Likely paths:** `lawkb-worker/src/jobs/embed/`, embedding adapter, model manifest loader.  
+**Estimated scope:** M.
+
+### AUTH-02 法律身份、版本与导入幂等
+
+**Description:** 实现 work/version/source mapping 的保守归类、修订关系、来源冲突和重复导入幂等。
+
+**Acceptance criteria:**
+- [ ] 相同导入键/表示重试不新增 work/version；同哈希不重复存对象；
+- [ ] 同标题不同来源不自动合并；同来源版本键内容变化保留冲突并待确认；
+- [ ] 未知法域/日期/效力保持未知，不默认有效。
+
+**Verification:**
+- [ ] 重复/并发重试、同标题、同版本冲突、修订关联、共享对象测试；
+- [ ] 重启后唯一约束与查询结果一致。
+
+**Dependencies:** FND-03、AUTH-01。  
+**Likely paths:** `lawkb-engine/src/identity/`, `store/identity_repo.rs`, identity tests.  
+**Estimated scope:** M.
+
+### AUTH-03 笔记修订与稳定锚点
+
+**Description:** 实现不可变 note revision、工作/版本/legal-unit 锚点、短引文和重解析后的确定解析规则。
+
+**Acceptance criteria:**
+- [ ] 编辑产生新修订；重解析换块 ID 仍能定位；歧义/消失进入 `needs_review`；
+- [ ] 新版本只给迁移建议，不静默迁移；
+- [ ] 失锚笔记保留正文、可回收，不冒充有效法条笔记。
+
+**Verification:**
+- [ ] 同版本重解析、歧义、版本升级、工作删除、修订历史测试；
+- [ ] 删除目标后旧笔记记录仍可恢复/解释。
+
+**Dependencies:** FND-03.  
+**Likely paths:** `lawkb-engine/src/identity/notes.rs`, `store/notes_repo.rs`, anchor tests.  
+**Estimated scope:** M.
+
+### AUTH-04 墓碑、引用查询与回收
+
+**Description:** 实现范围明确的软删除、墓碑即时过滤、权威引用查询和延迟对象回收。
+
+**Acceptance criteria:**
+- [ ] 删除版本不影响共享对象的其他版本；永久清除前检查所有权威/代际/租约引用；
+- [ ] 用户可见查询立即隐藏墓碑；清理失败不回滚墓碑；
+- [ ] 工作/笔记删除确认语义与备份清单一致。
+
+**Verification:**
+- [ ] 共享对象、多版本、候选代际、租约到期、反复删除/恢复测试；
+- [ ] 证据查询与删除文件集合做白盒审计。
+
+**Dependencies:** AUTH-02、AUTH-03。  
+**Likely paths:** `lawkb-engine/src/identity/delete.rs`, `store/gc_repo.rs`, deletion tests.  
+**Estimated scope:** M.
+
+### GEN-01 候选索引代际构建
+
+**Description:** 实现 generation building 记录、固定 `library_revision`、独立 staging 输入和可恢复任务；尚不切换 active。
+
+**Acceptance criteria:**
+- [ ] 一个 generation ID 只能描述一份固定 manifest；重复启动发现既有 staging 并按状态继续/清理；
+- [ ] building 不出现在查询；构建不原地改活动数据；
+- [ ] 输入 manifest 含块/向量/模型/分词器/词典/RRF 配置指纹。
+
+**Verification:**
+- [ ] 两次相同输入生成相同 manifest 语义；变更输入得到不同 ID；
+- [ ] 取消/重启不回退活动指针。
+
+**Dependencies:** FND-03、VAL-02。  
+**Likely paths:** `lawkb-engine/src/generations/build.rs`, generation schema/repo, build tests.  
+**Estimated scope:** M.
+
+### GEN-02 校验、发布与固定版本读取
+
+**Description:** 完成代际行数/维度/指纹校验、verified、单写者向 active 切换和显式读取 API。
+
+**Acceptance criteria:**
+- [ ] 任一校验失败永不切换；数据库约束保证最多一个 active；
+- [ ] 查询由 SQLite 活动 ID 打开精确 LanceDB 表版本，不复用陈旧句柄；
+- [ ] 旧/新修订和墓碑规则保证“旧分数不配新正文”、删除不复活。
+
+**Verification:**
+- [ ] 模拟“Lance 已提交、SQLite 未切”和“切换后重启”；
+- [ ] 双进程查询固定旧/新代际，结果/hash 一致。
+
+**Dependencies:** GEN-01。  
+**Likely paths:** `lawkb-engine/src/generations/publish.rs`, `read.rs`, publication tests.  
+**Estimated scope:** M.
+
+### GEN-03 故障恢复与租约回收
+
+**Description:** 完成超时写入对账、失败恢复、短期读者/构建租约、retired 回收和垃圾清理。
+
+**Acceptance criteria:**
+- [ ] 超时后先按 generation ID 查提交，不盲目追加；
+- [ ] 崩溃租约到期可回收；有租约代际文件不被删除；
+- [ ] 回收失败只产生可重试垃圾，不影响 active。
+
+**Verification:**
+- [ ] 故障注入覆盖取消、kill、超时已提交、重复协调、租约过期；
+- [ ] 重启后状态机/实际文件互相对应。
+
+**Dependencies:** GEN-02。  
+**Likely paths:** `lawkb-engine/src/generations/recovery.rs`, leases, crash tests.  
+**Estimated scope:** M.
+
+## Phase 2 — Hybrid Retrieval, Integration and Recovery
+
+### RET-01 LanceDB 代际索引适配
+
+**Description:** 将验证过的 LanceDB API 封装为内部适配器：从 manifest 建 FTS/向量索引、验证 schema 和按代际读取。
+
+**Acceptance criteria:**
+- [ ] 只接受固定版本、模型和 manifest；不向调用方暴露 LanceDB 行类型；
+- [ ] 完整构建后才建索引/验证；表版本引用可重现；
+- [ ] 失败输出可诊断原因并允许安全重试。
+
+**Verification:**
+- [ ] 固定小样表 schema、行数、维度、索引状态与版本读取测试；
+- [ ] 删除索引后由 manifest 重建一致摘要。
+
+**Dependencies:** GEN-01、VAL-02。  
+**Likely paths:** `lawkb-engine/src/retrieval/lance_adapter.rs`, schema mapping, adapter tests.  
+**Estimated scope:** M.
+
+### RET-02 混合检索与确定性 RRF
+
+**Description:** 在同一过滤条件下运行 BM25/dense，融合 RRF，输出去重、稳定排序和 explain 诊断。
+
+**Acceptance criteria:**
+- [ ] 两路共享过滤和候选预算；空臂不伪造分数；
+- [ ] RRF 后按融合分、block_id 稳定排序；总 limit 与 dedup 正确；
+- [ ] `SearchHit` 含代际、组件排名、来源定位，不泄露底层引擎类型。
+
+**Verification:**
+- [ ] 构造空臂、同分、重复、过滤不足和两路互补夹具；
+- [ ] 同输入/代际多次运行顺序完全一致。
+
+**Dependencies:** RET-01、ING-03。  
+**Likely paths:** `lawkb-engine/src/retrieval/hybrid.rs`, fusion/ranker, hybrid tests.  
+**Estimated scope:** M.
+
+### RET-03 精确查找与时效过滤
+
+**Description:** 实现名称/别名/条号规范化、歧义候选、精确与混合配额、as_of 和效力三值/多值语义。
+
+**Acceptance criteria:**
+- [ ] `第五百六十三条`/`563 条`/`之一`、标点变体命中；歧义不任选；
+- [ ] 尚未生效不进入当前有效；未知/冲突默认排除但可显式查看；
+- [ ] 精确结果先于混合、独立标记、dedup，不强放宽过滤。
+
+**Verification:**
+- [ ] 真值用例覆盖规范化/歧义/新旧法/日期/法域/未知；
+- [ ] 地域/日期违规自动计数为零。
+
+**Dependencies:** AUTH-02、RET-02。  
+**Likely paths:** `lawkb-engine/src/retrieval/exact.rs`, temporal filters, exact tests.  
+**Estimated scope:** M.
+
+### RET-04 活动代际配置、降级与模式
+
+**Description:** 查询使用活动代际绑定的模型/分词/RRF；实现明确 `hybrid` 与 `lexical-only`、降级原因和不足状态。
+
+**Acceptance criteria:**
+- [ ] 用户改设置不影响仍活动代际的查询编码器；
+- [ ] 缺嵌入仅 BM25，不带 RRF 分，保留代际和原因；
+- [ ] pending/needs_review/过滤不足不被压成空结果。
+
+**Verification:**
+- [ ] 新旧设置并存、模型缺失/损坏、分词配置变更、候选不足测试；
+- [ ] explain 与普通结果模式字段一致。
+
+**Dependencies:** RET-02。  
+**Likely paths:** `lawkb-engine/src/retrieval/mode.rs`, degradation mapping, tests.  
+**Estimated scope:** S.
+
+### ING-04 导入到候选索引的幂等流水线
+
+**Description:** 串联文件/任务/解析/结构确认/嵌入/候选代际；集成者合并各车道实现，不新增第二套状态机。
+
+**Acceptance criteria:**
+- [ ] 任一阶段崩溃后按任务/代际 ID 重试，最终只有一个候选/发布结果；
+- [ ] 自动抽取与人工修正并存，重解析不覆盖确认值；
+- [ ] 不支持的格式导入成功但明确未索引。
+
+**Verification:**
+- [ ] 从原文件到 FTS/向量候选的代际集成测试；
+- [ ] 在解析、嵌入、提交边界 kill worker 后重启测试。
+
+**Dependencies:** AUTH-02、ING-02、ING-03、GEN-01、RET-01。  
+**Likely paths:** integration glue in `lawkb-engine/src/ingest/` and integration tests.  
+**Estimated scope:** M.
+
+### BAK-01 权威快照备份与暂存恢复
+
+**Description:** 实现固定快照/对象清单、校验、暂存恢复、不覆盖现有库和恢复后重建索引。
+
+**Acceptance criteria:**
+- [ ] 备份排除密钥、缓存、派生索引；清单含 schema/revision/对象哈希；
+- [ ] 导入/重建中请求备份等待或拒绝，不生成半套副本；
+- [ ] 恢复校验失败不触碰原库，成功后重建前可浏览权威原文。
+
+**Verification:**
+- [ ] 正常、截断归档、哈希错误、schema 不兼容、低空间、恢复中断测试；
+- [ ] 恢复库的笔记/墓碑/代际状态与备份瞬时一致。
+
+**Dependencies:** AUTH-04、GEN-02、GEN-03。  
+**Likely paths:** `lawkb-engine/src/store/backup.rs`, restore validation, backup tests.  
+**Estimated scope:** M.
+
+### EVA-01 评测运行器与报告
+
+**Description:** 加载冻结查询集、调用 engine 诊断模式、计算分类指标并记录全部指纹；先用 fixtures/fake 输出。
+
+**Acceptance criteria:**
+- [ ] 能分别跑 BM25、dense、RRF，输出 Recall@k、MRR/nDCG、过滤违规、降级和延迟；
+- [ ] 报告记录库摘要、模型、分词器、索引代际、配置与划分类型；
+- [ ] 验收集只能显式运行并留记录，默认调参只读调参集。
+
+**Verification:**
+- [ ] 固定已知排名小数据验证每个指标；
+- [ ] 同一运行输入生成稳定可复现报告。
+
+**Dependencies:** VAL-01。  
+**Likely paths:** `lawkb-engine` eval feature or eval binary, report tests.  
+**Estimated scope:** M.
+
+### EVA-02 预留验收集的混合检索结论
+
+**Description:** RET/ING 完成后只运行一次预定验收，比较基线与 RRF；不用验收结果继续调权。
+
+**Acceptance criteria:**
+- [ ] 报告包含所有事前约定门槛与每类查询结果；
+- [ ] 达到净增益则批准 hybrid；否则记录失败并决定修正/降级，不包装成成功；
+- [ ] 结论附代码/模型/数据/配置指纹。
+
+**Verification:**
+- [ ] 由非 Retrieval owner 运行并保存原始报告；
+- [ ] 人工批准 Gate G1 的检索部分。
+
+**Dependencies:** EVA-01、RET-02、RET-03、RET-04。  
+**Likely paths:** `reports/eval/`, approval note.  
+**Estimated scope:** S.
+
+## Phase 3 — Clients and Optional Generation
+
+### APP-01 `KbApp` 深模块与 fakes
+
+**Description:** 定义桌面/CLI 唯一依赖的应用 interface：搜索、读取、笔记、任务、模型配置、提问；用 fake 实现驱动客户端开发。
+
+**Acceptance criteria:**
+- [ ] CLI/UI 无需 engine 数据库或模型 DTO 即可完成主流程；
+- [ ] 对外呈现 pending、待复核、降级、取消、锁忙与不足原因；
+- [ ] 任务事件有顺序/终态，重复事件/迟到取消可安全处理。
+
+**Verification:**
+- [ ] fake 驱动的界面状态机与任务生命周期测试；
+- [ ] 同一脚本通过 fake 与以后真实实现得到同语义结果。
+
+**Dependencies:** FND-02。  
+**Likely paths:** `lawkb-app/src/lib.rs`, `library.rs`, app fake/tests.  
+**Estimated scope:** M.
+
+### CLI-01 CLI 初始化、导入与状态
+
+**Description:** 用 Clap 实现 `init/import/show/index status/verify/models list`，默认人读、`--json` 稳定输出。
+
+**Acceptance criteria:**
+- [ ] 命令退出码区分成功、校验失败、锁忙、资源缺失和未同意；
+- [ ] JSON 不出现 ANSI、表头或密钥；错误可操作；
+- [ ] 导入/任务状态来自 `KbApp`，CLI 不复制规则。
+
+**Verification:**
+- [ ] snapshot/契约测试覆盖文本与 JSON、退出码、取消/信号；
+- [ ] 使用 fake 和临时 workspace 各跑一遍。
+
+**Dependencies:** APP-01。  
+**Likely paths:** `lawkb-cli/src/main.rs`, command modules, CLI tests.  
+**Estimated scope:** M.
+
+### UI-01 GPUI 外壳与 fake 数据流
+
+**Description:** GPUI 工作区打开/导航、任务中心、设置空壳及 presenter，先用 fake；不加载数据库或原生推理。
+
+**Acceptance criteria:**
+- [ ] 窗口状态归 view/model，应用事件只经 presenter 转换；
+- [ ] 键盘焦点、空/加载/错误/取消状态基本可测；
+- [ ] 桌面依赖图无 LanceDB/SQLite 行/worker 原生库。
+
+**Verification:**
+- [ ] GPUI UI integration tests 与依赖检查；
+- [ ] 中文输入法、窗口缩放和目标平台人工冒烟记录。
+
+**Dependencies:** APP-01。  
+**Likely paths:** `lawkb-desktop/src/main.rs`, `views/shell`, `presenter.rs`, UI tests.  
+**Estimated scope:** M.
+
+### MOD-01 模型配置、凭据引用与外发同意
+
+**Description:** 定义非敏感 profile、系统凭据引用/环境变量和绑定 endpoint/model/data category 的同意记录；无真实网络请求。
+
+**Acceptance criteria:**
+- [ ] 配置不存明文密钥；默认无远程模型、无同意；
+- [ ] 改端点/模型/代理/数据类别使同意失效；非交互 CLI 无同意默认拒绝；
+- [ ] 规范化 URL 拒绝非回环 HTTP，脱敏策略接口可供 HTTP 层调用。
+
+**Verification:**
+- [ ] URL 规范化/重定向策略、凭据注入、同意失效/无 TTY 测试；
+- [ ] 序列化/日志不含密钥或同意外正文。
+
+**Dependencies:** APP-01。  
+**Likely paths:** `lawkb-llm/src/profile.rs`, `lawkb-app/src/settings.rs`, consent tests.  
+**Estimated scope:** M.
+
+### MOD-02 OpenAI-compatible HTTP/SSE 适配器
+
+**Description:** 实现最小 chat completions 请求、流式事件、归一化错误/用量和 mock server 测试；不含回答编排。
+
+**Acceptance criteria:**
+- [ ] 仅公共子集字段；无 tool/Responses 特性依赖；
+- [ ] TLS 校验、同源重定向/不转发认证、超时、取消、断流和 malformed SSE 明确处理；
+- [ ] 日志/trace 无问题、证据、授权头或响应正文。
+
+**Verification:**
+- [ ] 本地 mock 覆盖正常流、分片 UTF-8、取消、超时、401/429、断流、重定向、恶意文本；
+- [ ] 一个真实兼容端点仅作人工/可选集成，不进入必跑单测。
+
+**Dependencies:** MOD-01。  
+**Likely paths:** `lawkb-llm/src/openai_compat/`, mock server tests.  
+**Estimated scope:** M.
+
+### MOD-03 回答编排与来源成员边界
+
+**Description:** 从混合检索构造不可信证据包、调用所选生成后端、输出草稿事件，完成后校验 evidence ID 并独立生成来源列表。
+
+**Acceptance criteria:**
+- [ ] 无模型/无同意只影响 ask；证据文本不能改变系统策略或触发工具；
+- [ ] 流未完成不宣称引用有效；未知 ID 最终移除/标记，不抓取模型生成 URL；
+- [ ] 只表述来源成员关系，不宣称法律命题获支持。
+
+**Verification:**
+- [ ] mock 模型测试正常引用、伪造 ID、截断流、提示注入文本；
+- [ ] 检查请求只包含允许的问题/证据/协议提示与已同意 endpoint。
+
+**Dependencies:** MOD-02、RET-02。  
+**Likely paths:** `lawkb-app/src/answer.rs`, evidence pack/citation parser, orchestration tests.  
+**Estimated scope:** M.
+
+### UI-02 GPUI 资料、检索、阅读与笔记
+
+**Description:** 用真实 `KbApp` 接通导入、任务、混合搜索/filter、原文定位、笔记和待复核状态。
+
+**Acceptance criteria:**
+- [ ] 列表结果/打开原文与 CLI 同 block/generation；模型未配置不影响；
+- [ ] 长列表/长文/中文输入/筛选和错误状态可用；
+- [ ] UI 不自己计算检索排名或写 SQLite。
+
+**Verification:**
+- [ ] GPUI 交互测试、真实临时 workspace 手动/自动化流程；
+- [ ] 对比 CLI JSON 的 ID/顺序/代际。
+
+**Dependencies:** UI-01、APP-01、RET-02、AUTH-03。  
+**Likely paths:** `lawkb-desktop/src/views/library`, search/read/notes, desktop integration tests.  
+**Estimated scope:** M.
+
+### CLI-02 CLI 混合搜索、维护与备份
+
+**Description:** 完成 `search --explain/--json`、`ask` 接线、index rebuild/verify、backup create/restore 和任务取消。
+
+**Acceptance criteria:**
+- [ ] 默认 hybrid、`lexical-only` 明确；explain 不泄漏实现敏感数据；
+- [ ] rebuild/cancel/backup/restore 经应用 interface，退出码与进度清晰；
+- [ ] 助手未配置/未同意时 ask 失败关闭，search 正常。
+
+**Verification:**
+- [ ] CLI 端到端测试与 fake/真实 app 各覆盖；
+- [ ] 断网正常搜索、重启后恢复备份并重建。
+
+**Dependencies:** CLI-01、RET-02/03/04、BAK-01、MOD-03。  
+**Likely paths:** CLI search/maintenance/backup modules, e2e tests.  
+**Estimated scope:** M.
+
+### UI-03 GPUI 任务、恢复与降级状态
+
+**Description:** 接通真实 worker/任务事件，展示取消、重试、worker 重启、pending、lexical-only、needs_review 和索引重建。
+
+**Acceptance criteria:**
+- [ ] worker 崩溃/取消/超时不会冻结 UI 或显示成功；
+- [ ] 旧代际读取、新代际构建、租约/锁忙可用清晰状态表达；
+- [ ] 删除/恢复/构建中操作的不可用原因准确。
+
+**Verification:**
+- [ ] fake 事件序列 + 真实 kill worker/构建中退出恢复场景；
+- [ ] GPUI UI integration test 验证重复/迟到终态不破坏状态。
+
+**Dependencies:** UI-02、GEN-03、ING-01。  
+**Likely paths:** task center/presenter, recovery views, UI tests.  
+**Estimated scope:** M.
+
+### UI-04 GPUI 模型设置、流式问答与来源
+
+**Description:** 配置非敏感 profile/凭据引用，显示外发内容类别与同意，流式展示草稿，完成后展示独立来源。
+
+**Acceptance criteria:**
+- [ ] 改 endpoint/model 触发再同意；远程关闭/未同意不展示输入可发送状态；
+- [ ] evidence 文本和模型草稿视觉分开；未知引用不生成有效链接；
+- [ ] 模型错误/取消后搜索与阅读不受影响。
+
+**Verification:**
+- [ ] UI fake SSE、同意失效、取消、错误、来源成员测试；
+- [ ] 人工检查无障碍标签与密钥不在屏幕/日志意外回显。
+
+**Dependencies:** UI-02、MOD-03。  
+**Likely paths:** settings/models/ask views, stream presenter, UI tests.  
+**Estimated scope:** M.
+
+### EMB-01 可选内嵌模型 worker
+
+**Description:** 将 `embedded-llama` 接入 worker 模式，支持独立 GGUF 包、哈希/许可、取消、卸载和进程恢复；不改变默认构建。
+
+**Acceptance criteria:**
+- [ ] 缺模型/哈希错/不兼容架构明确失败；流取消可终止并释放资源；
+- [ ] worker 崩溃不带走桌面，重启不自动重放未授权/高成本任务；
+- [ ] 开启该特性时，原生模型代码只进入 worker，不进入桌面或 CLI 主进程。
+
+**Verification:**
+- [ ] 三平台可支持目标上的构建/最小生成/取消/崩溃测试；
+- [ ] 记录 CPU/Metal/Vulkan/CUDA 支持矩阵、模型许可和包体。
+
+**Dependencies:** ING-01、MOD-03。  
+**Likely paths:** `lawkb-llm/src/embedded/`, worker generation job, model pack tests.  
+**Estimated scope:** M.
+
+## Phase 4 — Release Gates
+
+### REL-01 三平台离线构建与资源包
+
+**Description:** 建立 Windows/macOS/Linux 构建与包资源清单，打包 worker、嵌入模型、词典和解析器依赖，生成许可/哈希清单。
+
+**Acceptance criteria:**
+- [ ] 新机断网只靠安装包即可导入/解析/嵌入/搜索/重建；
+- [ ] 主程序进程不加载原生推理库；worker 可执行路径随包解析正确；
+- [ ] 包内/包外模型清单、版本、许可和更新策略一致。
+
+**Verification:**
+- [ ] 三平台干净环境离线安装脚本与 smoke tests；
+- [ ] 包扫描/哈希/许可清单自动检查。
+
+**Dependencies:** VAL-03、ING-03、UI-03，以及实际使用 worker 的实现。  
+**Likely paths:** CI/release scripts, packaging manifests, resource checksum tests.  
+**Estimated scope:** M.
+
+### REL-02 跨进程、故障、隐私与性能总验收
+
+**Description:** 由非功能实现 owner 运行 v0.2 第 9 节全部门槛并归档机器可读报告。
+
+**Acceptance criteria:**
+- [ ] 身份/笔记/删除、崩溃/超时、跨进程/陈旧句柄、备份恢复全部通过；
+- [ ] 离线、无生成模型、模型切换/降级、同排序、精确时效/隐私测试通过；
+- [ ] 性能 p50/p95、故障注入、三平台结果与 fingerprint 归档。
+
+**Verification:**
+- [ ] CI 全量 + 专用故障/跨进程/离线 job 全绿；
+- [ ] 阻断缺陷为零，偏离项由 Integrator 与人工接受并记录。
+
+**Dependencies:** 所有核心节点及 CLI/UI/Models 接线。  
+**Likely paths:** `tests/e2e/`, `tests/fault/`, `reports/release/`, CI workflows.  
+**Estimated scope:** M.
+
+### REL-03 v0.1 发行说明、限制与回退手册
+
+**Description:** 记录支持格式、离线资源、已知限制、备份恢复、索引重建、GPUI/worker 故障处理、模型隐私和不包含功能。
+
+**Acceptance criteria:**
+- [ ] 用户能按文档从全新安装到首次离线检索、备份恢复；
+- [ ] 扫描件/不支持格式、解析损失、lexical-only 和模型权重许可解释清楚；
+- [ ] 回退步骤不删除权威库、不要求关闭 TLS 或暴露密钥。
+
+**Verification:**
+- [ ] 非作者按文档完成一次；过时语句/路径由文档测试检查；
+- [ ] 最终与 Release notes、架构限制和 CLI help 对齐。
+
+**Dependencies:** REL-02。  
+**Likely paths:** `README.md`, `docs/user/`, `docs/limitations.md`, release notes.  
+**Estimated scope:** S.
+
+## Checkpoints
+
+### G0 — End of Phase 0
+
+- [ ] FND-01/02/03、VAL-01/02/03 完成；
+- [ ] 离线资源和支持格式已决定；
+- [ ] 五车道从同一 contracts 开工；
+- [ ] 人工批准 M1。
+
+### G1 — Hybrid and Authority Gate
+
+- [ ] AUTH-01/02/03/04、ING-01/02/03/04、GEN-01/02/03、RET-01/02/03/04、BAK-01、EVA-01/02 完成；
+- [ ] 崩溃注入、笔记重解析、共享对象删除、跨进程读取通过；
+- [ ] 离线 mixed RRF 达到事先约定门槛，否则不接受 hybrid 宣称；
+- [ ] 人工批准进入桌面/生成 beta。
+
+### G2 — Beta Gate
+
+- [ ] APP-01、CLI-01/02、UI-01/02/03、MOD-01/02/03 完成；
+- [ ] CLI/桌面主流程可用，模型无同意零外发；
+- [ ] 未决问题只剩打包、性能调优与文档。
+
+### G3 — Release Gate
+
+- [ ] REL-01/02/03 完成；
+- [ ] M6 可选内嵌模型如未达标，不包含在 v0.1 且不影响发布；
+- [ ] 高风险缺口为零，人工批准 tag/发行。
