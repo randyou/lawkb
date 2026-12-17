@@ -9,7 +9,8 @@ Working on `main`:
 - SQLite authority store with versioned identities, immutable object storage, deterministic IDs, import idempotency, and source-conflict preservation.
 - LanceDB Embedded hybrid retrieval with BM25 (`ngram` tokenizer), vector retrieval, built-in RRF fusion, deterministic tie-breaking, and generation activation/retirement.
 - Rust CLI for `init`, `import`, `index rebuild|status|verify`, hybrid `search --explain`, and `show`.
-- Safe OpenAI-compatible HTTP/SSE adapter in `lawkb-llm`. It validates endpoints, refuses insecure remote HTTP, blocks redirects, redacts credentials, and has mock tests. It is not wired to `ask` yet.
+- Consent-gated `ask` flow in `lawkb-app`/`lawkb-cli`, backed by the safe OpenAI-compatible HTTP/SSE adapter in `lawkb-llm`. Calls require an explicit `--consent-remote`; evidence is sent as untrusted quoted material; only retrieved evidence IDs are retained in final citations.
+- Immutable note revisions, stable legal-unit anchors, quote disambiguation, tombstones, restore, and object-GC protection in `lawkb-engine`.
 - Isolated worker protocol and offline plain-text/Markdown parser in `lawkb-worker`. Import still uses the engine's simple text parser; worker integration is pending.
 - Synthetic legal evaluation fixtures and a standard-library Python evaluator in `tests/fixtures` and `tools/eval.py`.
 
@@ -18,7 +19,7 @@ Important limits:
 - `LocalHashEmbedding` is a deterministic offline character-n-gram baseline. It exercises the real hybrid pipeline but is not the final semantic embedding model.
 - CLI import accepts UTF-8 `.md` and `.txt` only.
 - There is no source sync, credential UI, persistent Q&A, PDF/OCR pipeline, or production model pack yet.
-- GPUI desktop, notes/deletion hardening, and generation orchestration are being developed on feature branches.
+- The GPUI desktop shell is committed on `feature/desktop-gpui`. Its headless presenter tests pass, but the `gpui-ui` build could not be verified on this machine because the Windows SDK shader compiler is unavailable; the branch is intentionally not merged into `main` yet.
 
 ## Quick Start
 
@@ -36,6 +37,16 @@ lawkb --workspace .tmp/demo search "劳动合同解除 经济补偿" --json
 ```
 
 The first LanceDB build is large. The repository sets `debug = 0` for dev/test profiles to avoid multi-gigabyte Windows debug executables.
+
+Optional generation requires a real OpenAI-compatible endpoint/model, an API key in `LAWKB_API_KEY` when the endpoint needs one, and explicit consent. No paid call is made by the test suite:
+
+```powershell
+$env:LAWKB_API_KEY = "<your-key>"
+lawkb --workspace .tmp/demo ask "劳动合同解除后是否应当支付经济补偿？" `
+  --endpoint "https://<approved-endpoint>/v1" `
+  --model "<model-id>" `
+  --consent-remote
+```
 
 ## Verification
 
