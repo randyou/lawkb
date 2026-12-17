@@ -188,6 +188,9 @@ pub enum ProfileError {
 
 #[async_trait]
 pub trait ChatBackend: Send + Sync {
+    /// Returns the exact normalized profile and endpoint this backend can call.
+    fn profile(&self) -> &ModelProfile;
+
     /// Streams normalized deltas through `events`.
     ///
     /// An implementation returns an error instead of exposing provider-specific

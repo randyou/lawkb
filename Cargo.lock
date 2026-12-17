@@ -3478,12 +3478,15 @@ dependencies = [
 name = "lawkb-app"
 version = "0.1.0"
 dependencies = [
+ "async-trait",
  "lawkb-engine",
  "lawkb-llm",
  "serde",
  "serde_json",
+ "tempfile",
  "thiserror",
  "time",
+ "tokio",
 ]
 
 [[package]]
