@@ -1,0 +1,112 @@
+/// Local embedding seam used by the hybrid index.
+///
+/// A production model pack can implement this interface later without changing
+/// the LanceDB adapter or workspace code.
+pub trait EmbeddingModel {
+    fn id(&self) -> &str;
+    fn dimension(&self) -> usize;
+    fn embed(&self, text: &str) -> Vec<f32>;
+}
+
+/// Deterministic, fully offline baseline embedding.
+///
+/// This is intentionally simple: it hashes character n-grams into a signed
+/// vector. It exercises the real dense/RRF pipeline without a model download,
+/// but it is not a semantic replacement for the final multilingual model.
+#[derive(Clone, Debug)]
+pub struct LocalHashEmbedding {
+    dimension: usize,
+}
+
+impl LocalHashEmbedding {
+    pub const ID: &'static str = "local-hash-char-ngram-v1";
+
+    pub fn new(dimension: usize) -> Self {
+        assert!(dimension > 0, "embedding dimension must be positive");
+        Self { dimension }
+    }
+}
+
+impl Default for LocalHashEmbedding {
+    fn default() -> Self {
+        Self::new(256)
+    }
+}
+
+impl EmbeddingModel for LocalHashEmbedding {
+    fn id(&self) -> &str {
+        Self::ID
+    }
+
+    fn dimension(&self) -> usize {
+        self.dimension
+    }
+
+    fn embed(&self, text: &str) -> Vec<f32> {
+        let chars: Vec<char> = text
+            .chars()
+            .flat_map(char::to_lowercase)
+            .filter(|character| !character.is_whitespace())
+            .collect();
+        let mut vector = vec![0.0_f32; self.dimension];
+        for width in 1..=3 {
+            for window in chars.windows(width) {
+                let token: String = window.iter().collect();
+                let hash = fnv1a(token.as_bytes());
+                let index = usize::try_from(hash % self.dimension as u64)
+                    .expect("modulo dimension always fits usize");
+                let sign = if hash & (1_u64 << 63) == 0 { 1.0 } else { -1.0 };
+                vector[index] += sign / width as f32;
+            }
+        }
+        normalize(&mut vector);
+        vector
+    }
+}
+
+fn fnv1a(bytes: &[u8]) -> u64 {
+    let mut hash = 0xcbf2_9ce4_8422_2325_u64;
+    for byte in bytes {
+        hash ^= u64::from(*byte);
+        hash = hash.wrapping_mul(0x0000_0100_0000_01b3);
+    }
+    hash
+}
+
+fn normalize(vector: &mut [f32]) {
+    let norm = vector.iter().map(|value| value * value).sum::<f32>().sqrt();
+    if norm > 0.0 {
+        for value in vector {
+            *value /= norm;
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn embedding_is_deterministic_normalized_and_dimensioned() {
+        let model = LocalHashEmbedding::default();
+        let first = model.embed("解除劳动合同");
+        let second = model.embed("解除劳动合同");
+        assert_eq!(first, second);
+        assert_eq!(first.len(), 256);
+        let norm = first.iter().map(|value| value * value).sum::<f32>().sqrt();
+        assert!((norm - 1.0).abs() < 0.0001);
+    }
+
+    #[test]
+    fn reordered_characters_share_many_ngram_buckets() {
+        let model = LocalHashEmbedding::new(128);
+        let first = model.embed("劳动合同解除");
+        let second = model.embed("解除劳动合同");
+        let similarity = first
+            .iter()
+            .zip(&second)
+            .map(|(left, right)| left * right)
+            .sum::<f32>();
+        assert!(similarity > 0.25, "similarity was {similarity}");
+    }
+}

@@ -2,6 +2,7 @@
 
 pub mod model;
 mod object_store;
+pub mod retrieval;
 pub mod store;
 pub mod workspace;
 

@@ -27,6 +27,10 @@ rusqlite = { version = "0.37", features = ["bundled"] }
 fs2 = "0.4"
 clap = { version = "4", features = ["derive"] }
 tempfile = "3"
+lancedb = "0.42.1"
+lance-index = "15.0.0"
+futures = "0.3"
+tokio = { version = "1", features = ["macros", "rt", "rt-multi-thread", "sync", "time"] }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"
@@ -38,4 +42,10 @@ module_name_repetitions = "allow"
 missing_errors_doc = "allow"
 must_use_candidate = "allow"
 too_many_lines = "allow"
+
+[profile.dev]
+debug = 0
+
+[profile.test]
+debug = 0
 
