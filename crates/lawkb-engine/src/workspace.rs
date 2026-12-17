@@ -20,8 +20,8 @@ const DEFAULT_DB_NAME: &str = "library.sqlite3";
 const LOCK_NAME: &str = "library.lock";
 
 pub struct Workspace {
-    root: PathBuf,
-    connection: Connection,
+    pub(crate) root: PathBuf,
+    pub(crate) connection: Connection,
     _writer_lock: File,
 }
 
