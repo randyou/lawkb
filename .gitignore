@@ -8,3 +8,5 @@ Thumbs.db
 .idea/
 .vscode/
 .agents-workspaces/
+__pycache__/
+*.pyc
