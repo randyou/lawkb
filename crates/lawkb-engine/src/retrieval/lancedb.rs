@@ -1,0 +1,253 @@
+use std::collections::HashMap;
+use std::path::Path;
+use std::sync::Arc;
+
+use futures::TryStreamExt;
+use lance_index::scalar::FullTextSearchQuery;
+use lancedb::arrow::arrow_array::types::Float32Type;
+use lancedb::arrow::arrow_array::{FixedSizeListArray, Float32Array, RecordBatch, StringArray};
+use lancedb::arrow::arrow_schema::{DataType, Field, Schema};
+use lancedb::connect;
+use lancedb::index::Index;
+use lancedb::index::scalar::FtsIndexBuilder;
+use lancedb::query::{ExecutableQuery, QueryBase, QueryExecutionOptions};
+use lancedb::rerankers::rrf::RRFReranker;
+
+use super::embedding::EmbeddingModel;
+use crate::model::{BlockRevisionId, KbError, Result, StoredBlock};
+
+pub(crate) struct BuiltTable {
+    pub table_name: String,
+    pub version: u64,
+    pub item_count: usize,
+}
+
+pub(crate) struct RawHit {
+    pub block_id: BlockRevisionId,
+    pub lexical_rank: Option<usize>,
+    pub dense_rank: Option<usize>,
+    pub fused_score: f64,
+}
+
+pub(crate) async fn build_table(
+    index_root: &Path,
+    table_name: &str,
+    blocks: &[StoredBlock],
+    model: &dyn EmbeddingModel,
+) -> Result<BuiltTable> {
+    if blocks.is_empty() {
+        return Err(KbError::RetrievalUnavailable(
+            "cannot publish an empty retrieval generation".into(),
+        ));
+    }
+    let dimension = model.dimension();
+    let schema = Arc::new(Schema::new(vec![
+        Field::new("id", DataType::Utf8, false),
+        Field::new("version_id", DataType::Utf8, false),
+        Field::new("title", DataType::Utf8, false),
+        Field::new("text", DataType::Utf8, false),
+        Field::new(
+            "vector",
+            DataType::FixedSizeList(
+                Arc::new(Field::new("item", DataType::Float32, true)),
+                i32::try_from(dimension)
+                    .map_err(|_| KbError::InvalidInput("embedding dimension too large".into()))?,
+            ),
+            false,
+        ),
+    ]));
+    let ids = StringArray::from_iter_values(blocks.iter().map(|block| block.block_id.to_string()));
+    let version_ids =
+        StringArray::from_iter_values(blocks.iter().map(|block| block.version_id.to_string()));
+    let titles = StringArray::from_iter_values(blocks.iter().map(|block| block.title.as_str()));
+    let texts = StringArray::from_iter_values(blocks.iter().map(|block| block.text.as_str()));
+    let vectors = FixedSizeListArray::from_iter_primitive::<Float32Type, _, _>(
+        blocks.iter().map(|block| {
+            Some(
+                model
+                    .embed(&format!("{}\n{}", block.title, block.text))
+                    .into_iter()
+                    .map(Some),
+            )
+        }),
+        i32::try_from(dimension)
+            .map_err(|_| KbError::InvalidInput("embedding dimension too large".into()))?,
+    );
+    let batch = RecordBatch::try_new(
+        schema,
+        vec![
+            Arc::new(ids),
+            Arc::new(version_ids),
+            Arc::new(titles),
+            Arc::new(texts),
+            Arc::new(vectors),
+        ],
+    )
+    .map_err(retrieval)?;
+
+    let db_path = index_root.join("lancedb");
+    let uri = db_path.to_str().ok_or_else(|| {
+        KbError::Storage(format!(
+            "index path is not valid UTF-8: {}",
+            db_path.display()
+        ))
+    })?;
+    let db = connect(uri).execute().await.map_err(retrieval)?;
+    let table = db
+        .create_table(table_name, batch)
+        .execute()
+        .await
+        .map_err(retrieval)?;
+    let tokenizer = FtsIndexBuilder::default().base_tokenizer("ngram".to_string());
+    table
+        .create_index(&["text"], Index::FTS(tokenizer))
+        .execute()
+        .await
+        .map_err(retrieval)?;
+    let version = table.version().await.map_err(retrieval)?;
+    Ok(BuiltTable {
+        table_name: table_name.to_owned(),
+        version,
+        item_count: blocks.len(),
+    })
+}
+
+pub(crate) async fn hybrid_search(
+    index_root: &Path,
+    table_name: &str,
+    table_version: u64,
+    query: &str,
+    limit: usize,
+    model: &dyn EmbeddingModel,
+) -> Result<Vec<RawHit>> {
+    let db_path = index_root.join("lancedb");
+    let uri = db_path.to_str().ok_or_else(|| {
+        KbError::Storage(format!(
+            "index path is not valid UTF-8: {}",
+            db_path.display()
+        ))
+    })?;
+    let db = connect(uri).execute().await.map_err(retrieval)?;
+    let table = db
+        .open_table(table_name)
+        .execute()
+        .await
+        .map_err(retrieval)?;
+    table.checkout(table_version).await.map_err(retrieval)?;
+
+    let candidate_limit = limit.max(20);
+    let query_vector = model.embed(query);
+    let full_text = FullTextSearchQuery::new(query.to_owned());
+
+    let fts_batches = table
+        .query()
+        .full_text_search(full_text.clone())
+        .limit(candidate_limit)
+        .execute()
+        .await
+        .map_err(retrieval)?
+        .try_collect::<Vec<_>>()
+        .await
+        .map_err(retrieval)?;
+    let lexical_map = ids_to_ranks(&fts_batches)?;
+
+    let vector_batches = table
+        .query()
+        .nearest_to(query_vector.as_slice())
+        .map_err(retrieval)?
+        .limit(candidate_limit)
+        .execute()
+        .await
+        .map_err(retrieval)?
+        .try_collect::<Vec<_>>()
+        .await
+        .map_err(retrieval)?;
+    let dense_map = ids_to_ranks(&vector_batches)?;
+
+    let hybrid_batches = table
+        .query()
+        .full_text_search(full_text)
+        .nearest_to(query_vector.as_slice())
+        .map_err(retrieval)?
+        .rerank(Arc::new(RRFReranker::default()))
+        .limit(candidate_limit)
+        .execute_hybrid(QueryExecutionOptions::default())
+        .await
+        .map_err(retrieval)?
+        .try_collect::<Vec<_>>()
+        .await
+        .map_err(retrieval)?;
+
+    let mut hits = Vec::new();
+    let mut seen = std::collections::HashSet::new();
+    for (position, batch) in hybrid_batches.iter().enumerate() {
+        let ids = string_column(batch, "id")?;
+        let scores = batch
+            .column_by_name("_relevance_score")
+            .and_then(|column| column.as_any().downcast_ref::<Float32Array>());
+        for row in 0..batch.num_rows() {
+            let block_id = ids.value(row).parse::<BlockRevisionId>().map_err(|error| {
+                KbError::RetrievalUnavailable(format!("invalid block id in index: {error}"))
+            })?;
+            if !seen.insert(block_id) {
+                continue;
+            }
+            hits.push(RawHit {
+                block_id,
+                lexical_rank: lexical_map.get(&block_id).copied(),
+                dense_rank: dense_map.get(&block_id).copied(),
+                fused_score: scores.map_or_else(
+                    || {
+                        let rank = u32::try_from(position).map_or(f64::from(u32::MAX), f64::from);
+                        1.0 / (61.0 + rank)
+                    },
+                    |values| f64::from(values.value(row)),
+                ),
+            });
+            if hits.len() >= limit {
+                break;
+            }
+        }
+        if hits.len() >= limit {
+            break;
+        }
+    }
+    hits.sort_by(|left, right| {
+        right
+            .fused_score
+            .total_cmp(&left.fused_score)
+            .then_with(|| left.block_id.cmp(&right.block_id))
+    });
+    hits.truncate(limit);
+    Ok(hits)
+}
+
+fn ids_to_ranks(batches: &[RecordBatch]) -> Result<HashMap<BlockRevisionId, usize>> {
+    let mut ranks = HashMap::new();
+    let mut next_rank = 1;
+    for batch in batches {
+        let ids = string_column(batch, "id")?;
+        for row in 0..batch.num_rows() {
+            let block_id = ids.value(row).parse::<BlockRevisionId>().map_err(|error| {
+                KbError::RetrievalUnavailable(format!("invalid block id in index: {error}"))
+            })?;
+            ranks.entry(block_id).or_insert_with(|| {
+                let rank = next_rank;
+                next_rank += 1;
+                rank
+            });
+        }
+    }
+    Ok(ranks)
+}
+
+fn string_column<'a>(batch: &'a RecordBatch, name: &str) -> Result<&'a StringArray> {
+    batch
+        .column_by_name(name)
+        .and_then(|column| column.as_any().downcast_ref::<StringArray>())
+        .ok_or_else(|| KbError::RetrievalUnavailable(format!("index column {name} is missing")))
+}
+
+fn retrieval(error: impl std::fmt::Display) -> KbError {
+    KbError::RetrievalUnavailable(error.to_string())
+}

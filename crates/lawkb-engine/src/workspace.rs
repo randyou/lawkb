@@ -9,9 +9,11 @@ use uuid::Uuid;
 
 use crate::model::{
     BlockRevisionId, GenerationId, ImportOutcome, KbError, LegalUnitId, LegalVersionId,
-    NewDocument, RepresentationId, Result, SourceKind, StoredBlock, WorkId,
+    NewDocument, RepresentationId, Result, RetrievalMode, SearchHit, SearchOutcome, SearchRequest,
+    SourceKind, StoredBlock, WorkId,
 };
 use crate::object_store;
+use crate::retrieval::{EmbeddingModel, build_table, hybrid_search};
 use crate::store;
 
 const DEFAULT_DB_NAME: &str = "library.sqlite3";
@@ -234,14 +236,16 @@ impl Workspace {
             .prepare(
                 "SELECT
                     b.id, b.legal_unit_id, b.version_id, b.title, b.text,
-                    b.source_kind, u.unit_key, r.source_url, b.parser_version
+                    b.source_kind, u.unit_key,
+                    (SELECT r.source_url FROM representations r
+                     WHERE r.version_id = v.id ORDER BY r.imported_at, r.id LIMIT 1),
+                    b.parser_version
                  FROM block_revisions b
                  JOIN legal_versions v ON v.id = b.version_id
                  JOIN works w ON w.id = v.work_id
-                 JOIN representations r ON r.version_id = v.id
                  LEFT JOIN legal_units u ON u.id = b.legal_unit_id
                  WHERE b.version_id = ?1 AND v.deleted_at IS NULL
-                 ORDER BY b.ordinal, r.imported_at",
+                 ORDER BY b.ordinal, b.id",
             )
             .map_err(storage)?;
         let mapped = statement
@@ -271,10 +275,195 @@ impl Workspace {
         object_store::read_and_verify(&self.root, hash)
     }
 
+    pub async fn rebuild_hybrid_index(
+        &mut self,
+        model: &dyn EmbeddingModel,
+    ) -> Result<GenerationId> {
+        let blocks = self.all_blocks()?;
+        let generation_id = GenerationId::new();
+        let table_name = format!("passages_{}", generation_id.to_string().replace('-', ""));
+        let built = build_table(&self.root.join("index"), &table_name, &blocks, model).await?;
+        if built.item_count != blocks.len() {
+            return Err(KbError::RetrievalUnavailable(format!(
+                "built generation has {} rows, expected {}",
+                built.item_count,
+                blocks.len()
+            )));
+        }
+        let now = unix_timestamp();
+        let revision = i64::try_from(self.library_revision()?)
+            .map_err(|_| KbError::Storage("library revision exceeds SQLite range".into()))?;
+        let transaction = self.connection.transaction().map_err(storage)?;
+        transaction
+            .execute(
+                "UPDATE index_generations
+                 SET status = 'retired', retired_at = ?1
+                 WHERE status = 'active'",
+                [now],
+            )
+            .map_err(storage)?;
+        transaction
+            .execute(
+                "INSERT INTO index_generations(
+                    id, status, library_revision, embedding_fingerprint,
+                    tokenizer_fingerprint, rrf_config, lance_table, lance_version,
+                    created_at, verified_at, activated_at
+                 ) VALUES(?1, 'active', ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?8, ?8)",
+                params![
+                    generation_id.to_string(),
+                    revision,
+                    format!("{}:{}", model.id(), model.dimension()),
+                    "ngram-v1",
+                    r#"{"rrf_k":60,"weight":1.0}"#,
+                    built.table_name,
+                    i64::try_from(built.version)
+                        .map_err(|_| KbError::Storage("Lance version overflow".into()))?,
+                    now
+                ],
+            )
+            .map_err(storage)?;
+        transaction.commit().map_err(storage)?;
+        Ok(generation_id)
+    }
+
+    pub async fn search_hybrid(
+        &self,
+        request: &SearchRequest,
+        model: &dyn EmbeddingModel,
+    ) -> Result<SearchOutcome> {
+        if request.query.trim().is_empty() {
+            return Err(KbError::InvalidInput("query must not be empty".into()));
+        }
+        let generation: Option<(String, String, i64)> = self
+            .connection
+            .query_row(
+                "SELECT id, lance_table, lance_version
+                 FROM index_generations WHERE status = 'active' LIMIT 1",
+                [],
+                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+            )
+            .optional()
+            .map_err(storage)?;
+        let Some((generation_text, table_name, version)) = generation else {
+            return Err(KbError::RetrievalUnavailable(
+                "no active index generation; run `lawkb index rebuild`".into(),
+            ));
+        };
+        let generation_id = GenerationId::from_str_checked(&generation_text).map_err(storage)?;
+        let version = u64::try_from(version)
+            .map_err(|_| KbError::RetrievalUnavailable("negative index version".into()))?;
+        let raw_hits = hybrid_search(
+            &self.root.join("index"),
+            &table_name,
+            version,
+            request.query.trim(),
+            request.limit,
+            model,
+        )
+        .await?;
+
+        let mut hits = Vec::with_capacity(raw_hits.len());
+        for raw in raw_hits {
+            let Some(block) = self.canonical_block(raw.block_id)? else {
+                continue;
+            };
+            hits.push(SearchHit {
+                block_id: block.block_id,
+                legal_unit_id: block.legal_unit_id,
+                version_id: block.version_id,
+                generation_id,
+                excerpt: truncate_chars(&block.text, 400),
+                title: block.title,
+                excerpt_highlight: None,
+                source_kind: block.source_kind,
+                source_url: block.source_url,
+                exact_match: false,
+                lexical_rank: raw.lexical_rank,
+                dense_rank: raw.dense_rank,
+                fused_score: Some(raw.fused_score),
+            });
+        }
+        Ok(SearchOutcome {
+            mode: RetrievalMode::Hybrid,
+            generation_id: Some(generation_id),
+            hits,
+            pending_index: 0,
+            notices: Vec::new(),
+        })
+    }
+
     #[must_use]
     pub fn generation_placeholder(&self) -> GenerationId {
         GenerationId::new()
     }
+
+    fn all_blocks(&self) -> Result<Vec<StoredBlock>> {
+        let mut statement = self
+            .connection
+            .prepare(
+                "SELECT
+                    b.id, b.legal_unit_id, b.version_id, b.title, b.text,
+                    b.source_kind, u.unit_key,
+                    (SELECT r.source_url FROM representations r
+                     WHERE r.version_id = v.id ORDER BY r.imported_at, r.id LIMIT 1),
+                    b.parser_version
+                 FROM block_revisions b
+                 JOIN legal_versions v ON v.id = b.version_id
+                 JOIN works w ON w.id = v.work_id
+                 LEFT JOIN legal_units u ON u.id = b.legal_unit_id
+                 WHERE v.deleted_at IS NULL AND w.deleted_at IS NULL
+                 ORDER BY v.created_at, b.version_id, b.ordinal, b.id",
+            )
+            .map_err(storage)?;
+        let mapped = statement
+            .query_map([], row_to_stored_block)
+            .map_err(storage)?;
+        mapped
+            .collect::<std::result::Result<Vec<_>, _>>()
+            .map_err(storage)
+    }
+
+    fn canonical_block(&self, block_id: BlockRevisionId) -> Result<Option<StoredBlock>> {
+        self.connection
+            .query_row(
+                "SELECT
+                    b.id, b.legal_unit_id, b.version_id, b.title, b.text,
+                    b.source_kind, u.unit_key,
+                    (SELECT r.source_url FROM representations r
+                     WHERE r.version_id = v.id ORDER BY r.imported_at, r.id LIMIT 1),
+                    b.parser_version
+                 FROM block_revisions b
+                 JOIN legal_versions v ON v.id = b.version_id
+                 JOIN works w ON w.id = v.work_id
+                 LEFT JOIN legal_units u ON u.id = b.legal_unit_id
+                 WHERE b.id = ?1 AND v.deleted_at IS NULL AND w.deleted_at IS NULL",
+                [block_id.to_string()],
+                row_to_stored_block,
+            )
+            .optional()
+            .map_err(storage)
+    }
+}
+
+fn row_to_stored_block(row: &rusqlite::Row<'_>) -> rusqlite::Result<StoredBlock> {
+    Ok(StoredBlock {
+        block_id: BlockRevisionId::from_str_checked(&row.get::<_, String>(0)?)?,
+        legal_unit_id: row
+            .get::<_, Option<String>>(1)?
+            .map(|value| LegalUnitId::from_str_checked(&value))
+            .transpose()?,
+        version_id: LegalVersionId::from_str_checked(&row.get::<_, String>(2)?)?,
+        title: row.get(3)?,
+        text: row.get(4)?,
+        source_kind: parse_source_kind(row.get::<_, String>(5)?.as_str())?,
+        unit_key: row.get(6)?,
+        source_url: row.get(7)?,
+        parser_version: row.get(8)?,
+    })
+}
+
+fn truncate_chars(value: &str, limit: usize) -> String {
+    value.chars().take(limit).collect()
 }
 
 fn insert_blocks(
@@ -524,6 +713,7 @@ fn io(error: std::io::Error) -> KbError {
 mod tests {
     use super::*;
     use crate::AuthorityStatus;
+    use crate::retrieval::LocalHashEmbedding;
     use tempfile::tempdir;
 
     fn document(text: &str) -> NewDocument {
@@ -621,5 +811,89 @@ mod tests {
         let bytes =
             object_store::read_and_verify(&workspace.root, &second_result.object_hash).unwrap();
         assert_eq!(bytes, b"shared");
+    }
+
+    #[tokio::test]
+    async fn hybrid_search_returns_fused_candidates_and_rebuild_retires_old_generation() {
+        let directory = tempdir().unwrap();
+        let mut workspace = Workspace::open(directory.path()).unwrap();
+        let mut employment =
+            document("第一条 劳动合同解除\n用人单位解除劳动合同应当依法支付经济补偿。");
+        employment.external_version_id = Some("employment-v1".into());
+        let employment_result = workspace.import_document(&employment).unwrap();
+
+        let mut land = document("第一条 土地承包经营权\n土地承包经营权受法律保护。");
+        land.external_version_id = Some("land-v1".into());
+        workspace.import_document(&land).unwrap();
+
+        let model = LocalHashEmbedding::default();
+        let first_generation = workspace.rebuild_hybrid_index(&model).await.unwrap();
+        let as_of = time::Date::from_calendar_date(2026, time::Month::December, 18).unwrap();
+        let result = workspace
+            .search_hybrid(
+                &SearchRequest::new("劳动合同解除经济补偿", 5, as_of),
+                &model,
+            )
+            .await
+            .unwrap();
+        assert_eq!(result.mode, RetrievalMode::Hybrid);
+        assert_eq!(result.generation_id, Some(first_generation));
+        assert_ne!(result.hits.len(), 0);
+        assert!(
+            result
+                .hits
+                .iter()
+                .all(|hit| hit.generation_id == first_generation)
+        );
+        assert!(
+            result
+                .hits
+                .iter()
+                .any(|hit| hit.title.contains("劳动合同解除"))
+        );
+        assert!(
+            result
+                .hits
+                .iter()
+                .any(|hit| hit.lexical_rank.is_some() && hit.dense_rank.is_some())
+        );
+
+        let mut privacy = document("第一条 个人信息处理\n处理个人信息应当取得同意。");
+        privacy.external_version_id = Some("privacy-v1".into());
+        workspace.import_document(&privacy).unwrap();
+        let second_generation = workspace.rebuild_hybrid_index(&model).await.unwrap();
+        assert_ne!(first_generation, second_generation);
+
+        let retired: String = workspace
+            .connection
+            .query_row(
+                "SELECT status FROM index_generations WHERE id = ?1",
+                [first_generation.to_string()],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(retired, "retired");
+        let active_count: i64 = workspace
+            .connection
+            .query_row(
+                "SELECT COUNT(*) FROM index_generations WHERE status = 'active'",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(active_count, 1);
+
+        let privacy_result = workspace
+            .search_hybrid(&SearchRequest::new("个人信息同意", 5, as_of), &model)
+            .await
+            .unwrap();
+        assert_eq!(privacy_result.generation_id, Some(second_generation));
+        assert!(
+            privacy_result
+                .hits
+                .iter()
+                .any(|hit| hit.version_id == employment_result.version_id
+                    || hit.title.contains("个人信息处理"))
+        );
     }
 }
