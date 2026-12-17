@@ -1,0 +1,46 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.invalid/lawkb/result.schema.json",
+  "title": "LawKB synthetic retrieval result line",
+  "type": "object",
+  "required": ["schema_version", "query_id", "systems"],
+  "properties": {
+    "schema_version": {"const": 1},
+    "query_id": {"type": "string", "minLength": 1},
+    "fingerprint": {
+      "type": ["object", "string"],
+      "description": "Repository, model, tokenizer, generation and configuration identity."
+    },
+    "systems": {
+      "type": "object",
+      "minProperties": 1,
+      "additionalProperties": {
+        "type": "object",
+        "required": ["ranked"],
+        "properties": {
+          "latency_ms": {"type": "number", "minimum": 0},
+          "ranked": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "work_id": {"type": "string"},
+                "version_id": {"type": "string"},
+                "block_id": {"type": "string"},
+                "tags": {
+                  "type": "array",
+                  "items": {"type": "string"},
+                  "uniqueItems": true
+                }
+              },
+              "additionalProperties": true
+            }
+          }
+        },
+        "additionalProperties": false
+      }
+    }
+  },
+  "additionalProperties": false
+}
+
