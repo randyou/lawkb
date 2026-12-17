@@ -838,7 +838,7 @@ mod tests {
             .unwrap();
         assert_eq!(result.mode, RetrievalMode::Hybrid);
         assert_eq!(result.generation_id, Some(first_generation));
-        assert!(!result.hits.is_empty());
+        assert_ne!(result.hits.len(), 0);
         assert!(
             result
                 .hits

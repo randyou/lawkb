@@ -196,9 +196,13 @@ pub(crate) async fn hybrid_search(
                 block_id,
                 lexical_rank: lexical_map.get(&block_id).copied(),
                 dense_rank: dense_map.get(&block_id).copied(),
-                fused_score: scores.map_or(1.0 / (61.0 + position as f64), |values| {
-                    f64::from(values.value(row))
-                }),
+                fused_score: scores.map_or_else(
+                    || {
+                        let rank = u32::try_from(position).map_or(f64::from(u32::MAX), f64::from);
+                        1.0 / (61.0 + rank)
+                    },
+                    |values| f64::from(values.value(row)),
+                ),
             });
             if hits.len() >= limit {
                 break;

@@ -1,7 +1,7 @@
-/// Local embedding seam used by the hybrid index.
+/// Local embedding seam used by the hybrid `LanceDB` index.
 ///
 /// A production model pack can implement this interface later without changing
-/// the LanceDB adapter or workspace code.
+/// the `LanceDB` adapter or `workspace` code.
 pub trait EmbeddingModel {
     fn id(&self) -> &str;
     fn dimension(&self) -> usize;
@@ -21,6 +21,11 @@ pub struct LocalHashEmbedding {
 impl LocalHashEmbedding {
     pub const ID: &'static str = "local-hash-char-ngram-v1";
 
+    /// Creates a deterministic hashing embedding of `dimension` buckets.
+    ///
+    /// # Panics
+    ///
+    /// Panics when `dimension` is zero.
     pub fn new(dimension: usize) -> Self {
         assert!(dimension > 0, "embedding dimension must be positive");
         Self { dimension }
@@ -56,7 +61,13 @@ impl EmbeddingModel for LocalHashEmbedding {
                 let index = usize::try_from(hash % self.dimension as u64)
                     .expect("modulo dimension always fits usize");
                 let sign = if hash & (1_u64 << 63) == 0 { 1.0 } else { -1.0 };
-                vector[index] += sign / width as f32;
+                let width_weight = match width {
+                    1 => 1.0,
+                    2 => 0.5,
+                    3 => 1.0 / 3.0,
+                    _ => unreachable!("window width is bounded to 1..=3"),
+                };
+                vector[index] += sign * width_weight;
             }
         }
         normalize(&mut vector);
