@@ -5,7 +5,8 @@ use std::path::Path;
 use lawkb_engine::retrieval::LocalHashEmbedding;
 pub use lawkb_engine::{
     AuthorityStatus, BlockRevisionId, GenerationId, GenerationInfo, ImportOutcome, KbError,
-    NewDocument, Result, SearchOutcome, SearchRequest, SourceKind, StoredBlock, Workspace,
+    NewDocument, Result, RetrievalMode, SearchOutcome, SearchRequest, SourceKind, StoredBlock,
+    Workspace,
 };
 pub use lawkb_llm::{StreamEvent, Usage};
 
