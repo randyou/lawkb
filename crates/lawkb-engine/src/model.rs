@@ -185,7 +185,7 @@ pub struct ImportOutcome {
     pub representation_id: RepresentationId,
     pub object_hash: String,
     pub blocks_created: usize,
-    pub index_generation: GenerationId,
+    pub index_generation: Option<GenerationId>,
     pub duplicate: bool,
 }
 
@@ -200,6 +200,19 @@ pub struct StoredBlock {
     pub unit_key: Option<String>,
     pub source_url: Option<String>,
     pub parser_version: String,
+}
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+pub struct NewDocument {
+    pub source_kind: SourceKind,
+    pub title: String,
+    pub text: String,
+    pub source_id: String,
+    pub external_version_id: Option<String>,
+    pub source_url: Option<String>,
+    pub format: String,
+    pub parser_version: String,
+    pub authority_status: AuthorityStatus,
 }
 
 #[derive(Clone, Debug, Error, PartialEq, Eq)]

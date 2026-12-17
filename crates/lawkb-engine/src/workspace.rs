@@ -1,0 +1,625 @@
+use std::fs::{self, File, OpenOptions};
+use std::path::{Path, PathBuf};
+
+use fs2::FileExt;
+use rusqlite::{Connection, OptionalExtension, params};
+use sha2::{Digest, Sha256};
+use time::OffsetDateTime;
+use uuid::Uuid;
+
+use crate::model::{
+    BlockRevisionId, GenerationId, ImportOutcome, KbError, LegalUnitId, LegalVersionId,
+    NewDocument, RepresentationId, Result, SourceKind, StoredBlock, WorkId,
+};
+use crate::object_store;
+use crate::store;
+
+const DEFAULT_DB_NAME: &str = "library.sqlite3";
+const LOCK_NAME: &str = "library.lock";
+
+pub struct Workspace {
+    root: PathBuf,
+    connection: Connection,
+    _writer_lock: File,
+}
+
+impl Workspace {
+    pub fn open(root: impl AsRef<Path>) -> Result<Self> {
+        let root = root.as_ref().to_path_buf();
+        object_store::ensure_writable_directory(&root)?;
+        for directory in ["objects", "index", "cache", "models"] {
+            fs::create_dir_all(root.join(directory)).map_err(io)?;
+        }
+
+        let lock_path = root.join(LOCK_NAME);
+        let lock = OpenOptions::new()
+            .create(true)
+            .read(true)
+            .write(true)
+            .truncate(false)
+            .open(&lock_path)
+            .map_err(io)?;
+        lock.try_lock_exclusive().map_err(|error| {
+            if error.kind() == std::io::ErrorKind::WouldBlock {
+                KbError::WorkspaceBusy(format!("another writer owns {}", root.display()))
+            } else {
+                io(error)
+            }
+        })?;
+
+        let connection = store::open_database(&root.join(DEFAULT_DB_NAME))?;
+        Ok(Self {
+            root,
+            connection,
+            _writer_lock: lock,
+        })
+    }
+
+    #[must_use]
+    pub fn root(&self) -> &Path {
+        &self.root
+    }
+
+    pub fn library_revision(&self) -> Result<u64> {
+        let value: Option<String> = self
+            .connection
+            .query_row(
+                "SELECT value FROM meta WHERE key = 'library_revision'",
+                [],
+                |row| row.get(0),
+            )
+            .optional()
+            .map_err(storage)?;
+        Ok(value.and_then(|item| item.parse().ok()).unwrap_or(0))
+    }
+
+    pub fn import_document(&mut self, document: &NewDocument) -> Result<ImportOutcome> {
+        if document.title.trim().is_empty() || document.text.trim().is_empty() {
+            return Err(KbError::InvalidInput(
+                "title and text must not be empty".into(),
+            ));
+        }
+        if document.source_id.trim().is_empty() || document.format.trim().is_empty() {
+            return Err(KbError::InvalidInput(
+                "source_id and format must not be empty".into(),
+            ));
+        }
+
+        let stored_object = object_store::store_bytes(&self.root, document.text.as_bytes())?;
+        let identity_key = identity_key(document, &stored_object.hash);
+        let now = unix_timestamp();
+        let object_size = i64::try_from(stored_object.size)
+            .map_err(|_| KbError::InvalidInput("object exceeds SQLite size range".into()))?;
+        let next_revision = self.library_revision()? + 1;
+        let transaction = self.connection.transaction().map_err(storage)?;
+
+        transaction
+            .execute(
+                "INSERT OR IGNORE INTO objects(hash, size, created_at) VALUES(?1, ?2, ?3)",
+                params![stored_object.hash, object_size, now],
+            )
+            .map_err(storage)?;
+
+        let existing: Option<(String, String)> = transaction
+            .query_row(
+                "SELECT id, work_id FROM legal_versions WHERE identity_key = ?1",
+                [&identity_key],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )
+            .optional()
+            .map_err(storage)?;
+
+        let (work_id, version_id, duplicate) = if let Some((version_id, work_id)) = existing {
+            (
+                WorkId::from_str_checked(&work_id).map_err(storage)?,
+                LegalVersionId::from_str_checked(&version_id).map_err(storage)?,
+                transaction
+                    .query_row(
+                        "SELECT 1 FROM representations
+                         WHERE version_id = ?1 AND format = ?2 AND object_hash = ?3",
+                        params![version_id, document.format, stored_object.hash],
+                        |_| Ok(()),
+                    )
+                    .optional()
+                    .map_err(storage)?
+                    .is_some(),
+            )
+        } else {
+            let work_id = WorkId::from_uuid(stable_uuid("work", &identity_key));
+            let version_id = LegalVersionId::from_uuid(stable_uuid("version", &identity_key));
+            transaction
+                .execute(
+                    "INSERT INTO works(id, source_kind, title, created_at)
+                     VALUES(?1, ?2, ?3, ?4)",
+                    params![
+                        work_id.to_string(),
+                        document.source_kind.as_str(),
+                        document.title.trim(),
+                        now
+                    ],
+                )
+                .map_err(storage)?;
+            transaction
+                .execute(
+                    "INSERT INTO legal_versions(
+                        id, work_id, source_id, external_version_id, identity_key,
+                        title, authority_status, created_at
+                     ) VALUES(?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+                    params![
+                        version_id.to_string(),
+                        work_id.to_string(),
+                        document.source_id,
+                        document.external_version_id,
+                        identity_key,
+                        document.title.trim(),
+                        document.authority_status.as_str(),
+                        now
+                    ],
+                )
+                .map_err(storage)?;
+            (work_id, version_id, false)
+        };
+
+        let representation_key =
+            format!("{}:{}:{}", version_id, document.format, stored_object.hash);
+        let representation_id =
+            RepresentationId::from_uuid(stable_uuid("representation", &representation_key));
+
+        if !duplicate {
+            transaction
+                .execute(
+                    "INSERT INTO representations(
+                        id, version_id, format, object_hash, source_url, imported_at
+                     ) VALUES(?1, ?2, ?3, ?4, ?5, ?6)",
+                    params![
+                        representation_id.to_string(),
+                        version_id.to_string(),
+                        document.format,
+                        stored_object.hash,
+                        document.source_url,
+                        now
+                    ],
+                )
+                .map_err(storage)?;
+
+            if let Some(existing_rep) = different_content_representation(
+                &transaction,
+                version_id,
+                &document.format,
+                &stored_object.hash,
+            )? {
+                transaction
+                    .execute(
+                        "INSERT OR IGNORE INTO source_conflicts(
+                            version_id, existing_representation_id,
+                            conflicting_representation_id, detected_at
+                         ) VALUES(?1, ?2, ?3, ?4)",
+                        params![
+                            version_id.to_string(),
+                            existing_rep,
+                            representation_id.to_string(),
+                            now
+                        ],
+                    )
+                    .map_err(storage)?;
+            }
+
+            insert_blocks(&transaction, version_id, document, &stored_object.hash, now)?;
+            set_revision(&transaction, next_revision)?;
+        }
+
+        let blocks_created: usize = transaction
+            .query_row(
+                "SELECT COUNT(*) FROM block_revisions WHERE version_id = ?1",
+                [version_id.to_string()],
+                |row| row.get(0),
+            )
+            .map_err(storage)?;
+        transaction.commit().map_err(storage)?;
+
+        Ok(ImportOutcome {
+            work_id,
+            version_id,
+            representation_id,
+            object_hash: stored_object.hash,
+            blocks_created,
+            index_generation: None,
+            duplicate,
+        })
+    }
+
+    pub fn blocks_for_version(&self, version_id: LegalVersionId) -> Result<Vec<StoredBlock>> {
+        let mut statement = self
+            .connection
+            .prepare(
+                "SELECT
+                    b.id, b.legal_unit_id, b.version_id, b.title, b.text,
+                    b.source_kind, u.unit_key, r.source_url, b.parser_version
+                 FROM block_revisions b
+                 JOIN legal_versions v ON v.id = b.version_id
+                 JOIN works w ON w.id = v.work_id
+                 JOIN representations r ON r.version_id = v.id
+                 LEFT JOIN legal_units u ON u.id = b.legal_unit_id
+                 WHERE b.version_id = ?1 AND v.deleted_at IS NULL
+                 ORDER BY b.ordinal, r.imported_at",
+            )
+            .map_err(storage)?;
+        let mapped = statement
+            .query_map([version_id.to_string()], |row| {
+                Ok(StoredBlock {
+                    block_id: BlockRevisionId::from_str_checked(&row.get::<_, String>(0)?)?,
+                    legal_unit_id: row
+                        .get::<_, Option<String>>(1)?
+                        .map(|value| LegalUnitId::from_str_checked(&value))
+                        .transpose()?,
+                    version_id: LegalVersionId::from_str_checked(&row.get::<_, String>(2)?)?,
+                    title: row.get(3)?,
+                    text: row.get(4)?,
+                    source_kind: parse_source_kind(row.get::<_, String>(5)?.as_str())?,
+                    unit_key: row.get(6)?,
+                    source_url: row.get(7)?,
+                    parser_version: row.get(8)?,
+                })
+            })
+            .map_err(storage)?;
+        mapped
+            .collect::<std::result::Result<Vec<_>, _>>()
+            .map_err(storage)
+    }
+
+    pub fn read_object(&self, hash: &str) -> Result<Vec<u8>> {
+        object_store::read_and_verify(&self.root, hash)
+    }
+
+    #[must_use]
+    pub fn generation_placeholder(&self) -> GenerationId {
+        GenerationId::new()
+    }
+}
+
+fn insert_blocks(
+    transaction: &rusqlite::Transaction<'_>,
+    version_id: LegalVersionId,
+    document: &NewDocument,
+    object_hash: &str,
+    now: i64,
+) -> Result<()> {
+    for (ordinal, block) in split_blocks(&document.text).into_iter().enumerate() {
+        let ordinal = i64::try_from(ordinal)
+            .map_err(|_| KbError::InvalidInput("too many blocks for one document".into()))?;
+        let unit_key = block
+            .unit_key
+            .unwrap_or_else(|| format!("paragraph:{ordinal}"));
+        let unit_id = LegalUnitId::from_uuid(stable_uuid(
+            "legal-unit",
+            &format!("{version_id}:{unit_key}"),
+        ));
+        transaction
+            .execute(
+                "INSERT OR IGNORE INTO legal_units(
+                    id, version_id, unit_key, ordinal, title
+                 ) VALUES(?1, ?2, ?3, ?4, ?5)",
+                params![
+                    unit_id.to_string(),
+                    version_id.to_string(),
+                    unit_key,
+                    ordinal,
+                    block.title
+                ],
+            )
+            .map_err(storage)?;
+        let block_key = format!(
+            "{version_id}:{unit_key}:{ordinal}:{}:{}",
+            document.parser_version, block.text
+        );
+        let block_id = BlockRevisionId::from_uuid(stable_uuid("block-revision", &block_key));
+        transaction
+            .execute(
+                "INSERT OR IGNORE INTO block_revisions(
+                    id, version_id, legal_unit_id, ordinal, title, text,
+                    source_kind, parser_version, created_at
+                 ) VALUES(?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
+                params![
+                    block_id.to_string(),
+                    version_id.to_string(),
+                    unit_id.to_string(),
+                    ordinal,
+                    block.title,
+                    block.text,
+                    document.source_kind.as_str(),
+                    document.parser_version,
+                    now
+                ],
+            )
+            .map_err(storage)?;
+    }
+    let _ = object_hash;
+    Ok(())
+}
+
+#[derive(Debug)]
+struct ParsedBlock {
+    unit_key: Option<String>,
+    title: String,
+    text: String,
+}
+
+fn split_blocks(text: &str) -> Vec<ParsedBlock> {
+    let normalized = text.replace("\r\n", "\n").replace('\r', "\n");
+    let mut blocks = Vec::new();
+    let mut current = String::new();
+    for line in normalized.lines().chain(std::iter::once("")) {
+        if line.trim().is_empty() {
+            push_block(&mut blocks, &current);
+            current.clear();
+        } else {
+            if !current.is_empty() {
+                current.push('\n');
+            }
+            current.push_str(line.trim());
+        }
+    }
+    if blocks.is_empty() {
+        push_block(&mut blocks, text.trim());
+    }
+    blocks
+}
+
+fn push_block(blocks: &mut Vec<ParsedBlock>, text: &str) {
+    let text = text.trim();
+    if text.is_empty() {
+        return;
+    }
+    let first_line = text.lines().next().unwrap_or(text);
+    let unit_key = detect_article_key(first_line);
+    let title: String = first_line.chars().take(48).collect();
+    blocks.push(ParsedBlock {
+        unit_key,
+        title,
+        text: text.to_owned(),
+    });
+}
+
+fn detect_article_key(line: &str) -> Option<String> {
+    let trimmed = line.trim_start();
+    if !trimmed.starts_with('第') {
+        return None;
+    }
+    let article_start = trimmed.find('条')?;
+    let article_end = article_start + '条'.len_utf8();
+    if article_start > 16 {
+        return None;
+    }
+    Some(trimmed[..article_end].to_owned())
+}
+
+fn different_content_representation(
+    transaction: &rusqlite::Transaction<'_>,
+    version_id: LegalVersionId,
+    format: &str,
+    hash: &str,
+) -> Result<Option<String>> {
+    transaction
+        .query_row(
+            "SELECT id FROM representations
+             WHERE version_id = ?1 AND format = ?2 AND object_hash <> ?3
+             ORDER BY imported_at, id LIMIT 1",
+            params![version_id.to_string(), format, hash],
+            |row| row.get(0),
+        )
+        .optional()
+        .map_err(storage)
+}
+
+fn set_revision(transaction: &rusqlite::Transaction<'_>, revision: u64) -> Result<()> {
+    transaction
+        .execute(
+            "INSERT INTO meta(key, value) VALUES('library_revision', ?1)
+             ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+            [revision.to_string()],
+        )
+        .map_err(storage)?;
+    Ok(())
+}
+
+fn identity_key(document: &NewDocument, hash: &str) -> String {
+    if let Some(external) = document
+        .external_version_id
+        .as_deref()
+        .filter(|value| !value.trim().is_empty())
+    {
+        format!(
+            "{}:{}:external:{}",
+            document.source_kind.as_str(),
+            document.source_id.trim(),
+            external.trim()
+        )
+    } else {
+        format!(
+            "{}:{}:import:{}:{}",
+            document.source_kind.as_str(),
+            document.source_id.trim(),
+            document.format.trim(),
+            hash
+        )
+    }
+}
+
+fn stable_uuid(namespace: &str, key: &str) -> Uuid {
+    let mut hasher = Sha256::new();
+    hasher.update(namespace.as_bytes());
+    hasher.update([0]);
+    hasher.update(key.as_bytes());
+    let digest = hasher.finalize();
+    let mut bytes = [0_u8; 16];
+    bytes.copy_from_slice(&digest[..16]);
+    bytes[6] = (bytes[6] & 0x0f) | 0x50;
+    bytes[8] = (bytes[8] & 0x3f) | 0x80;
+    Uuid::from_bytes(bytes)
+}
+
+fn parse_source_kind(value: &str) -> rusqlite::Result<SourceKind> {
+    match value {
+        "regulation" => Ok(SourceKind::Regulation),
+        "case" => Ok(SourceKind::Case),
+        "personal_document" => Ok(SourceKind::PersonalDocument),
+        "note" => Ok(SourceKind::Note),
+        other => Err(rusqlite::Error::FromSqlConversionFailure(
+            0,
+            rusqlite::types::Type::Text,
+            Box::new(std::io::Error::new(
+                std::io::ErrorKind::InvalidData,
+                format!("unknown source kind {other}"),
+            )),
+        )),
+    }
+}
+
+trait IdFromText: Sized {
+    fn from_str_checked(value: &str) -> rusqlite::Result<Self>;
+}
+
+macro_rules! impl_id_from_text {
+    ($($id:ty),+ $(,)?) => {
+        $(
+            impl IdFromText for $id {
+                fn from_str_checked(value: &str) -> rusqlite::Result<Self> {
+                    value.parse().map_err(|error: uuid::Error| {
+                        rusqlite::Error::FromSqlConversionFailure(
+                            0,
+                            rusqlite::types::Type::Text,
+                            Box::new(error),
+                        )
+                    })
+                }
+            }
+        )+
+    };
+}
+
+impl_id_from_text!(
+    WorkId,
+    LegalVersionId,
+    RepresentationId,
+    LegalUnitId,
+    BlockRevisionId,
+    GenerationId
+);
+
+fn unix_timestamp() -> i64 {
+    OffsetDateTime::now_utc().unix_timestamp()
+}
+
+#[allow(clippy::needless_pass_by_value)]
+fn storage(error: rusqlite::Error) -> KbError {
+    KbError::Storage(error.to_string())
+}
+
+#[allow(clippy::needless_pass_by_value)]
+fn io(error: std::io::Error) -> KbError {
+    KbError::Storage(error.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::AuthorityStatus;
+    use tempfile::tempdir;
+
+    fn document(text: &str) -> NewDocument {
+        NewDocument {
+            source_kind: SourceKind::Regulation,
+            title: "Example Law".into(),
+            text: text.into(),
+            source_id: "manual".into(),
+            external_version_id: Some("v1".into()),
+            source_url: Some("https://example.invalid/law/v1".into()),
+            format: "text/plain".into(),
+            parser_version: "plain-v1".into(),
+            authority_status: AuthorityStatus::Effective,
+        }
+    }
+
+    #[test]
+    fn import_is_idempotent_and_persists_blocks() {
+        let directory = tempdir().unwrap();
+        let input = document("第一条 总则\n内容\n\n第二条 其他\n内容二");
+        let first = {
+            let mut workspace = Workspace::open(directory.path()).unwrap();
+            workspace.import_document(&input).unwrap()
+        };
+        assert!(!first.duplicate);
+        assert_eq!(first.blocks_created, 2);
+
+        let workspace = Workspace::open(directory.path()).unwrap();
+        let blocks = workspace.blocks_for_version(first.version_id).unwrap();
+        assert_eq!(blocks.len(), 2);
+        assert_eq!(blocks[0].unit_key.as_deref(), Some("第一条"));
+        assert_eq!(workspace.library_revision().unwrap(), 1);
+
+        drop(workspace);
+        let mut reopened = Workspace::open(directory.path()).unwrap();
+        let second = reopened.import_document(&input).unwrap();
+        assert!(second.duplicate);
+        assert_eq!(second.version_id, first.version_id);
+        assert_eq!(reopened.library_revision().unwrap(), 1);
+    }
+
+    #[test]
+    fn changed_content_with_same_source_version_is_preserved_as_conflict() {
+        let directory = tempdir().unwrap();
+        let mut workspace = Workspace::open(directory.path()).unwrap();
+        let first = workspace
+            .import_document(&document("same source v1"))
+            .unwrap();
+        let second = workspace
+            .import_document(&document("changed bytes reported as v1"))
+            .unwrap();
+        assert_eq!(first.version_id, second.version_id);
+        assert_ne!(first.object_hash, second.object_hash);
+        let conflicts: usize = workspace
+            .connection
+            .query_row("SELECT COUNT(*) FROM source_conflicts", [], |row| {
+                row.get(0)
+            })
+            .unwrap();
+        assert_eq!(conflicts, 1);
+    }
+
+    #[test]
+    fn same_hash_can_be_shared_by_two_versions_and_survives_one_delete() {
+        let directory = tempdir().unwrap();
+        let mut workspace = Workspace::open(directory.path()).unwrap();
+        let mut first = document("shared");
+        let first_result = workspace.import_document(&first).unwrap();
+        first.external_version_id = Some("v2".into());
+        let second_result = workspace.import_document(&first).unwrap();
+        assert_eq!(first_result.object_hash, second_result.object_hash);
+        assert_ne!(first_result.version_id, second_result.version_id);
+
+        workspace
+            .connection
+            .execute(
+                "UPDATE legal_versions SET deleted_at = 1 WHERE id = ?1",
+                [first_result.version_id.to_string()],
+            )
+            .unwrap();
+        assert_eq!(
+            workspace
+                .blocks_for_version(first_result.version_id)
+                .unwrap()
+                .len(),
+            0
+        );
+        assert_ne!(
+            workspace
+                .blocks_for_version(second_result.version_id)
+                .unwrap()
+                .len(),
+            0
+        );
+        let bytes =
+            object_store::read_and_verify(&workspace.root, &second_result.object_hash).unwrap();
+        assert_eq!(bytes, b"shared");
+    }
+}
