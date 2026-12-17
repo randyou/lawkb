@@ -1,0 +1,106 @@
+use std::io::{BufReader, Cursor};
+
+use lawkb_worker::{ClientFrame, ErrorCode, ServerFrame, run};
+use serde_json::json;
+
+fn run_lines(input: &str) -> Vec<ServerFrame> {
+    let mut reader = BufReader::new(Cursor::new(input.as_bytes().to_vec()));
+    let mut output = Vec::new();
+    run(&mut reader, &mut output).unwrap();
+    String::from_utf8(output)
+        .unwrap()
+        .lines()
+        .map(|line| serde_json::from_str(line).unwrap())
+        .collect()
+}
+
+#[test]
+fn ping_and_parse_success() {
+    let input = [
+        json!({"type":"ping","protocol_version":1}).to_string(),
+        json!({"type":"parse_text","protocol_version":1,"job_id":"j1","text":"第一条 总则\n正文\n第二条 其他\n正文二"}).to_string(),
+    ]
+    .join("\n");
+    let frames = run_lines(&input);
+    assert!(
+        frames
+            .iter()
+            .any(|frame| matches!(frame, ServerFrame::Pong { .. }))
+    );
+    let success = frames
+        .iter()
+        .find_map(|frame| match frame {
+            ServerFrame::Success { job_id, result, .. } if job_id == "j1" => Some(result),
+            _ => None,
+        })
+        .expect("parse success frame");
+    assert_eq!(success.blocks.len(), 2);
+    assert_eq!(success.blocks[0].unit_key.as_deref(), Some("第一条"));
+}
+
+#[test]
+fn malformed_and_unsupported_frames_are_structured_errors() {
+    let input = [
+        "not-json".to_owned(),
+        json!({"type":"parse_text","protocol_version":99,"job_id":"j2","text":"x"}).to_string(),
+        json!({"type":"parse_text","protocol_version":1,"job_id":"j3","text":" \n "}).to_string(),
+    ]
+    .join("\n");
+    let frames = run_lines(&input);
+    assert!(frames.iter().any(|frame| matches!(
+        frame,
+        ServerFrame::Error {
+            code: ErrorCode::InvalidJson,
+            ..
+        }
+    )));
+    assert!(frames.iter().any(|frame| matches!(
+        frame,
+        ServerFrame::Error {
+            job_id: Some(id),
+            code: ErrorCode::UnsupportedVersion,
+            ..
+        } if id == "j2"
+    )));
+    assert!(frames.iter().any(|frame| matches!(
+        frame,
+        ServerFrame::Error {
+            job_id: Some(id),
+            code: ErrorCode::EmptyInput,
+            ..
+        } if id == "j3"
+    )));
+}
+
+#[test]
+fn cancellation_is_accepted_while_a_large_document_is_parsed() {
+    let large = "普通文本".repeat(1_500_000);
+    let input = [
+        json!({"type":"parse_text","protocol_version":1,"job_id":"cancel-me","text":large})
+            .to_string(),
+        json!({"type":"cancel","protocol_version":1,"job_id":"cancel-me"}).to_string(),
+    ]
+    .join("\n");
+    let frames = run_lines(&input);
+    assert!(frames.iter().any(|frame| matches!(
+        frame,
+        ServerFrame::Cancelled { job_id, .. } if job_id == "cancel-me"
+    )));
+    assert!(!frames.iter().any(|frame| matches!(
+        frame,
+        ServerFrame::Success { job_id, .. } if job_id == "cancel-me"
+    )));
+}
+
+#[test]
+fn request_json_has_expected_wire_shape() {
+    let frame: ClientFrame =
+        serde_json::from_value(json!({"type":"cancel","protocol_version":1,"job_id":"x"})).unwrap();
+    assert_eq!(
+        frame,
+        ClientFrame::Cancel {
+            protocol_version: 1,
+            job_id: "x".into()
+        }
+    );
+}
