@@ -215,6 +215,17 @@ pub struct NewDocument {
     pub authority_status: AuthorityStatus,
 }
 
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+pub struct GenerationInfo {
+    pub id: GenerationId,
+    pub status: GenerationStatus,
+    pub library_revision: u64,
+    pub embedding_fingerprint: String,
+    pub tokenizer_fingerprint: String,
+    pub lance_table: String,
+    pub lance_version: u64,
+}
+
 #[derive(Clone, Debug, Error, PartialEq, Eq)]
 pub enum KbError {
     #[error("invalid input: {0}")]

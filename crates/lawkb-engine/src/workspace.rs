@@ -8,9 +8,9 @@ use time::OffsetDateTime;
 use uuid::Uuid;
 
 use crate::model::{
-    BlockRevisionId, GenerationId, ImportOutcome, KbError, LegalUnitId, LegalVersionId,
-    NewDocument, RepresentationId, Result, RetrievalMode, SearchHit, SearchOutcome, SearchRequest,
-    SourceKind, StoredBlock, WorkId,
+    BlockRevisionId, GenerationId, GenerationInfo, GenerationStatus, ImportOutcome, KbError,
+    LegalUnitId, LegalVersionId, NewDocument, RepresentationId, Result, RetrievalMode, SearchHit,
+    SearchOutcome, SearchRequest, SourceKind, StoredBlock, WorkId,
 };
 use crate::object_store;
 use crate::retrieval::{EmbeddingModel, build_table, hybrid_search};
@@ -273,6 +273,61 @@ impl Workspace {
 
     pub fn read_object(&self, hash: &str) -> Result<Vec<u8>> {
         object_store::read_and_verify(&self.root, hash)
+    }
+
+    pub fn block(&self, block_id: BlockRevisionId) -> Result<Option<StoredBlock>> {
+        self.canonical_block(block_id)
+    }
+
+    pub fn active_generation(&self) -> Result<Option<GenerationInfo>> {
+        let row: Option<(String, String, i64, String, String, String, i64)> = self
+            .connection
+            .query_row(
+                "SELECT id, status, library_revision, embedding_fingerprint,
+                        tokenizer_fingerprint, lance_table, lance_version
+                 FROM index_generations WHERE status = 'active' LIMIT 1",
+                [],
+                |row| {
+                    Ok((
+                        row.get(0)?,
+                        row.get(1)?,
+                        row.get(2)?,
+                        row.get(3)?,
+                        row.get(4)?,
+                        row.get(5)?,
+                        row.get(6)?,
+                    ))
+                },
+            )
+            .optional()
+            .map_err(storage)?;
+        row.map(
+            |(
+                id,
+                status,
+                revision,
+                embedding_fingerprint,
+                tokenizer_fingerprint,
+                lance_table,
+                lance_version,
+            )|
+             -> Result<GenerationInfo> {
+                Ok(GenerationInfo {
+                    id: GenerationId::from_str_checked(&id).map_err(storage)?,
+                    status: parse_generation_status(&status).map_err(storage)?,
+                    library_revision: u64::try_from(revision).map_err(|_| {
+                        KbError::Storage("negative library revision in index generation".into())
+                    })?,
+                    embedding_fingerprint,
+                    tokenizer_fingerprint,
+                    lance_table,
+                    lance_version: u64::try_from(lance_version).map_err(|_| {
+                        KbError::Storage("negative LanceDB version in index generation".into())
+                    })?,
+                })
+            },
+        )
+        .transpose()
     }
 
     pub async fn rebuild_hybrid_index(
@@ -659,6 +714,24 @@ fn parse_source_kind(value: &str) -> rusqlite::Result<SourceKind> {
             Box::new(std::io::Error::new(
                 std::io::ErrorKind::InvalidData,
                 format!("unknown source kind {other}"),
+            )),
+        )),
+    }
+}
+
+fn parse_generation_status(value: &str) -> rusqlite::Result<GenerationStatus> {
+    match value {
+        "building" => Ok(GenerationStatus::Building),
+        "verified" => Ok(GenerationStatus::Verified),
+        "active" => Ok(GenerationStatus::Active),
+        "retired" => Ok(GenerationStatus::Retired),
+        "failed" => Ok(GenerationStatus::Failed),
+        other => Err(rusqlite::Error::FromSqlConversionFailure(
+            0,
+            rusqlite::types::Type::Text,
+            Box::new(std::io::Error::new(
+                std::io::ErrorKind::InvalidData,
+                format!("unknown generation status {other}"),
             )),
         )),
     }
