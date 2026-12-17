@@ -2,11 +2,17 @@
 
 use std::path::Path;
 
+mod answer;
+
+pub use answer::{
+    AnswerError, AnswerEvent, AnswerEvidence, AnswerOutcome, AnswerRequest, ConsentGrant,
+};
 use lawkb_engine::retrieval::LocalHashEmbedding;
 pub use lawkb_engine::{
     AuthorityStatus, BlockRevisionId, GenerationId, GenerationInfo, ImportOutcome, KbError,
     NewDocument, Result, SearchOutcome, SearchRequest, SourceKind, StoredBlock, Workspace,
 };
+pub use lawkb_llm::{ChatBackend, ChatCompletionClient, ModelProfile, OutboundDataClass};
 pub use lawkb_llm::{StreamEvent, Usage};
 
 /// Stable facade used by both GPUI and CLI.

@@ -1,9 +1,13 @@
 use std::error::Error;
 use std::fs;
+use std::io::Write;
 use std::path::{Path, PathBuf};
 
 use clap::{Parser, Subcommand, ValueEnum};
-use lawkb_app::{AuthorityStatus, KbApp, NewDocument, SourceKind};
+use lawkb_app::{
+    AnswerEvent, AnswerRequest, AuthorityStatus, ChatCompletionClient, ConsentGrant, KbApp,
+    ModelProfile, NewDocument, SourceKind,
+};
 
 #[derive(Debug, Parser)]
 #[command(name = "lawkb", version, about = "Offline legal knowledge base")]
@@ -55,6 +59,23 @@ enum Command {
         block_id: String,
         #[arg(long)]
         json: bool,
+    },
+    /// Draft a response from retrieved evidence using an explicitly consented remote/local profile.
+    Ask {
+        question: String,
+        #[arg(long)]
+        endpoint: String,
+        #[arg(long)]
+        model: String,
+        #[arg(long, default_value_t = 60)]
+        timeout_seconds: u64,
+        #[arg(long, default_value = "LAWKB_API_KEY")]
+        api_key_env: String,
+        #[arg(long, default_value_t = 6)]
+        evidence_limit: usize,
+        /// Explicitly consent to sending the question and selected evidence to this endpoint/model.
+        #[arg(long)]
+        consent_remote: bool,
     },
 }
 
@@ -175,6 +196,68 @@ async fn run(cli: Cli) -> Result<(), Box<dyn Error>> {
                 println!("{}", serde_json::to_string_pretty(&block)?);
             } else {
                 println!("{}\n\n{}", block.title, block.text);
+            }
+        }
+        Command::Ask {
+            question,
+            endpoint,
+            model,
+            timeout_seconds,
+            api_key_env,
+            evidence_limit,
+            consent_remote,
+        } => {
+            if !consent_remote {
+                return Err(
+                    "remote generation requires explicit --consent-remote after reviewing endpoint/model"
+                        .into(),
+                );
+            }
+            let api_key = std::env::var(&api_key_env)
+                .ok()
+                .filter(|value| !value.is_empty());
+            let profile = ModelProfile::new(&endpoint, &model, api_key, timeout_seconds)?;
+            let client = ChatCompletionClient::new(profile.clone())?;
+            let consent = ConsentGrant::grant(client.profile());
+            let (events_tx, mut events_rx) = tokio::sync::mpsc::unbounded_channel();
+            let answer_future = app.answer(
+                AnswerRequest::new(question, evidence_limit),
+                &consent,
+                &client,
+                events_tx,
+            );
+            let print_future = async {
+                while let Some(event) = events_rx.recv().await {
+                    match event {
+                        AnswerEvent::DraftDelta(delta) => {
+                            print!("{delta}");
+                            let _ = std::io::stdout().flush();
+                        }
+                        AnswerEvent::DraftStarted { .. } => {}
+                        AnswerEvent::Completed(_) => break,
+                        AnswerEvent::Failed(message) => {
+                            eprintln!("\nmodel stream failed: {message}");
+                            break;
+                        }
+                    }
+                }
+            };
+            let (outcome, ()) = tokio::join!(answer_future, print_future);
+            let outcome = outcome?;
+            println!("\n\nSources (retrieved independently):");
+            for item in &outcome.retrieved_evidence {
+                if outcome.cited_evidence_ids.contains(&item.evidence_id) {
+                    println!(
+                        "- [{}] {} ({})",
+                        item.evidence_id, item.title, item.block_id
+                    );
+                }
+            }
+            if !outcome.invalid_citations.is_empty() {
+                println!(
+                    "Removed unsupported citations: {}",
+                    outcome.invalid_citations.join(", ")
+                );
             }
         }
     }

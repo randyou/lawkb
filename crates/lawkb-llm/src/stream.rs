@@ -107,6 +107,10 @@ struct WireError {
 
 #[async_trait]
 impl ChatBackend for ChatCompletionClient {
+    fn profile(&self) -> &ModelProfile {
+        &self.profile
+    }
+
     async fn stream(
         &self,
         request: ChatRequest,
