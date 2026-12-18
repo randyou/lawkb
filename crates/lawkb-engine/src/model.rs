@@ -118,6 +118,21 @@ pub enum RetrievalMode {
 
 #[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "snake_case")]
+pub enum RetrievalStrategy {
+    #[default]
+    Auto,
+    LexicalOnly,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum EvidenceStatus {
+    Sufficient,
+    Insufficient,
+}
+
+#[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
 pub enum AuthorityFilter {
     #[default]
     EffectiveOnly,
@@ -150,6 +165,7 @@ pub struct SearchRequest {
     pub limit: usize,
     pub as_of: Date,
     pub authority_filter: AuthorityFilter,
+    pub retrieval_strategy: RetrievalStrategy,
 }
 
 impl SearchRequest {
@@ -160,12 +176,19 @@ impl SearchRequest {
             limit: limit.clamp(1, 100),
             as_of,
             authority_filter: AuthorityFilter::EffectiveOnly,
+            retrieval_strategy: RetrievalStrategy::Auto,
         }
     }
 
     #[must_use]
     pub const fn with_authority_filter(mut self, filter: AuthorityFilter) -> Self {
         self.authority_filter = filter;
+        self
+    }
+
+    #[must_use]
+    pub const fn with_retrieval_strategy(mut self, strategy: RetrievalStrategy) -> Self {
+        self.retrieval_strategy = strategy;
         self
     }
 }
@@ -195,6 +218,7 @@ pub struct SearchOutcome {
     pub mode: RetrievalMode,
     pub generation_id: Option<GenerationId>,
     pub hits: Vec<SearchHit>,
+    pub evidence_status: EvidenceStatus,
     pub pending_index: usize,
     pub notices: Vec<String>,
 }
@@ -305,6 +329,8 @@ pub enum KbError {
     Storage(String),
     #[error("retrieval is unavailable: {0}")]
     RetrievalUnavailable(String),
+    #[error("embedding model is unavailable: {0}")]
+    EmbeddingUnavailable(String),
 }
 
 pub type Result<T> = std::result::Result<T, KbError>;

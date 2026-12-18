@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use clap::{Parser, Subcommand, ValueEnum};
 use lawkb_app::{
     AnswerEvent, AnswerRequest, AuthorityFilter, AuthorityStatus, ChatCompletionClient,
-    ConsentGrant, KbApp, ModelProfile, NewDocument, SearchRequest, SourceKind,
+    ConsentGrant, KbApp, ModelProfile, NewDocument, RetrievalStrategy, SearchRequest, SourceKind,
 };
 use time::Date;
 use time::format_description::well_known::Iso8601;
@@ -70,6 +70,9 @@ enum Command {
         /// Evaluate applicability on this date (YYYY-MM-DD); defaults to today.
         #[arg(long)]
         as_of: Option<String>,
+        /// Retrieval strategy: automatic hybrid with fallback, or explicit BM25-only.
+        #[arg(long, value_enum, default_value = "auto")]
+        retrieval: RetrievalStrategyArg,
     },
     /// Show one authoritative block.
     Show {
@@ -144,6 +147,21 @@ enum AuthorityStatusArg {
 enum AuthorityFilterArg {
     Effective,
     All,
+}
+
+#[derive(Clone, Copy, Debug, ValueEnum)]
+enum RetrievalStrategyArg {
+    Auto,
+    LexicalOnly,
+}
+
+impl From<RetrievalStrategyArg> for RetrievalStrategy {
+    fn from(value: RetrievalStrategyArg) -> Self {
+        match value {
+            RetrievalStrategyArg::Auto => Self::Auto,
+            RetrievalStrategyArg::LexicalOnly => Self::LexicalOnly,
+        }
+    }
 }
 
 impl From<AuthorityFilterArg> for AuthorityFilter {
@@ -241,14 +259,16 @@ async fn run(cli: Cli) -> Result<(), Box<dyn Error>> {
             explain,
             authority,
             as_of,
+            retrieval,
         } => {
             let as_of = as_of
                 .as_deref()
                 .map(parse_cli_date)
                 .transpose()?
                 .unwrap_or_else(|| time::OffsetDateTime::now_utc().date());
-            let request =
-                SearchRequest::new(query, limit, as_of).with_authority_filter(authority.into());
+            let request = SearchRequest::new(query, limit, as_of)
+                .with_authority_filter(authority.into())
+                .with_retrieval_strategy(retrieval.into());
             let outcome = app.search(&request).await?;
             if json {
                 println!("{}", serde_json::to_string_pretty(&outcome)?);
@@ -369,8 +389,9 @@ fn parse_cli_date(value: &str) -> Result<Date, Box<dyn Error>> {
 
 fn print_search(outcome: &lawkb_app::SearchOutcome, explain: bool) {
     println!(
-        "mode={:?} generation={} pending={}",
+        "mode={:?} evidence={:?} generation={} pending={}",
         outcome.mode,
+        outcome.evidence_status,
         outcome
             .generation_id
             .map_or_else(|| "-".into(), |value| value.to_string()),

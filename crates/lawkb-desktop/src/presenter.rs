@@ -160,7 +160,9 @@ impl Presenter {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use lawkb_app::{AnswerEvidence, BlockRevisionId, LegalVersionId, RetrievalMode};
+    use lawkb_app::{
+        AnswerEvidence, BlockRevisionId, EvidenceStatus, LegalVersionId, RetrievalMode,
+    };
 
     #[test]
     fn stale_search_results_and_errors_are_ignored() {
@@ -172,6 +174,7 @@ mod tests {
                 mode: RetrievalMode::Hybrid,
                 generation_id: None,
                 hits: Vec::new(),
+                evidence_status: EvidenceStatus::Insufficient,
                 pending_index: 0,
                 notices: Vec::new(),
             },
@@ -189,6 +192,7 @@ mod tests {
                 mode: RetrievalMode::Hybrid,
                 generation_id: None,
                 hits: Vec::new(),
+                evidence_status: EvidenceStatus::Insufficient,
                 pending_index: 0,
                 notices: Vec::new(),
             },
@@ -223,6 +227,7 @@ mod tests {
                 mode: RetrievalMode::Hybrid,
                 generation_id: None,
                 hits: Vec::new(),
+                evidence_status: EvidenceStatus::Insufficient,
                 pending_index: 0,
                 notices: Vec::new(),
             },
@@ -293,6 +298,7 @@ mod tests {
                 mode: RetrievalMode::Hybrid,
                 generation_id: None,
                 hits: Vec::new(),
+                evidence_status: EvidenceStatus::Insufficient,
                 pending_index: 0,
                 notices: Vec::new(),
             },
