@@ -7,11 +7,11 @@ Spec: [最小个人法律知识库架构设计 v0.2](../docs/architecture/minima
 
 ## Audit Snapshot — 2026-12-18
 
-审计基线：`main` / `8a6025a`（远程同步）。  
+审计基线：`main` / `8fe80be`（远程同步）。  
 状态图例：`[x]` 当前 v0.1 基线完成；`[~]` 部分完成；`[ ]` 尚未开始。  
 此矩阵是任务总体状态；下面卡片中原始验收复选框用于记录完整验收细节，不替代本审计结论。
 
-### 已完成：27 / 38
+### 已完成：29 / 38
 
 | ID | 交付证据 |
 |---|---|
@@ -21,6 +21,7 @@ Spec: [最小个人法律知识库架构设计 v0.2](../docs/architecture/minima
 | VAL-02 | 锁定 LanceDB 0.42.1；真实 FTS+向量+RRF 与代际验证 |
 | FND-03 | SQLite schema、v1→v2 迁移、约束和备份恢复测试 |
 | ING-01 | 版本化 JSONL worker、超时/取消、真实子进程和恢复测试 |
+| ING-04 | import_and_index 原子权威导入→候选 generation→发布；失败保留 Pending，resume 幂等恢复 |
 | AUTH-02 | source/work/version、确定性 ID、导入幂等、来源冲突 |
 | AUTH-03 | 不可变笔记修订、legal-unit 锚点、引文消歧、待复核 |
 | AUTH-04 | 墓碑、恢复、权威引用检查和共享对象安全回收 |
@@ -41,19 +42,18 @@ Spec: [最小个人法律知识库架构设计 v0.2](../docs/architecture/minima
 | CLI-02 | hybrid/exact 搜索、index、ask、backup/restore 接线 |
 | MOD-01 | OS keyring / 内存 credential seam、非敏感模型 profile、CLI 凭据管理 |
 | UI-02 | GPUI 工作区/导入/搜索/阅读，以及笔记创建、修订、锚点与待复核显示 |
+| UI-03 | GPUI 维护面板、代际/租约/pending/复核展示、恢复与安全清理操作 |
 | UI-04 | GPUI 模型设置/同意、流式草稿、独立来源、无效引用与失败恢复；DXC 下构建/启动 |
 
 ### 部分完成：11 / 38
 
 | ID | 已有 | 尚缺 |
 |---|---|---|
-| VAL-03 | 离线 text parser 和 hashing baseline 已验证 | 最终语义嵌入模型、Docling/PDF/OCR 资源、许可与离线包未冻结 |
+| VAL-03 | hashing baseline、离线模型包 manifest/哈希/许可校验已验证 | 正式多语种权重下载/固定、ONNX/fastembed 适配、Docling/PDF/OCR 和离线包 |
 | AUTH-01 | 写锁、SHA-256 对象、原子写、任务表 | 双 writer 并发测试、任务完整恢复状态机 |
 | ING-02 | plain text/Markdown 标题与条/章节解析 | Docling 适配、PDF/表格、完整父子块与人工修正 UI |
-| ING-03 | 256 维 hashing embedding 和模型指纹 | 固定正式模型、worker 内批量嵌入任务、资源哈希/许可 |
-| ING-04 | worker parse → 原子 SQLite 导入 | 与候选索引构建合一的幂等任务闭环 |
+| ING-03 | 256 维 hashing embedding、模型指纹、VerifiedEmbeddingPack 校验 | 正式模型执行器、worker 内批量嵌入任务、真实资源许可与验收集对比 |
 | APP-01 | KbApp 深接口和模型/worker 测试替身 | 完整 workspace fake 与所有用例契约测试 |
-| UI-03 | presenter 任务/错误恢复、笔记复核、pending/review/mode 展示 | generation 恢复/租约操作的完整桌面工作流 |
 | EMB-01 | 默认关闭的 feature、generate 协议/manifest、取消与 16 个 worker 默认测试 | 本机缺 libclang.dll，feature 开启后的原生后端未编译/未真实模型运行验证 |
 | REL-01 | Windows GPUI+DXC 构建与启动 smoke | macOS/Linux 构建、正式模型包、许可清单和离线安装器 |
 | REL-02 | 单元、协议、备份、隐私、合成评测已通过 | 跨进程/崩溃/租约故障注入、真实语料性能与总验收 |
@@ -89,7 +89,7 @@ Spec: [最小个人法律知识库架构设计 v0.2](../docs/architecture/minima
 - [x] RET-02 混合检索与确定性 RRF
 - [x] RET-03 精确查找与时效过滤
 - [x] RET-04 活动代际配置、降级与模式
-- [~] ING-04 导入到候选索引的幂等流水线
+- [x] ING-04 导入到候选索引的幂等流水线
 - [x] BAK-01 权威快照备份与暂存恢复
 - [x] EVA-01 评测运行器与报告
 - [x] EVA-02 预留验收集的混合检索结论
@@ -101,7 +101,7 @@ Spec: [最小个人法律知识库架构设计 v0.2](../docs/architecture/minima
 - [x] MOD-03 回答编排与来源成员边界
 - [x] UI-02 GPUI 资料、检索、阅读与笔记
 - [x] CLI-02 CLI 混合搜索、维护与备份
-- [~] UI-03 GPUI 任务、恢复与降级状态
+- [x] UI-03 GPUI 任务、恢复与降级状态
 - [x] UI-04 GPUI 模型设置、流式问答与来源
 - [~] EMB-01 可选内嵌模型 worker
 - [~] REL-01 三平台离线构建与资源包
