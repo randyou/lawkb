@@ -3,6 +3,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
 use lawkb_worker::{WorkerClient, WorkerClientError};
+use tempfile::tempdir;
 
 fn worker_program() -> &'static str {
     env!("CARGO_BIN_EXE_lawkb-worker")
@@ -66,4 +67,46 @@ fn generate_request_is_rejected_without_partial_output_for_missing_model() {
             ..
         })
     ));
+}
+
+#[test]
+fn spawned_worker_extracts_html_and_recovers_after_corrupt_docx() {
+    let directory = tempdir().unwrap();
+    let html = directory.path().join("sample.htm");
+    std::fs::write(
+        &html,
+        "<html><body><h2>第一条 告知义务</h2><p>处理敏感数据应当取得单独同意。</p></body></html>",
+    )
+    .unwrap();
+    let corrupt = directory.path().join("corrupt.docx");
+    std::fs::write(&corrupt, b"not a zip").unwrap();
+
+    let mut client = WorkerClient::spawn(worker_program()).unwrap();
+    let parsed = client
+        .parse_file(&html, Duration::from_secs(10), || false)
+        .unwrap();
+    assert_eq!(
+        parsed.document.parser_version,
+        lawkb_worker::DOCUMENT_PARSER_VERSION
+    );
+    assert!(
+        parsed
+            .document
+            .blocks
+            .iter()
+            .any(|block| block.text.contains("单独同意"))
+    );
+    assert_eq!(parsed.source_sha256.len(), 64);
+
+    let rejected = client
+        .parse_file(&corrupt, Duration::from_secs(10), || false)
+        .unwrap_err();
+    assert!(matches!(
+        rejected,
+        WorkerClientError::Rejected {
+            code: lawkb_worker::ErrorCode::InvalidRequest,
+            ..
+        }
+    ));
+    client.ping(Duration::from_secs(5)).unwrap();
 }

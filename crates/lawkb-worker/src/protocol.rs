@@ -17,6 +17,11 @@ pub enum ClientFrame {
         #[serde(default)]
         parser_version: Option<String>,
     },
+    ParseFile {
+        protocol_version: u32,
+        job_id: String,
+        path: String,
+    },
     Generate {
         protocol_version: u32,
         job_id: String,
@@ -63,6 +68,12 @@ pub enum ServerFrame {
         protocol_version: u32,
         job_id: String,
         result: ParsedDocument,
+    },
+    FileSuccess {
+        protocol_version: u32,
+        job_id: String,
+        result: ParsedDocument,
+        source_sha256: String,
     },
     GenerationStarted {
         protocol_version: u32,

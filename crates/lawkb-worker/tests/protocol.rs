@@ -2,6 +2,7 @@ use std::io::{BufReader, Cursor};
 
 use lawkb_worker::{ClientFrame, ErrorCode, ServerFrame, run};
 use serde_json::json;
+use tempfile::tempdir;
 
 fn run_lines(input: &str) -> Vec<ServerFrame> {
     let mut reader = BufReader::new(Cursor::new(input.as_bytes().to_vec()));
@@ -103,6 +104,73 @@ fn request_json_has_expected_wire_shape() {
             job_id: "x".into()
         }
     );
+}
+
+#[test]
+fn parse_file_returns_versioned_result_and_source_hash() {
+    let directory = tempdir().unwrap();
+    let path = directory.path().join("sample.html");
+    std::fs::write(
+        &path,
+        "<html><body><h2>第一条 告知</h2><p>处理数据应当说明目的。</p></body></html>",
+    )
+    .unwrap();
+    let input = json!({
+        "type":"parse_file",
+        "protocol_version":1,
+        "job_id":"file-1",
+        "path":path.to_string_lossy()
+    })
+    .to_string();
+    let frames = run_lines(&input);
+    let (result, sha256) = frames
+        .iter()
+        .find_map(|frame| match frame {
+            ServerFrame::FileSuccess {
+                job_id,
+                result,
+                source_sha256,
+                ..
+            } if job_id == "file-1" => Some((result, source_sha256)),
+            _ => None,
+        })
+        .expect("file success frame");
+    assert_eq!(result.parser_version, lawkb_worker::DOCUMENT_PARSER_VERSION);
+    assert!(
+        result
+            .blocks
+            .iter()
+            .any(|block| block.text.contains("说明目的"))
+    );
+    assert_eq!(sha256.len(), 64);
+    assert!(sha256.bytes().all(|byte| byte.is_ascii_hexdigit()));
+}
+
+#[test]
+fn parse_file_rejects_corrupt_or_unsupported_files() {
+    let directory = tempdir().unwrap();
+    let corrupt = directory.path().join("corrupt.docx");
+    std::fs::write(&corrupt, b"not a zip").unwrap();
+    let unsupported = directory.path().join("sample.pdf");
+    std::fs::write(&unsupported, b"%PDF-1.7").unwrap();
+    for (job_id, path) in [("bad-docx", corrupt), ("bad-ext", unsupported)] {
+        let input = json!({
+            "type":"parse_file",
+            "protocol_version":1,
+            "job_id":job_id,
+            "path":path.to_string_lossy()
+        })
+        .to_string();
+        let frames = run_lines(&input);
+        assert!(frames.iter().any(|frame| matches!(
+            frame,
+            ServerFrame::Error {
+                job_id: Some(id),
+                code: ErrorCode::InvalidRequest,
+                ..
+            } if id == job_id
+        )));
+    }
 }
 
 #[test]

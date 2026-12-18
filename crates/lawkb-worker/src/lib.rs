@@ -1,6 +1,7 @@
 //! Local, offline worker protocol for document parsing and future native inference jobs.
 
 pub mod client;
+pub mod document;
 pub mod embedded;
 pub mod parser;
 pub mod protocol;
@@ -12,6 +13,9 @@ use std::sync::{Arc, Mutex, mpsc};
 use std::thread;
 
 pub use client::{WorkerClient, WorkerClientError};
+pub use document::{
+    DOCUMENT_PARSER_VERSION, MAX_EXTRACTED_CHARACTERS, MAX_INPUT_BYTES, ParsedFile, parse_file,
+};
 pub use embedded::{
     EmbeddedError, GenerationRequest, GenerationResult, ModelManifest, generate, load_manifest,
     manifest_path_for, validate_model_package,
@@ -179,6 +183,85 @@ where
                                     protocol_version: PROTOCOL_VERSION,
                                     job_id: job_id_for_thread,
                                     result: document,
+                                });
+                            }
+                            Err(error) => {
+                                let _ = sender_for_job.send(ServerFrame::Error {
+                                    protocol_version: PROTOCOL_VERSION,
+                                    job_id: Some(job_id_for_thread),
+                                    code: error.code,
+                                    message: error.message,
+                                });
+                            }
+                        }
+                    });
+                }
+                ClientFrame::ParseFile {
+                    protocol_version,
+                    job_id,
+                    path,
+                } => {
+                    if protocol_version != PROTOCOL_VERSION {
+                        send_version_error(&sender, Some(job_id), protocol_version);
+                        continue;
+                    }
+                    let mut jobs = active.lock().expect("active job mutex poisoned");
+                    if !jobs.is_empty() {
+                        let _ = sender.send(ServerFrame::Error {
+                            protocol_version: PROTOCOL_VERSION,
+                            job_id: Some(job_id),
+                            code: ErrorCode::JobBusy,
+                            message: "worker already has an active job".into(),
+                        });
+                        continue;
+                    }
+                    if job_id.trim().is_empty() {
+                        let _ = sender.send(ServerFrame::Error {
+                            protocol_version: PROTOCOL_VERSION,
+                            job_id: Some(job_id),
+                            code: ErrorCode::InvalidRequest,
+                            message: "job_id must not be empty".into(),
+                        });
+                        continue;
+                    }
+                    let cancel = Arc::new(AtomicBool::new(false));
+                    jobs.insert(job_id.clone(), Arc::clone(&cancel));
+                    drop(jobs);
+
+                    let sender_for_job = sender.clone();
+                    let active_for_job = Arc::clone(&active);
+                    let job_id_for_thread = job_id.clone();
+                    scope.spawn(move || {
+                        let _ = sender_for_job.send(ServerFrame::Progress {
+                            protocol_version: PROTOCOL_VERSION,
+                            job_id: job_id_for_thread.clone(),
+                            completed: 0,
+                            total: 1,
+                        });
+                        let result = parse_file(std::path::Path::new(&path), || {
+                            cancel.load(Ordering::Acquire)
+                        });
+                        let still_active = active_for_job
+                            .lock()
+                            .expect("active job mutex poisoned")
+                            .remove(&job_id_for_thread)
+                            .is_some();
+                        if !still_active || cancel.load(Ordering::Acquire) {
+                            return;
+                        }
+                        match result {
+                            Ok(parsed) => {
+                                let _ = sender_for_job.send(ServerFrame::Progress {
+                                    protocol_version: PROTOCOL_VERSION,
+                                    job_id: job_id_for_thread.clone(),
+                                    completed: 1,
+                                    total: 1,
+                                });
+                                let _ = sender_for_job.send(ServerFrame::FileSuccess {
+                                    protocol_version: PROTOCOL_VERSION,
+                                    job_id: job_id_for_thread,
+                                    result: parsed.document,
+                                    source_sha256: parsed.source_sha256,
                                 });
                             }
                             Err(error) => {

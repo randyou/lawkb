@@ -29,7 +29,7 @@ struct Cli {
 enum Command {
     /// Initialize or open a local library.
     Init,
-    /// Import a UTF-8 Markdown or plain-text document.
+    /// Import a text/Markdown, DOCX, or HTML document.
     Import {
         file: PathBuf,
         #[arg(long)]
@@ -331,7 +331,22 @@ async fn run(cli: Cli) -> Result<(), Box<dyn Error>> {
             effective_to,
         } => {
             let format = format_for(&file)?;
-            let text = fs::read_to_string(&file)?;
+            let worker_extracted = matches!(
+                format.as_str(),
+                "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+                    | "text/html"
+            );
+            if worker_extracted && inline_parser {
+                return Err(
+                    "--inline-parser only supports .md and .txt; use the managed worker for .docx/.html"
+                        .into(),
+                );
+            }
+            let text = if worker_extracted {
+                String::new()
+            } else {
+                fs::read_to_string(&file)?
+            };
             let title = title.unwrap_or_else(|| default_title(&file));
             let document = NewDocument {
                 source_kind: kind.into(),
@@ -341,12 +356,22 @@ async fn run(cli: Cli) -> Result<(), Box<dyn Error>> {
                 external_version_id,
                 source_url,
                 format,
-                parser_version: "lawkb-text-parser-v1".into(),
+                parser_version: if worker_extracted {
+                    "lawkb-document-extract-v1".into()
+                } else {
+                    "lawkb-text-parser-v1".into()
+                },
                 authority_status: status.into(),
                 effective_from: effective_from.as_deref().map(parse_cli_date).transpose()?,
                 effective_to: effective_to.as_deref().map(parse_cli_date).transpose()?,
             };
-            if index {
+            if worker_extracted && index {
+                let result = app.import_file_and_index(&document, &file).await?;
+                println!("{}", serde_json::to_string_pretty(&result)?);
+            } else if worker_extracted {
+                let result = app.import_file_with_worker(&document, &file)?;
+                println!("{}", serde_json::to_string_pretty(&result)?);
+            } else if index {
                 let result = app.import_and_index(&document, !inline_parser).await?;
                 println!("{}", serde_json::to_string_pretty(&result)?);
             } else {
@@ -580,7 +605,11 @@ fn format_for(path: &Path) -> Result<String, Box<dyn Error>> {
     match extension.as_deref() {
         Some("md" | "markdown") => Ok("text/markdown".into()),
         Some("txt") => Ok("text/plain".into()),
-        _ => Err("v0.1 CLI import currently accepts only .md and .txt files".into()),
+        Some("docx") => {
+            Ok("application/vnd.openxmlformats-officedocument.wordprocessingml.document".into())
+        }
+        Some("html" | "htm") => Ok("text/html".into()),
+        _ => Err("CLI import currently accepts .md, .txt, .docx, .html, and .htm files".into()),
     }
 }
 

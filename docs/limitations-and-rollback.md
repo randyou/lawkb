@@ -17,7 +17,9 @@ Not production-complete:
 - no pinned semantic embedding pack/runtime or real acceptance comparison;
 - embedded `llama.cpp` protocol exists, but the native feature is unverified
   without `libclang.dll` and a real GGUF pack;
-- no PDF/OCR/Docling pipeline; import accepts UTF-8 `.md`/`.txt` only;
+- no PDF text-layer or OCR pipeline; import accepts UTF-8 `.md`/`.txt` and
+  worker-extracted `.docx`/`.html`/`.htm`, with the scope and limits documented
+  in [document-parsing.md](document-parsing.md);
 - no source synchronization, multi-user service, phone/web UI, auto-update,
   signed installer, macOS notarization, or completed Linux/macOS release;
 - synthetic acceptance results do not meet release-quality retrieval gates.

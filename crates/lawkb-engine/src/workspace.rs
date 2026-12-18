@@ -152,9 +152,25 @@ impl Workspace {
         document: &NewDocument,
         parsed_blocks: &[ParsedBlockInput],
     ) -> Result<ImportOutcome> {
+        self.import_parsed_document_bytes(document, document.text.as_bytes(), parsed_blocks)
+    }
+
+    /// Imports parsed blocks while retaining the original source file bytes as
+    /// the immutable content-addressed object.
+    pub fn import_parsed_document_bytes(
+        &mut self,
+        document: &NewDocument,
+        source_bytes: &[u8],
+        parsed_blocks: &[ParsedBlockInput],
+    ) -> Result<ImportOutcome> {
         if document.title.trim().is_empty() || document.text.trim().is_empty() {
             return Err(KbError::InvalidInput(
                 "title and text must not be empty".into(),
+            ));
+        }
+        if source_bytes.is_empty() {
+            return Err(KbError::InvalidInput(
+                "source bytes must not be empty".into(),
             ));
         }
         if document.source_id.trim().is_empty() || document.format.trim().is_empty() {
@@ -168,7 +184,7 @@ impl Workspace {
             ));
         }
 
-        let stored_object = object_store::store_bytes(&self.root, document.text.as_bytes())?;
+        let stored_object = object_store::store_bytes(&self.root, source_bytes)?;
         let identity_key = identity_key(document, &stored_object.hash);
         let now = unix_timestamp();
         let object_size = i64::try_from(stored_object.size)
@@ -1314,6 +1330,38 @@ mod tests {
             effective_from: Date::from_calendar_date(2020, time::Month::January, 1).ok(),
             effective_to: None,
         }
+    }
+
+    #[test]
+    fn parsed_binary_import_preserves_original_source_bytes_as_the_object() {
+        let directory = tempdir().unwrap();
+        let mut workspace = Workspace::open(directory.path()).unwrap();
+        let mut input = document("第一条 提取后的正文");
+        input.format =
+            "application/vnd.openxmlformats-officedocument.wordprocessingml.document".into();
+        input.parser_version = "lawkb-document-extract-v1".into();
+        let source_bytes = b"PK\x03\x04original-docx-bytes-not-the-extracted-text";
+        let blocks = vec![ParsedBlockInput {
+            ordinal: 0,
+            title: "第一条 提取后的正文".into(),
+            text: "第一条 提取后的正文".into(),
+            unit_key: Some("第一条".into()),
+        }];
+
+        let imported = workspace
+            .import_parsed_document_bytes(&input, source_bytes, &blocks)
+            .unwrap();
+        assert_ne!(
+            imported.object_hash,
+            hex::encode(Sha256::digest(input.text.as_bytes()))
+        );
+        assert_eq!(
+            object_store::read_and_verify(&workspace.root, &imported.object_hash).unwrap(),
+            source_bytes
+        );
+        let stored = workspace.blocks_for_version(imported.version_id).unwrap();
+        assert_eq!(stored.len(), 1);
+        assert_eq!(stored[0].text, "第一条 提取后的正文");
     }
 
     struct UnavailableEmbedding;
