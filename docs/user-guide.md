@@ -119,6 +119,16 @@ Model weights are never committed or downloaded by `lawkb`. See
 [`embedding-model.md`](embedding-model.md) for the pinned model revision,
 manifest, license, and packaging boundary.
 
+## Real-Corpus Development Smoke
+
+`tools/run_real_corpus_eval.py` runs a small, reproducible evaluation against
+four national laws from a locally prepared `china-laws` checkout. It imports
+both with the same batch workflow, applies jurisdiction/tag/time filters, and
+emits results and reports without storing statute text. The included query set
+is explicitly development smoke, not release acceptance. See
+[`real-corpus-evaluation.md`](real-corpus-evaluation.md) for commands, artifact
+semantics, and the current hash-vs-BGE comparison.
+
 ## Notes and Maintenance in Desktop
 
 Build on Windows with DXC:
