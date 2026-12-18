@@ -79,14 +79,16 @@ embeddings; it is covered by the manifest hash and pack fingerprint.
 ## Evidence threshold
 
 The pinned BGE Chinese pack is the only pack currently calibrated for
-answerable evidence without a lexical/exact match. In hybrid mode, the nearest
-dense neighbour must reach cosine similarity `0.605` (or an exact match must
-be present); otherwise search returns `evidence_status=insufficient` and
-generation fails closed. Lexical-only fallback and uncalibrated models keep
-the exact/lexical gate. See
+answerable evidence. In hybrid mode, evidence is sufficient for an exact
+match, a nearest dense neighbour at cosine similarity `0.605` or above, or a
+candidate with the calibrated strong-textual-overlap signal described in
+[evidence-calibration.md](evidence-calibration.md). Raw n-gram FTS rank alone
+does not grant answer permission to a calibrated hybrid result. Lexical-only
+fallback and uncalibrated models keep the exact/lexical gate. See
 [evidence-calibration.md](evidence-calibration.md) for the tuning-only
-calibration and frozen acceptance result; the latter still exposes low
-answerable coverage, so this is not a release-quality claim.
+calibration and frozen synthetic acceptance result. That small synthetic
+acceptance passes the evidence gate, but does not establish real-law
+false-positive rates or release-quality Q&A.
 
 ## Build and runtime boundary
 

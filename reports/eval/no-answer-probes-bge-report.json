@@ -54,8 +54,8 @@
           "empty_refusal_success": 1.0,
           "filter_violations_top_max_k": 0,
           "latency_ms": {
-            "p50": 3831.413,
-            "p95": 4073.681,
+            "p50": 3819.806,
+            "p95": 3910.499,
             "samples": 3
           },
           "missing_results": 0,
@@ -97,8 +97,8 @@
           "empty_refusal_success": 1.0,
           "filter_violations_top_max_k": 0,
           "latency_ms": {
-            "p50": 3831.413,
-            "p95": 4073.681,
+            "p50": 3819.806,
+            "p95": 3910.499,
             "samples": 3
           },
           "missing_results": 0,
@@ -139,8 +139,8 @@
         "empty_refusal_success": 1.0,
         "filter_violations_top_max_k": 0,
         "latency_ms": {
-          "p50": 3831.413,
-          "p95": 4073.681,
+          "p50": 3819.806,
+          "p95": 3910.499,
           "samples": 3
         },
         "missing_results": 0,

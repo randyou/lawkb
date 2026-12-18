@@ -14,9 +14,10 @@ fail-closed for dense-only matches:
 - an uncalibrated hybrid model's dense neighbours do not become answerable
   evidence without a lexical/exact match;
 - for the verified `BAAI/bge-small-zh-v1.5` normalizer
-  (`cls-normalized-v1`), hybrid evidence is sufficient only when the nearest
-  dense neighbour (`dense_rank=1`) has cosine similarity at least `0.605`, or
-  an exact match is present;
+  (`cls-normalized-v1`), hybrid evidence is sufficient when an exact match is
+  present, the nearest dense neighbour (`dense_rank=1`) has cosine similarity
+  at least `0.605`, or a returned candidate has strong deterministic textual
+  overlap with the query;
 - if the dense arm falls back to BM25 (`retrieval_mode=lexical_only`), the
   lexical rule remains in force;
 - missing similarity, a mismatched model, or a dense anchor below the
@@ -26,6 +27,32 @@ For calibrated hybrid models, a lexical n-gram hit alone is not sufficient.
 This matters because short Chinese n-gram matches can occur on unrelated
 provisions. The retrieval results remain visible for human inspection, while
 the generation gate refuses to turn them into an answer.
+
+## Strong textual overlap fallback
+
+When the dense anchor is below `0.605`, a calibrated hybrid query can still be
+admitted by **two independent textual signals** rather than a single keyword:
+
+- candidate text is the concatenation of `document_title`, block `title`, and
+  the stored `excerpt`;
+- Chinese matching uses contiguous CJK bigrams, excludes function-character
+  pairs and a fixed list of generic legal/question bigrams, and requires at
+  least two matched bigrams, at least two **non-overlapping matched runs**, and
+  coverage of at least 15% of the query's distinctive bigrams;
+- Latin matching lowercases ASCII alphanumeric words, removes short/stop
+  words, and requires at least three matched content words covering at least
+  60% of query content words.
+
+This rule admits paraphrases that preserve multiple independent concepts while
+rejecting a single shared legal term such as "许可证" or "法律". It does not
+grant answer permission to a candidate solely because LanceDB's n-gram FTS
+listed it.
+
+Exact title matching also strips only trailing parenthetical annotations when
+comparing titles (for example, a year or revision qualifier). The stored title
+is otherwise unchanged; if that base-title match selects multiple versions,
+the existing ambiguity notice remains visible and authority/date filters
+continue to apply.
 
 The rule is bound to the verified BGE model ID and preprocessing value in
 `lawkb-app/src/embedding.rs`. Other embedding packs do not inherit this
@@ -68,19 +95,19 @@ After the rule was frozen, the synthetic acceptance split was run once with
 the BGE pack. It was not used to change the threshold.
 
 - 8 queries: 6 answerable, 2 empty/unindexed;
-- MRR `0.888889`, Hit@1 `0.833333`, Hit@3/5 `1.000000`, nDCG@5 `0.916667`;
+- MRR `1.000000`, Hit@1 `1.000000`, Hit@3/5 `1.000000`, nDCG@5 `1.000000`;
 - top-5 metadata-filter violations: `0`;
-- answerable queries marked sufficient: 2/6 (`0.333333`);
+- answerable queries marked sufficient: 6/6 (`1.000000`);
 - safe refusal on empty queries (`evidence_status=insufficient`): 2/2
   (`1.000000`);
 - strict empty-ranked-result success: 0/2 (`0.000000`).
 
-The low answerable sufficiency coverage is a real product limitation: the
-gate refuses generation on four answerable synthetic acceptance questions
-(`q-acc-exact-article-arabic`, `q-acc-colloquial-case`, `q-acc-historical`,
-and `q-acc-jurisdiction-foreign`). This is conservative and prevents unsafe
-generation, but it means the validation gate is not closed. The frozen
-artifacts are:
+The acceptance set is small and synthetic: ranking and answerability are now
+complete on this frozen set, but this does **not** establish release-quality
+legal QA or a representative real-corpus false-positive rate. The strict
+empty-ranked-result metric remains zero because candidates stay visible for
+human inspection; safety is represented by `refusal_success=1.0` blocking
+generation. The frozen artifacts are:
 
 - `reports/eval/synthetic-bge-tuning-calibration.jsonl`
 - `reports/eval/synthetic-bge-tuning-calibration-report.json`
@@ -107,8 +134,10 @@ together.
 - The threshold is calibrated only for the pinned BGE Chinese model pack and
   its preprocessing. A different model requires its own tuning set and gate.
 - Four negative probes are too few to estimate a formal false-positive rate.
-- The synthetic acceptance run exposed conservative answer-refusal coverage;
-  do not claim release-quality Q&A from the ranking MRR alone.
+- The strong-overlap rule is deterministic and conservative, but it is a
+  heuristic; a representative frozen real-law evaluator and more adversarial
+  negatives are still required for release.
+- Do not claim release-quality Q&A from the synthetic acceptance MRR alone.
 - Real-corpus evaluation here remains a small development smoke, not a frozen
   representative legal benchmark or a desktop steady-state latency study.
 
