@@ -7,11 +7,11 @@ Spec: [最小个人法律知识库架构设计 v0.2](../docs/architecture/minima
 
 ## Audit Snapshot — 2026-12-19
 
-审计基线：`main` / `a25bccc`（包含第十二波桌面过滤、离线打包、原生 CI 与证据校准集成）。  
+审计基线：`main` / `7562138`（包含第十三波跨平台打包、证据覆盖与最终真实 holdout 集成）。  
 状态图例：`[x]` 当前 v0.1 基线完成；`[~]` 部分完成；`[ ]` 尚未开始。  
 此矩阵是任务总体状态；下面卡片中原始验收复选框用于记录完整验收细节，不替代本审计结论。
 
-### 第八波新增证据（2026-12-19）
+### 累计新增证据（截至第十三波，2026-12-19）
 
 - **故障验收**：新增 6 个真实子进程/崩溃/租约场景，`lawkb-engine` 39 个测试通过；见 `reports/acceptance/fault-acceptance.md`。
 - **语料导入**：新增 `lawkb import-corpus`，可选导入用户本地 `china-laws` Markdown/frontmatter 树并整批只发布一次索引；未打包上游法规全文，并记录上游两层授权边界；见 `docs/china-laws-corpus-import.md`。
@@ -26,6 +26,9 @@ Spec: [最小个人法律知识库架构设计 v0.2](../docs/architecture/minima
 - **离线发行打包**：Windows 便携包脚本生成 `release-manifest.json`、SHA-256 列表、许可/第三方声明与独立校验脚本；默认包不含模型/ORT，合成测试覆盖篡改、未声明模型、BGE/ONNX 与 GGUF/runtime 可选包。仍为 unsigned development package。
 - **原生桌面 CI**：新增 `desktop-native-ci` 三平台 GPUI build matrix 和独立 Windows package smoke workflow；`ca0022c` 的 Ubuntu/macOS/Windows `core-ci`、三平台原生 GPUI build 与 Windows `package-smoke` 已全部成功。
 - **证据门槛与拒答校准**：BGE 阈值仅用 tuning/development 数据冻结为 cosine `0.605`；19/19 answerable sufficient、4/4 无答案安全拒绝。一次性冻结 synthetic acceptance 为 MRR `0.889`、top-5 违规 `0`、安全拒绝 `2/2`，但 answerable sufficient 仅 `2/6`，因此门槛仍未关闭；见 `reports/eval/evidence-calibration-summary.md`。
+- **证据覆盖扩展与最终真实 holdout**：exact 匹配容忍版次括号尾注，BGE calibrated hybrid 增加确定性强文本重叠回退（过滤泛词/虚词）；tuning/development 保持 19/19 answerable sufficient、4/4 安全拒绝。synthetic acceptance 首次 2/6 后因规则扩展，后续 6/6 重跑标为 post-hoc exploratory，不作为干净 holdout。独立五法 16 查询真实 frozen holdout 在最终规则下仅运行一次：BGE MRR `0.958333`、Hit@5 `1.0`、answerable sufficient `12/12`、safe refusal `4/4`；hash MRR `0.875`、safe refusal `3/4`；strict empty 仍 `0/4`，冷启动 P95 BGE `3.91s` / hash `0.25s`；见 `reports/eval/china-laws-acceptance-finalrule-summary.md`。冻结查询 checksum 已规范为 LF canonical，Windows CRLF 检出不再误报篡改。
+- **跨平台离线打包**：新增 Python 打包/校验器，支持 Windows ZIP、Linux/macOS tar.gz、三平台 ONNX Runtime 文件名、可选 BGE/GGUF 资源、路径/哈希/symlink 校验、`--require-signed/notarized` fail-closed 与外部签名/公证 hook；三平台 package fixture 测试通过，未使用真实证书。见 `docs/offline-packaging.md`。
+- **开源治理**：仓库已设为 Public，项目代码/文档采用 MIT；GitHub About 与 12 个 topics 已配置。上游法规文本、模型权重与第三方运行库保持各自许可。
 
 本波没有把任何部分完成节点整体上调为完成：正式语义模型、文档解析、真实法律语料质量/性能、跨平台原生发行和签名仍未闭合。
 
@@ -69,21 +72,21 @@ Spec: [最小个人法律知识库架构设计 v0.2](../docs/architecture/minima
 
 | ID | 已有 | 尚缺 |
 |---|---|---|
-| VAL-03 | hashing baseline、BGE 中文 MIT 模型包哈希/许可校验、fastembed/ORT 适配、真实 worker 烟测与真实法规开发对照已验证 | 冻结真实法律验收集、布局/OCR、三平台离线资源包与发行许可清单 |
+| VAL-03 | hashing baseline、BGE 中文 MIT 模型包、fastembed/ORT、真实 worker 烟测与独立五法 16 查询 frozen holdout 已验证 | 更大代表性 frozen 法律集、布局/OCR、三平台资源包与最终发行许可清单 |
 | ING-02 | plain text/Markdown 层级解析；worker 内 DOCX/HTML/PDF 文本层提取、表格文本、原字节保留与解压安全边界已验证 | OCR/复杂 PDF 布局、完整父子结构、桌面文件选择、人工修正 UI |
-| ING-03 | 256 维 hashing fallback；真实 BGE worker 批量嵌入、模型指纹、取消/失败处理与不匹配降级已验证 | 真实法律验收集质量增益、三平台 runtime 打包与 P95 性能验收 |
+| ING-03 | 256 维 hashing fallback；真实 BGE worker 批量嵌入、模型指纹、取消/失败处理、不匹配降级与小规模真实 frozen holdout 增益已验证 | 代表性验收规模、三平台 runtime 打包与桌面常驻 P95 性能验收 |
 | EMB-01 | 默认关闭的 feature、generate 协议/manifest、取消与 16 个 worker 测试；Windows GNU 特性编译/clippy/真实 GGUF 流式烟测已通过 | MSVC/macOS/Linux 原生验证、通用 chat template、发布包体与取消/崩溃跨平台矩阵；默认发行仍不启用 |
-| REL-01 | 三平台核心 CI 与原生 GPUI build matrix 已通过，Windows package smoke 成功（ca0022c）；release manifest fail-closed 校验；Windows unsigned 便携包/哈希/篡改/可选资源 smoke 已通过 | macOS/Linux 安装包/运行态验证、正式模型/OCR 资源包、签名/公证/离线安装器与最终 DLL/许可清单 |
-| REL-02 | 单元、协议、备份、隐私、合成评测已通过；新增 6 个跨进程故障/租约场景、DeepSeek 同意/流式烟测、元数据硬过滤零违规、DOCX/HTML/PDF 烟测、真实法规开发评测与 BGE `.605` evidence/拒答校准 | 冻结 synthetic acceptance 的 answerable sufficient 覆盖率、代表性真实法律验收集、桌面常驻 P95、断电/文件系统故障与三平台最终归档 |
+| REL-01 | 三平台核心 CI/原生 GPUI build/Windows package smoke 已通过；Windows/macOS/Linux 统一打包与校验器、sign/notarize hook 已落地并通过合成 fixture | 真实 macOS/Linux release 二进制与安装包、真实证书签名/公证、安装器/自动更新与最终资源许可清单 |
+| REL-02 | 单元/协议/备份/隐私/故障测试通过；BGE `.605` + 强文本回退在独立五法 16 查询真实 frozen holdout 达到 answerable `12/12`、safe refusal `4/4`、过滤违规 `0` | 更大代表性 frozen 法律集与更多对抗负例、桌面常驻 P95、断电/文件系统故障与三平台最终结果归档；strict empty 仍为 `0/4` |
 | REL-03 | 用户指南、限制与回退手册、发行检查清单已落地 | 最终模型/三平台证据填入后的正式 v0.1 Release Notes 与签名发行 |
 
 ### 尚未开始：0 / 38
 
-当前清单中已无完全未开始的节点。下一阶段不再是打开新节点，而是关闭 7 个部分完成节点的缺口，优先处理无答案校准、冻结真实法律验收集、跨平台原生发行和签名/离线包。
+当前清单中已无完全未开始的节点。下一阶段不再是打开新节点，而是关闭 7 个部分完成节点的缺口，优先扩大代表性真实 frozen 验收集、验证桌面常驻 P95、构建三平台真实 release 包并完成签名/公证/公证证据。
 
 ### 已运行但未通过产品门槛的指标
 
-原始基线见 `reports/eval/synthetic-baseline-summary.md`；硬过滤后见 `reports/eval/synthetic-filtered-baseline-summary.md`：acceptance MRR `0.708333`、Hit@1 `0.666667`、Hit@5 `0.833333`、过滤违规 `0`、空查询成功率 `0`。真实法规开发烟测与 BGE 对照见 `reports/eval/china-laws-development-smoke-summary.md`：hash → BGE 的 MRR 为 `0.818 → 0.939`、Hit@5 `0.818 → 1.0`、过滤违规均 `0`。冻结 BGE synthetic acceptance 见 `reports/eval/evidence-calibration-summary.md`：MRR `0.889`、Hit@5 `1.0`、安全拒绝 `2/2`，但 answerable sufficient 仅 `2/6`，因此安全拒答已有校准证据，生成覆盖率仍未达到发布门槛。
+原始基线见 `reports/eval/synthetic-baseline-summary.md`；硬过滤后见 `reports/eval/synthetic-filtered-baseline-summary.md`：acceptance MRR `0.708333`、Hit@1 `0.666667`、Hit@5 `0.833333`、过滤违规 `0`、空查询成功率 `0`。真实法规开发烟测与 BGE 对照见 `reports/eval/china-laws-development-smoke-summary.md`：hash → BGE 的 MRR 为 `0.818 → 0.939`、Hit@5 `0.818 → 1.0`、过滤违规均 `0`。独立五法 16 查询真实 frozen holdout 见 `reports/eval/china-laws-acceptance-finalrule-summary.md`：最终 BGE MRR `0.958333`、Hit@5 `1.0`、answerable sufficient `12/12`、safe refusal `4/4`、过滤违规 `0`；hash MRR `0.875`、safe refusal `3/4`。BGE 排序和拒绝显著改善，但样本仍小、strict empty 排名 `0/4`、冷启动 BGE P95 `3.91s`，不能据此关闭正式发布质量门槛。
 
 ## Ordered Index
 
