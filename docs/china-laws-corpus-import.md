@@ -19,6 +19,8 @@ follow the upstream and source-site terms. Keep the corpus outside this Git
 repository, for example under `D:\LegalCorpora\china-laws`; do not add its
 32,000+ Markdown files to `lawkb` commits. Tests in this repository use only
 small synthetic fixtures whose metadata imitates the documented layout.
+The 2026-12-19 two-document integration smoke and its exact limits are in
+[the corpus import smoke report](../reports/acceptance/china-laws-import-smoke.md).
 
 ## Expected Layout
 
