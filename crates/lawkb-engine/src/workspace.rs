@@ -18,7 +18,8 @@ use crate::model::{
     AuthorityStatus, BlockRevisionId, EvidenceStatus, GenerationId, GenerationInfo,
     GenerationInventoryItem, GenerationStatus, ImportOutcome, IndexInventory, KbError, LegalUnitId,
     LegalVersionId, NewDocument, ParsedBlockInput, RepresentationId, Result, RetrievalMode,
-    RetrievalStrategy, SearchHit, SearchOutcome, SearchRequest, SourceKind, StoredBlock, WorkId,
+    RetrievalStrategy, SearchFilters, SearchHit, SearchOutcome, SearchRequest, SourceKind,
+    StoredBlock, WorkId, normalize_jurisdiction, normalize_metadata_tags,
 };
 use crate::object_store;
 use crate::retrieval::{EmbeddingModel, hybrid_search, lexical_search};
@@ -167,6 +168,14 @@ impl Workspace {
                 "parsed_blocks must contain at least one block".into(),
             ));
         }
+        let jurisdiction = document
+            .jurisdiction
+            .as_deref()
+            .map(normalize_jurisdiction)
+            .transpose()?;
+        let tags = normalize_metadata_tags(&document.tags)?;
+        let tags_json = serde_json::to_string(&tags)
+            .map_err(|error| KbError::Storage(format!("could not encode tags: {error}")))?;
 
         let stored_object = object_store::store_bytes(&self.root, document.text.as_bytes())?;
         let identity_key = identity_key(document, &stored_object.hash);
@@ -226,8 +235,9 @@ impl Workspace {
                 .execute(
                     "INSERT INTO legal_versions(
                         id, work_id, source_id, external_version_id, identity_key,
-                        title, authority_status, effective_from, effective_to, created_at
-                     ) VALUES(?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
+                        title, authority_status, effective_from, effective_to,
+                        jurisdiction, tags, created_at
+                     ) VALUES(?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)",
                     params![
                         version_id.to_string(),
                         work_id.to_string(),
@@ -238,6 +248,8 @@ impl Workspace {
                         document.authority_status.as_str(),
                         document.effective_from.map(format_date),
                         document.effective_to.map(format_date),
+                        jurisdiction,
+                        tags_json,
                         now
                     ],
                 )
@@ -322,7 +334,8 @@ impl Workspace {
                     b.source_kind, u.unit_key,
                     (SELECT r.source_url FROM representations r
                      WHERE r.version_id = v.id ORDER BY r.imported_at, r.id LIMIT 1),
-                    b.parser_version, v.authority_status, v.effective_from, v.effective_to
+                    b.parser_version, v.authority_status, v.effective_from, v.effective_to,
+                    v.source_id, v.jurisdiction, v.tags
                  FROM block_revisions b
                  JOIN legal_versions v ON v.id = b.version_id
                  JOIN works w ON w.id = v.work_id
@@ -492,7 +505,7 @@ impl Workspace {
         let revision = self.library_revision()?;
         let epoch = self.generation_epoch()?;
         let key = format!(
-            "epoch:{epoch}:revision:{revision}:embedding:{}:{}:tokenizer:ngram-v1:rrf:k60-w1",
+            "epoch:{epoch}:revision:{revision}:embedding:{}:{}:tokenizer:ngram-v1:rrf:k60-w1:metadata:v1",
             model.id(),
             model.dimension()
         );
@@ -523,6 +536,9 @@ impl Workspace {
         if request.query.trim().is_empty() {
             return Err(KbError::InvalidInput("query must not be empty".into()));
         }
+        let filters = request.filters.normalized()?;
+        let filter_expression = metadata_filter_expression(&filters);
+        let filter = (!filter_expression.is_empty()).then_some(filter_expression.as_str());
         let generation: Option<(String, String, i64)> = self
             .connection
             .query_row(
@@ -546,11 +562,37 @@ impl Workspace {
         let query = request.query.trim();
         let candidate_limit = request.limit.saturating_mul(4).max(20);
         let mut notices = Vec::new();
+        if !filters.is_empty() {
+            notices.push(filter_notice(&filters));
+        }
+        if filter.is_some() {
+            match crate::retrieval::probe_table(&self.root.join("index"), &table_name).await? {
+                Some(probe) if probe.columns_valid => {}
+                Some(_) => {
+                    return Err(KbError::RetrievalUnavailable(
+                        "active index generation lacks metadata filter columns; rebuild the index"
+                            .into(),
+                    ));
+                }
+                None => {
+                    return Err(KbError::RetrievalUnavailable(
+                        "active index generation table is missing; rebuild the index".into(),
+                    ));
+                }
+            }
+        }
         let explicit_lexical = request.retrieval_strategy == RetrievalStrategy::LexicalOnly;
         let (raw_hits, mode) = if explicit_lexical {
             notices.push("lexical-only retrieval requested; dense/RRF disabled".into());
-            let hits =
-                lexical_search(&index_root, &table_name, version, query, candidate_limit).await?;
+            let hits = lexical_search(
+                &index_root,
+                &table_name,
+                version,
+                query,
+                candidate_limit,
+                filter,
+            )
+            .await?;
             (hits, RetrievalMode::LexicalOnly)
         } else {
             match hybrid_search(
@@ -560,6 +602,7 @@ impl Workspace {
                 query,
                 candidate_limit,
                 model,
+                filter,
             )
             .await
             {
@@ -568,9 +611,15 @@ impl Workspace {
                     notices.push(format!(
                         "embedding unavailable ({reason}); using BM25 lexical-only retrieval"
                     ));
-                    let hits =
-                        lexical_search(&index_root, &table_name, version, query, candidate_limit)
-                            .await?;
+                    let hits = lexical_search(
+                        &index_root,
+                        &table_name,
+                        version,
+                        query,
+                        candidate_limit,
+                        filter,
+                    )
+                    .await?;
                     (hits, RetrievalMode::LexicalOnly)
                 }
                 Err(error) => return Err(error),
@@ -591,6 +640,9 @@ impl Workspace {
             ) {
                 continue;
             }
+            if !metadata_matches_filters(&block, &filters) {
+                continue;
+            }
             hits.push(SearchHit {
                 block_id: block.block_id,
                 legal_unit_id: block.legal_unit_id,
@@ -600,7 +652,10 @@ impl Workspace {
                 title: block.title,
                 excerpt_highlight: None,
                 source_kind: block.source_kind,
+                source_id: block.source_id,
                 source_url: block.source_url,
+                jurisdiction: block.jurisdiction,
+                tags: block.tags,
                 authority_status: block.authority_status,
                 effective_from: block.effective_from,
                 effective_to: block.effective_to,
@@ -635,7 +690,8 @@ impl Workspace {
         if request.query.trim().is_empty() {
             return Err(KbError::InvalidInput("query must not be empty".into()));
         }
-        let (mut exact_hits, mut notices) = self.exact_search(request)?;
+        let filters = request.filters.normalized()?;
+        let (mut exact_hits, mut notices) = self.exact_search(request, &filters)?;
         exact_hits.truncate(request.limit);
         if exact_hits.len() >= request.limit {
             return Ok(SearchOutcome {
@@ -655,6 +711,7 @@ impl Workspace {
             as_of: request.as_of,
             authority_filter: request.authority_filter,
             retrieval_strategy: request.retrieval_strategy,
+            filters: filters.clone(),
         };
         let hybrid = match self.search_hybrid(&hybrid_request, model).await {
             Ok(outcome) => Some(outcome),
@@ -681,12 +738,11 @@ impl Workspace {
                 exact_hits.push(hit);
             }
         }
-        notices.extend(
-            hybrid
-                .notices
-                .into_iter()
-                .filter(|notice| notice != INSUFFICIENT_EVIDENCE_NOTICE),
-        );
+        for notice in hybrid.notices {
+            if notice != INSUFFICIENT_EVIDENCE_NOTICE && !notices.contains(&notice) {
+                notices.push(notice);
+            }
+        }
         let evidence_status = assess_evidence(&exact_hits);
         if evidence_status == EvidenceStatus::Insufficient {
             notices.push(INSUFFICIENT_EVIDENCE_NOTICE.into());
@@ -701,7 +757,11 @@ impl Workspace {
         })
     }
 
-    fn exact_search(&self, request: &SearchRequest) -> Result<(Vec<SearchHit>, Vec<String>)> {
+    fn exact_search(
+        &self,
+        request: &SearchRequest,
+        filters: &SearchFilters,
+    ) -> Result<(Vec<SearchHit>, Vec<String>)> {
         let parsed = parse_exact_query(&request.query);
         let title_only = parse_title_only_query(&request.query);
         let Some((query_title, query_article)) = parsed
@@ -710,6 +770,10 @@ impl Workspace {
         else {
             return Ok((Vec::new(), Vec::new()));
         };
+        let mut notices = Vec::new();
+        if !filters.is_empty() {
+            notices.push(filter_notice(filters));
+        }
 
         let generation_id: Option<String> = self
             .connection
@@ -728,7 +792,8 @@ impl Workspace {
         let mut statement = self
             .connection
             .prepare(
-                "SELECT v.id, v.title, v.authority_status, v.effective_from, v.effective_to
+                "SELECT v.id, v.title, v.authority_status, v.effective_from, v.effective_to,
+                        v.source_id, v.jurisdiction, v.tags, w.source_kind
                  FROM legal_versions v
                  JOIN works w ON w.id = v.work_id
                  WHERE v.deleted_at IS NULL AND w.deleted_at IS NULL
@@ -743,6 +808,10 @@ impl Workspace {
                     row.get::<_, String>(2)?,
                     row.get::<_, Option<String>>(3)?,
                     row.get::<_, Option<String>>(4)?,
+                    row.get::<_, String>(5)?,
+                    row.get::<_, Option<String>>(6)?,
+                    row.get::<_, String>(7)?,
+                    row.get::<_, String>(8)?,
                 ))
             })
             .map_err(storage)?
@@ -750,7 +819,18 @@ impl Workspace {
             .map_err(storage)?;
 
         let mut matched_versions = Vec::new();
-        for (id, version_title, status, effective_from, effective_to) in candidates {
+        for (
+            id,
+            version_title,
+            status,
+            effective_from,
+            effective_to,
+            source_id,
+            jurisdiction,
+            tags,
+            source_kind,
+        ) in candidates
+        {
             if !title_matches(&version_title, &query_title) {
                 continue;
             }
@@ -765,21 +845,28 @@ impl Workspace {
                 .map(parse_date)
                 .transpose()
                 .map_err(storage)?;
+            let tags = parse_tags_column(&tags).map_err(storage)?;
+            let source_kind = parse_source_kind(&source_kind).map_err(storage)?;
             if authority_is_visible(
                 status,
                 effective_from,
                 effective_to,
                 request.as_of,
                 request.authority_filter,
+            ) && metadata_matches_fields(
+                source_kind,
+                &source_id,
+                jurisdiction.as_deref(),
+                &tags,
+                filters,
             ) {
                 matched_versions.push(LegalVersionId::from_str_checked(&id).map_err(storage)?);
             }
         }
         if matched_versions.is_empty() {
-            return Ok((Vec::new(), Vec::new()));
+            return Ok((Vec::new(), notices));
         }
 
-        let mut notices = Vec::new();
         if matched_versions.len() > 1 {
             notices.push(format!(
                 "ambiguous exact match: {} versions match the title; refine the title or date",
@@ -809,7 +896,10 @@ impl Workspace {
                     title: block.title,
                     excerpt_highlight: None,
                     source_kind: block.source_kind,
+                    source_id: block.source_id,
                     source_url: block.source_url,
+                    jurisdiction: block.jurisdiction,
+                    tags: block.tags,
                     exact_match: true,
                     lexical_rank: None,
                     dense_rank: None,
@@ -880,7 +970,8 @@ impl Workspace {
                     b.source_kind, u.unit_key,
                     (SELECT r.source_url FROM representations r
                      WHERE r.version_id = v.id ORDER BY r.imported_at, r.id LIMIT 1),
-                    b.parser_version, v.authority_status, v.effective_from, v.effective_to
+                    b.parser_version, v.authority_status, v.effective_from, v.effective_to,
+                    v.source_id, v.jurisdiction, v.tags
                  FROM block_revisions b
                  JOIN legal_versions v ON v.id = b.version_id
                  JOIN works w ON w.id = v.work_id
@@ -905,7 +996,8 @@ impl Workspace {
                     b.source_kind, u.unit_key,
                     (SELECT r.source_url FROM representations r
                      WHERE r.version_id = v.id ORDER BY r.imported_at, r.id LIMIT 1),
-                    b.parser_version, v.authority_status, v.effective_from, v.effective_to
+                    b.parser_version, v.authority_status, v.effective_from, v.effective_to,
+                    v.source_id, v.jurisdiction, v.tags
                  FROM block_revisions b
                  JOIN legal_versions v ON v.id = b.version_id
                  JOIN works w ON w.id = v.work_id
@@ -921,6 +1013,103 @@ impl Workspace {
 
 fn process_writers() -> &'static Mutex<HashSet<PathBuf>> {
     PROCESS_WRITERS.get_or_init(|| Mutex::new(HashSet::new()))
+}
+
+fn metadata_filter_expression(filters: &SearchFilters) -> String {
+    let mut clauses = Vec::new();
+    if let Some(source_kind) = filters.source_kind {
+        clauses.push(format!(
+            "source_kind = '{}'",
+            escape_sql_literal(source_kind.as_str())
+        ));
+    }
+    if let Some(source_id) = filters.source_id.as_deref() {
+        clauses.push(format!(
+            "lower(source_id) = '{}'",
+            escape_sql_literal(source_id)
+        ));
+    }
+    if let Some(jurisdiction) = filters.jurisdiction.as_deref() {
+        clauses.push(format!(
+            "jurisdiction = '{}'",
+            escape_sql_literal(jurisdiction)
+        ));
+    }
+    for tag in &filters.include_tags {
+        clauses.push(format!(
+            "contains(tags, '{}')",
+            escape_sql_literal(&format!("|{tag}|"))
+        ));
+    }
+    for tag in &filters.exclude_tags {
+        clauses.push(format!(
+            "NOT contains(tags, '{}')",
+            escape_sql_literal(&format!("|{tag}|"))
+        ));
+    }
+    clauses.join(" AND ")
+}
+
+fn escape_sql_literal(value: &str) -> String {
+    value.replace('\'', "''")
+}
+
+fn filter_notice(filters: &SearchFilters) -> String {
+    let mut parts = Vec::new();
+    if let Some(source_kind) = filters.source_kind {
+        parts.push(format!("source_kind={}", source_kind.as_str()));
+    }
+    if let Some(source_id) = filters.source_id.as_deref() {
+        parts.push(format!("source_id={source_id}"));
+    }
+    if let Some(jurisdiction) = filters.jurisdiction.as_deref() {
+        parts.push(format!("jurisdiction={jurisdiction}"));
+    }
+    if !filters.include_tags.is_empty() {
+        parts.push(format!("include_tags=[{}]", filters.include_tags.join(",")));
+    }
+    if !filters.exclude_tags.is_empty() {
+        parts.push(format!("exclude_tags=[{}]", filters.exclude_tags.join(",")));
+    }
+    format!("metadata filters applied: {}", parts.join(", "))
+}
+
+fn metadata_matches_filters(block: &StoredBlock, filters: &SearchFilters) -> bool {
+    metadata_matches_fields(
+        block.source_kind,
+        &block.source_id,
+        block.jurisdiction.as_deref(),
+        &block.tags,
+        filters,
+    )
+}
+
+fn metadata_matches_fields(
+    source_kind: SourceKind,
+    source_id: &str,
+    jurisdiction: Option<&str>,
+    tags: &[String],
+    filters: &SearchFilters,
+) -> bool {
+    filters
+        .source_kind
+        .is_none_or(|expected| expected == source_kind)
+        && filters
+            .source_id
+            .as_deref()
+            .is_none_or(|expected| expected == source_id.trim().to_lowercase())
+        && filters
+            .jurisdiction
+            .as_deref()
+            .is_none_or(|expected| jurisdiction == Some(expected))
+        && filters
+            .include_tags
+            .iter()
+            .all(|tag| tags.iter().any(|candidate| candidate == tag))
+        && filters
+            .exclude_tags
+            .iter()
+            .all(|tag| tags.iter().all(|candidate| candidate != tag))
 }
 
 fn row_to_stored_block(row: &rusqlite::Row<'_>) -> rusqlite::Result<StoredBlock> {
@@ -946,6 +1135,22 @@ fn row_to_stored_block(row: &rusqlite::Row<'_>) -> rusqlite::Result<StoredBlock>
             .get::<_, Option<String>>(11)?
             .map(|value| parse_date(&value))
             .transpose()?,
+        source_id: row.get(12)?,
+        jurisdiction: row.get(13)?,
+        tags: parse_tags_column(&row.get::<_, String>(14)?)?,
+    })
+}
+
+fn parse_tags_column(value: &str) -> rusqlite::Result<Vec<String>> {
+    serde_json::from_str(value).map_err(|error| {
+        rusqlite::Error::FromSqlConversionFailure(
+            0,
+            rusqlite::types::Type::Text,
+            Box::new(std::io::Error::new(
+                std::io::ErrorKind::InvalidData,
+                format!("invalid tags JSON: {error}"),
+            )),
+        )
     })
 }
 
@@ -1313,6 +1518,8 @@ mod tests {
             authority_status: AuthorityStatus::Effective,
             effective_from: Date::from_calendar_date(2020, time::Month::January, 1).ok(),
             effective_to: None,
+            jurisdiction: None,
+            tags: Vec::new(),
         }
     }
 
@@ -1418,6 +1625,122 @@ mod tests {
                 .any(|notice| notice.contains("insufficient evidence"))
         );
         assert!(outcome.hits.iter().all(|hit| hit.lexical_rank.is_none()));
+    }
+
+    #[tokio::test]
+    async fn metadata_filters_apply_before_top_k_and_are_visible_in_notices() {
+        let directory = tempdir().unwrap();
+        let mut workspace = Workspace::open(directory.path()).unwrap();
+
+        let mut china = document("notice period under the China Notice Rule.");
+        china.title = "China Notice Rule".into();
+        china.external_version_id = Some("cn-v1".into());
+        china.source_id = "China-Laws".into();
+        china.jurisdiction = Some("CN".into());
+        china.tags = vec!["CN".into(), "National".into()];
+        workspace.import_document(&china).unwrap();
+
+        for index in 0..22 {
+            let mut foreign =
+                document("notice period notice period notice period notice period notice period");
+            foreign.title = format!("Foreign Notice Rule {index}");
+            foreign.source_kind = SourceKind::Case;
+            foreign.external_version_id = Some(format!("foreign-{index}"));
+            foreign.source_id = "us-cases".into();
+            foreign.jurisdiction = Some("us".into());
+            foreign.tags = vec!["US".into(), "California".into(), "Foreign".into()];
+            workspace.import_document(&foreign).unwrap();
+        }
+
+        let model = LocalHashEmbedding::default();
+        workspace.rebuild_hybrid_index(&model).await.unwrap();
+        let as_of = Date::from_calendar_date(2026, time::Month::December, 18).unwrap();
+
+        // The unfiltered top hit is foreign, and the 22 foreign rows fill the
+        // candidate window. A top-k-then-filter implementation would therefore
+        // miss the single China result.
+        let unfiltered = workspace
+            .search(&SearchRequest::new("notice period", 1, as_of), &model)
+            .await
+            .unwrap();
+        assert_eq!(unfiltered.hits[0].source_id, "us-cases");
+
+        let filters = SearchFilters::default()
+            .with_jurisdiction(" CN ")
+            .include_tag(" national ")
+            .exclude_tag("foreign")
+            .with_source_id(" china-laws ")
+            .with_source_kind(SourceKind::Regulation)
+            .normalized()
+            .unwrap();
+        let filtered = workspace
+            .search(
+                &SearchRequest::new("notice period", 1, as_of).with_filters(filters),
+                &model,
+            )
+            .await
+            .unwrap();
+        assert_eq!(filtered.hits.len(), 1);
+        assert_eq!(filtered.hits[0].source_id, "China-Laws");
+        assert_eq!(filtered.hits[0].jurisdiction.as_deref(), Some("cn"));
+        assert_eq!(filtered.hits[0].tags, vec!["cn", "national"]);
+        assert!(
+            filtered
+                .notices
+                .iter()
+                .any(|notice| notice.contains("metadata filters applied"))
+        );
+
+        let excluded = workspace
+            .search(
+                &SearchRequest::new("notice period", 1, as_of)
+                    .with_filters(SearchFilters::default().exclude_tag("FOREIGN")),
+                &model,
+            )
+            .await
+            .unwrap();
+        assert_eq!(excluded.hits.len(), 1);
+        assert_eq!(excluded.hits[0].source_id, "China-Laws");
+
+        let cases_only = workspace
+            .search(
+                &SearchRequest::new("notice period", 3, as_of)
+                    .with_filters(SearchFilters::default().with_source_kind(SourceKind::Case)),
+                &model,
+            )
+            .await
+            .unwrap();
+        assert_eq!(cases_only.hits.len(), 3);
+        assert!(
+            cases_only
+                .hits
+                .iter()
+                .all(|hit| hit.source_kind == SourceKind::Case)
+        );
+
+        let exact_request = SearchRequest::new("China Notice Rule", 5, as_of);
+        let us_filters = SearchFilters::default()
+            .with_jurisdiction("us")
+            .normalized()
+            .unwrap();
+        let (exact_us, _) = workspace.exact_search(&exact_request, &us_filters).unwrap();
+        assert_eq!(exact_us.len(), 0);
+        let cn_filters = SearchFilters::default()
+            .with_jurisdiction("cn")
+            .normalized()
+            .unwrap();
+        let (exact_cn, _) = workspace.exact_search(&exact_request, &cn_filters).unwrap();
+        assert_eq!(exact_cn.len(), 1);
+        assert_eq!(exact_cn[0].source_id, "China-Laws");
+
+        let invalid = workspace
+            .search(
+                &SearchRequest::new("notice period", 1, as_of)
+                    .with_filters(SearchFilters::default().include_tag("cn").exclude_tag("CN")),
+                &model,
+            )
+            .await;
+        assert!(matches!(invalid, Err(KbError::InvalidInput(_))));
     }
 
     #[test]

@@ -561,6 +561,8 @@ mod tests {
                 time::Date::from_calendar_date(2020, time::Month::January, 1).unwrap(),
             ),
             effective_to: None,
+            jurisdiction: None,
+            tags: Vec::new(),
         }
     }
 

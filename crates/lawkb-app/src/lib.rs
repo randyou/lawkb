@@ -18,8 +18,8 @@ pub use lawkb_engine::{
     EvidenceStatus, GenerationId, GenerationInfo, GenerationInventoryItem, GenerationStatus,
     ImportOutcome, IndexInventory, KbError, LegalVersionId, NewDocument, NoteId, NoteRevisionId,
     ParsedBlockInput, RecoveryReport, RestoreOutcome, Result, RetrievalMode, RetrievalStrategy,
-    SearchOutcome, SearchRequest, SourceKind, StoredBlock, TaskId, TaskKind, TaskRecord,
-    TaskRecoveryReport, TaskStatus, Workspace,
+    SearchFilters, SearchOutcome, SearchRequest, SourceKind, StoredBlock, TaskId, TaskKind,
+    TaskRecord, TaskRecoveryReport, TaskStatus, Workspace,
 };
 pub use lawkb_llm::{
     ChatBackend, ChatCompletionClient, CredentialError, CredentialRef, CredentialStore,

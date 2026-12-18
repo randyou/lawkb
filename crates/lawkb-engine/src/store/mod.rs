@@ -6,7 +6,7 @@ use rusqlite::Connection;
 
 use crate::model::{KbError, Result};
 
-pub const SCHEMA_VERSION: i64 = 3;
+pub const SCHEMA_VERSION: i64 = 4;
 const SCHEMA: &str = include_str!("schema.sql");
 
 pub(crate) fn open_database(path: &Path) -> Result<Connection> {
@@ -26,6 +26,13 @@ pub(crate) fn migrate(connection: &Connection) -> Result<()> {
     connection.execute_batch(SCHEMA).map_err(storage)?;
     ensure_column(connection, "legal_versions", "effective_from", "TEXT")?;
     ensure_column(connection, "legal_versions", "effective_to", "TEXT")?;
+    ensure_column(connection, "legal_versions", "jurisdiction", "TEXT")?;
+    ensure_column(
+        connection,
+        "legal_versions",
+        "tags",
+        "TEXT NOT NULL DEFAULT '[]'",
+    )?;
     ensure_column(
         connection,
         "index_generations",
@@ -111,6 +118,8 @@ mod tests {
             .unwrap();
         assert!(columns.iter().any(|column| column == "effective_from"));
         assert!(columns.iter().any(|column| column == "effective_to"));
+        assert!(columns.iter().any(|column| column == "jurisdiction"));
+        assert!(columns.iter().any(|column| column == "tags"));
         let version: String = connection
             .query_row(
                 "SELECT value FROM meta WHERE key = 'schema_version'",
@@ -118,6 +127,50 @@ mod tests {
                 |row| row.get(0),
             )
             .unwrap();
-        assert_eq!(version, "3");
+        assert_eq!(version, "4");
+    }
+
+    #[test]
+    fn version_three_database_gains_filter_metadata_with_safe_defaults() {
+        let connection = Connection::open_in_memory().unwrap();
+        connection
+            .execute_batch(
+                "CREATE TABLE legal_versions(
+                    id TEXT PRIMARY KEY NOT NULL,
+                    work_id TEXT NOT NULL,
+                    source_id TEXT NOT NULL,
+                    external_version_id TEXT,
+                    identity_key TEXT NOT NULL UNIQUE,
+                    title TEXT NOT NULL,
+                    authority_status TEXT NOT NULL,
+                    effective_from TEXT,
+                    effective_to TEXT,
+                    created_at INTEGER NOT NULL,
+                    deleted_at INTEGER
+                );
+                INSERT INTO legal_versions(
+                    id, work_id, source_id, identity_key, title,
+                    authority_status, created_at
+                ) VALUES('v1', 'w1', 'legacy', 'legacy-1', '旧版', 'effective', 1);",
+            )
+            .unwrap();
+        migrate(&connection).unwrap();
+        let (jurisdiction, tags): (Option<String>, String) = connection
+            .query_row(
+                "SELECT jurisdiction, tags FROM legal_versions WHERE id = 'v1'",
+                [],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )
+            .unwrap();
+        assert_eq!(jurisdiction, None);
+        assert_eq!(tags, "[]");
+        let version: String = connection
+            .query_row(
+                "SELECT value FROM meta WHERE key = 'schema_version'",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(version, "4");
     }
 }

@@ -31,6 +31,9 @@ Not production-complete:
 - Model failure/no consent: local search and reading remain available.
 - Index failure: authoritative import stays safe and the generation is
   pending/failed; recovery must not activate an unverified table.
+- Metadata-filter upgrade: a pre-v4 active LanceDB generation can still serve
+  unfiltered queries, but filtered queries require `index rebuild`/`resume`
+  before the new metadata columns exist.
 - Active generation: cleanup code must never remove it.
 
 ## Rollback Procedure

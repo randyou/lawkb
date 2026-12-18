@@ -49,9 +49,19 @@ pub(crate) async fn probe_table(index_root: &Path, table_name: &str) -> Result<O
     let version = table.version().await.map_err(retrieval)?;
     let item_count = table.count_rows(None).await.map_err(retrieval)?;
     let schema = table.schema().await.map_err(retrieval)?;
-    let columns_valid = ["id", "version_id", "title", "text", "vector"]
-        .iter()
-        .all(|required| schema.field_with_name(required).is_ok());
+    let columns_valid = [
+        "id",
+        "version_id",
+        "source_kind",
+        "source_id",
+        "jurisdiction",
+        "tags",
+        "title",
+        "text",
+        "vector",
+    ]
+    .iter()
+    .all(|required| schema.field_with_name(required).is_ok());
     Ok(Some(TableProbe {
         version,
         item_count,
@@ -95,6 +105,10 @@ pub(crate) async fn build_table(
     let schema = Arc::new(Schema::new(vec![
         Field::new("id", DataType::Utf8, false),
         Field::new("version_id", DataType::Utf8, false),
+        Field::new("source_kind", DataType::Utf8, false),
+        Field::new("source_id", DataType::Utf8, false),
+        Field::new("jurisdiction", DataType::Utf8, false),
+        Field::new("tags", DataType::Utf8, false),
         Field::new("title", DataType::Utf8, false),
         Field::new("text", DataType::Utf8, false),
         Field::new(
@@ -110,6 +124,26 @@ pub(crate) async fn build_table(
     let ids = StringArray::from_iter_values(blocks.iter().map(|block| block.block_id.to_string()));
     let version_ids =
         StringArray::from_iter_values(blocks.iter().map(|block| block.version_id.to_string()));
+    let source_kinds =
+        StringArray::from_iter_values(blocks.iter().map(|block| block.source_kind.as_str()));
+    let source_ids =
+        StringArray::from_iter_values(blocks.iter().map(|block| block.source_id.as_str()));
+    let jurisdictions = StringArray::from_iter_values(
+        blocks
+            .iter()
+            .map(|block| block.jurisdiction.as_deref().unwrap_or("")),
+    );
+    let tag_columns = blocks
+        .iter()
+        .map(|block| {
+            if block.tags.is_empty() {
+                String::new()
+            } else {
+                format!("|{}|", block.tags.join("|"))
+            }
+        })
+        .collect::<Vec<_>>();
+    let tags = StringArray::from_iter_values(tag_columns.iter().map(String::as_str));
     let titles = StringArray::from_iter_values(blocks.iter().map(|block| block.title.as_str()));
     let texts = StringArray::from_iter_values(blocks.iter().map(|block| block.text.as_str()));
     let mut embedding_vectors = Vec::with_capacity(blocks.len());
@@ -137,6 +171,10 @@ pub(crate) async fn build_table(
         vec![
             Arc::new(ids),
             Arc::new(version_ids),
+            Arc::new(source_kinds),
+            Arc::new(source_ids),
+            Arc::new(jurisdictions),
+            Arc::new(tags),
             Arc::new(titles),
             Arc::new(texts),
             Arc::new(vectors),
@@ -171,6 +209,7 @@ pub(crate) async fn hybrid_search(
     query: &str,
     limit: usize,
     model: &dyn EmbeddingModel,
+    filter: Option<&str>,
 ) -> Result<Vec<RawHit>> {
     let db = connect_index(index_root).await?;
     let table = db
@@ -186,8 +225,11 @@ pub(crate) async fn hybrid_search(
         .map_err(|error| KbError::EmbeddingUnavailable(error.to_string()))?;
     let full_text = FullTextSearchQuery::new(query.to_owned());
 
-    let fts_batches = table
-        .query()
+    let mut fts_query = table.query();
+    if let Some(filter) = filter {
+        fts_query = fts_query.only_if(filter);
+    }
+    let fts_batches = fts_query
         .full_text_search(full_text.clone())
         .limit(candidate_limit)
         .execute()
@@ -198,8 +240,11 @@ pub(crate) async fn hybrid_search(
         .map_err(retrieval)?;
     let lexical_map = ids_to_ranks(&fts_batches)?;
 
-    let vector_batches = table
-        .query()
+    let mut vector_query = table.query();
+    if let Some(filter) = filter {
+        vector_query = vector_query.only_if(filter);
+    }
+    let vector_batches = vector_query
         .nearest_to(query_vector.as_slice())
         .map_err(retrieval)?
         .limit(candidate_limit)
@@ -211,8 +256,11 @@ pub(crate) async fn hybrid_search(
         .map_err(retrieval)?;
     let dense_map = ids_to_ranks(&vector_batches)?;
 
-    let hybrid_batches = table
-        .query()
+    let mut hybrid_query = table.query();
+    if let Some(filter) = filter {
+        hybrid_query = hybrid_query.only_if(filter);
+    }
+    let hybrid_batches = hybrid_query
         .full_text_search(full_text)
         .nearest_to(query_vector.as_slice())
         .map_err(retrieval)?
@@ -276,6 +324,7 @@ pub(crate) async fn lexical_search(
     table_version: u64,
     query: &str,
     limit: usize,
+    filter: Option<&str>,
 ) -> Result<Vec<RawHit>> {
     let db = connect_index(index_root).await?;
     let table = db
@@ -285,8 +334,11 @@ pub(crate) async fn lexical_search(
         .map_err(retrieval)?;
     table.checkout(table_version).await.map_err(retrieval)?;
     let candidate_limit = limit.max(20);
-    let batches = table
-        .query()
+    let mut query_builder = table.query();
+    if let Some(filter) = filter {
+        query_builder = query_builder.only_if(filter);
+    }
+    let batches = query_builder
         .full_text_search(FullTextSearchQuery::new(query.to_owned()))
         .limit(candidate_limit)
         .execute()

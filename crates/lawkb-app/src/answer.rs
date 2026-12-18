@@ -396,6 +396,8 @@ mod tests {
             authority_status: AuthorityStatus::Effective,
             effective_from: time::Date::from_calendar_date(2020, time::Month::January, 1).ok(),
             effective_to: None,
+            jurisdiction: None,
+            tags: Vec::new(),
         })
         .unwrap();
         app.rebuild_index().await.unwrap();

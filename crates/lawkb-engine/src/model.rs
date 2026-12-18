@@ -139,6 +139,143 @@ pub enum AuthorityFilter {
     IncludeAll,
 }
 
+#[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(default)]
+pub struct SearchFilters {
+    pub source_kind: Option<SourceKind>,
+    pub source_id: Option<String>,
+    pub jurisdiction: Option<String>,
+    pub include_tags: Vec<String>,
+    pub exclude_tags: Vec<String>,
+}
+
+impl SearchFilters {
+    #[must_use]
+    pub const fn is_empty(&self) -> bool {
+        self.source_kind.is_none()
+            && self.source_id.is_none()
+            && self.jurisdiction.is_none()
+            && self.include_tags.is_empty()
+            && self.exclude_tags.is_empty()
+    }
+
+    #[must_use]
+    pub const fn with_source_kind(mut self, source_kind: SourceKind) -> Self {
+        self.source_kind = Some(source_kind);
+        self
+    }
+
+    #[must_use]
+    pub fn with_source_id(mut self, source_id: impl Into<String>) -> Self {
+        self.source_id = Some(source_id.into());
+        self
+    }
+
+    #[must_use]
+    pub fn with_jurisdiction(mut self, jurisdiction: impl Into<String>) -> Self {
+        self.jurisdiction = Some(jurisdiction.into());
+        self
+    }
+
+    #[must_use]
+    pub fn include_tag(mut self, tag: impl Into<String>) -> Self {
+        self.include_tags.push(tag.into());
+        self
+    }
+
+    #[must_use]
+    pub fn exclude_tag(mut self, tag: impl Into<String>) -> Self {
+        self.exclude_tags.push(tag.into());
+        self
+    }
+
+    pub(crate) fn normalized(&self) -> Result<Self> {
+        let source_id = self
+            .source_id
+            .as_deref()
+            .map(|value| normalize_filter_identifier(value, "source_id", 128))
+            .transpose()?;
+        let jurisdiction = self
+            .jurisdiction
+            .as_deref()
+            .map(normalize_jurisdiction)
+            .transpose()?;
+        let include_tags = normalize_metadata_tags(&self.include_tags)?;
+        let exclude_tags = normalize_metadata_tags(&self.exclude_tags)?;
+        if let Some(tag) = include_tags
+            .iter()
+            .find(|tag| exclude_tags.iter().any(|excluded| excluded == *tag))
+        {
+            return Err(KbError::InvalidInput(format!(
+                "tag cannot be both included and excluded: {tag}"
+            )));
+        }
+        Ok(Self {
+            source_kind: self.source_kind,
+            source_id,
+            jurisdiction,
+            include_tags,
+            exclude_tags,
+        })
+    }
+}
+
+pub(crate) fn normalize_tag(value: &str) -> Result<String> {
+    let normalized = value.trim().to_lowercase();
+    if normalized.is_empty() {
+        return Err(KbError::InvalidInput("tag must not be empty".into()));
+    }
+    if normalized.chars().count() > 64 {
+        return Err(KbError::InvalidInput(
+            "tag must be at most 64 characters".into(),
+        ));
+    }
+    if normalized
+        .chars()
+        .any(|character| character.is_control() || character == '|')
+    {
+        return Err(KbError::InvalidInput(
+            "tag must not contain control characters or '|'".into(),
+        ));
+    }
+    Ok(normalized)
+}
+
+pub(crate) fn normalize_metadata_tags(values: &[String]) -> Result<Vec<String>> {
+    let mut tags = values
+        .iter()
+        .map(|value| normalize_tag(value))
+        .collect::<Result<Vec<_>>>()?;
+    tags.sort();
+    tags.dedup();
+    Ok(tags)
+}
+
+pub(crate) fn normalize_jurisdiction(value: &str) -> Result<String> {
+    normalize_filter_identifier(value, "jurisdiction", 64)
+}
+
+fn normalize_filter_identifier(value: &str, name: &str, max_chars: usize) -> Result<String> {
+    let normalized = value.trim().to_lowercase();
+    if normalized.is_empty() {
+        return Err(KbError::InvalidInput(format!("{name} must not be empty")));
+    }
+    if normalized.chars().count() > max_chars {
+        return Err(KbError::InvalidInput(format!(
+            "{name} must be at most {max_chars} characters"
+        )));
+    }
+    if normalized
+        .chars()
+        .any(|character| character.is_control() || character == '|')
+    {
+        return Err(KbError::InvalidInput(format!(
+            "{name} must not contain control characters or '|'"
+        )));
+    }
+    Ok(normalized)
+}
+
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum GenerationStatus {
@@ -166,6 +303,8 @@ pub struct SearchRequest {
     pub as_of: Date,
     pub authority_filter: AuthorityFilter,
     pub retrieval_strategy: RetrievalStrategy,
+    #[serde(default)]
+    pub filters: SearchFilters,
 }
 
 impl SearchRequest {
@@ -177,6 +316,7 @@ impl SearchRequest {
             as_of,
             authority_filter: AuthorityFilter::EffectiveOnly,
             retrieval_strategy: RetrievalStrategy::Auto,
+            filters: SearchFilters::default(),
         }
     }
 
@@ -191,6 +331,12 @@ impl SearchRequest {
         self.retrieval_strategy = strategy;
         self
     }
+
+    #[must_use]
+    pub fn with_filters(mut self, filters: SearchFilters) -> Self {
+        self.filters = filters;
+        self
+    }
 }
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
@@ -203,7 +349,13 @@ pub struct SearchHit {
     pub excerpt: String,
     pub excerpt_highlight: Option<String>,
     pub source_kind: SourceKind,
+    #[serde(default)]
+    pub source_id: String,
     pub source_url: Option<String>,
+    #[serde(default)]
+    pub jurisdiction: Option<String>,
+    #[serde(default)]
+    pub tags: Vec<String>,
     pub authority_status: AuthorityStatus,
     pub effective_from: Option<Date>,
     pub effective_to: Option<Date>,
@@ -242,8 +394,14 @@ pub struct StoredBlock {
     pub title: String,
     pub text: String,
     pub source_kind: SourceKind,
+    #[serde(default)]
+    pub source_id: String,
     pub unit_key: Option<String>,
     pub source_url: Option<String>,
+    #[serde(default)]
+    pub jurisdiction: Option<String>,
+    #[serde(default)]
+    pub tags: Vec<String>,
     pub parser_version: String,
     pub authority_status: AuthorityStatus,
     pub effective_from: Option<Date>,
@@ -263,6 +421,10 @@ pub struct NewDocument {
     pub authority_status: AuthorityStatus,
     pub effective_from: Option<Date>,
     pub effective_to: Option<Date>,
+    #[serde(default)]
+    pub jurisdiction: Option<String>,
+    #[serde(default)]
+    pub tags: Vec<String>,
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
@@ -372,5 +534,45 @@ mod tests {
     fn ids_round_trip_through_text() {
         let id = WorkId::new();
         assert_eq!(id.to_string().parse::<WorkId>().unwrap(), id);
+    }
+
+    #[test]
+    fn search_filters_normalize_and_reject_ambiguous_inputs() {
+        let filters = SearchFilters::default()
+            .with_source_id("  China-Laws ")
+            .with_jurisdiction(" CN ")
+            .exclude_tag(" US ")
+            .exclude_tag("us")
+            .include_tag("Effective")
+            .normalized()
+            .unwrap();
+        assert_eq!(filters.source_id.as_deref(), Some("china-laws"));
+        assert_eq!(filters.jurisdiction.as_deref(), Some("cn"));
+        assert_eq!(filters.include_tags, vec!["effective"]);
+        assert_eq!(filters.exclude_tags, vec!["us"]);
+
+        let conflict = SearchFilters::default()
+            .include_tag("cn")
+            .exclude_tag(" CN ")
+            .normalized();
+        assert!(matches!(conflict, Err(KbError::InvalidInput(_))));
+
+        let delimiter = SearchFilters::default().include_tag("a|b").normalized();
+        assert!(matches!(delimiter, Err(KbError::InvalidInput(_))));
+    }
+
+    #[test]
+    fn old_filter_json_defaults_to_empty_metadata_constraints() {
+        let filters: SearchFilters = serde_json::from_str("{}").unwrap();
+        assert!(filters.is_empty());
+        let request = SearchRequest::new(
+            "query",
+            3,
+            Date::from_calendar_date(2026, time::Month::December, 19).unwrap(),
+        );
+        let mut value = serde_json::to_value(request).unwrap();
+        value.as_object_mut().unwrap().remove("filters");
+        let decoded: SearchRequest = serde_json::from_value(value).unwrap();
+        assert!(decoded.filters.is_empty());
     }
 }

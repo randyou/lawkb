@@ -75,7 +75,7 @@ the individual file explicitly; they are not guessed.
 | `effective_date` | `effective_from`; the optional `YYYY-MM-DD 00:00:00` time suffix is accepted, but `publish` is never substituted for this date. An effective/not-yet-effective record without this date imports with a warning because effective-only search will not return it |
 | `repealed_date` | when valid and later than `effective_date`, `effective_to` is the preceding day because the upstream field is the repeal's effective date |
 | `url` | `source_url` when non-empty |
-| `repealed_by` | reported as a warning; the current v3 authority schema has no field for this cross-reference |
+| `repealed_by` | reported as a warning; the current authority schema has no field for this cross-reference |
 | `office`, `publish` | accepted in the input but not persisted by the current authority model |
 
 The frontmatter is removed before the document body is parsed, stored as the
@@ -137,3 +137,7 @@ import path.
 - A full 32,000-file import has not yet been benchmarked as part of the
   release acceptance suite. Run `--dry-run` first and monitor disk/time before
   a first full import.
+- The importer copies normalized search metadata to the authority record:
+  `jurisdiction=cn`, `cn`, `national` or `local`, `province:<name>` for local
+  regulations, and `type:<type>` when supplied. This metadata is available to
+  the hard filters documented in [retrieval-filters.md](retrieval-filters.md).

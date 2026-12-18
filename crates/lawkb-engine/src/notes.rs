@@ -753,6 +753,8 @@ mod tests {
             authority_status: AuthorityStatus::Effective,
             effective_from: None,
             effective_to: None,
+            jurisdiction: None,
+            tags: Vec::new(),
         }
     }
 

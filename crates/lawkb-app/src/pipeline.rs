@@ -152,6 +152,8 @@ mod tests {
             authority_status: AuthorityStatus::Unknown,
             effective_from: None,
             effective_to: None,
+            jurisdiction: None,
+            tags: Vec::new(),
         }
     }
 

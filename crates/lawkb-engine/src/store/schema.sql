@@ -21,6 +21,8 @@ CREATE TABLE IF NOT EXISTS legal_versions (
     authority_status TEXT NOT NULL,
     effective_from TEXT,
     effective_to TEXT,
+    jurisdiction TEXT,
+    tags TEXT NOT NULL DEFAULT '[]',
     created_at INTEGER NOT NULL,
     deleted_at INTEGER
 );

@@ -50,6 +50,40 @@ def compact(value: str) -> str:
     return re.sub(r"\s+", "", value)
 
 
+def jurisdiction_for(tags: list[str]) -> str | None:
+    if "cn" in tags:
+        return "cn"
+    if "us" in tags:
+        return "us"
+    return None
+
+
+def search_command(
+    cli: Path,
+    workspace: Path,
+    query: dict[str, Any],
+    limit: int,
+    as_of: str,
+) -> list[str]:
+    command = [
+        str(cli),
+        "--workspace",
+        str(workspace),
+        "search",
+        query["query"],
+        "--limit",
+        str(limit),
+        "--authority",
+        "all",
+        "--as-of",
+        as_of,
+        "--json",
+    ]
+    for tag in query["forbidden_tags"]:
+        command.extend(["--exclude-tag", tag])
+    return command
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--cli", type=Path, required=True)
@@ -123,6 +157,12 @@ def main() -> int:
                 "--effective-to",
                 effective_to,
             ]
+            jurisdiction = jurisdiction_for(blocks[0].get("tags", []))
+            if jurisdiction:
+                command.extend(["--jurisdiction", jurisdiction])
+                command.extend(["--source-id", f"{jurisdiction}-fixtures"])
+            for tag in sorted(tags):
+                command.extend(["--tag", tag])
             imported = json.loads(run(command, env, temp))
             version_to_work[imported["version_id"]] = blocks[0]["work_id"]
             fixture_blocks[imported["version_id"]] = blocks
@@ -137,20 +177,13 @@ def main() -> int:
             started = time.perf_counter()
             outcome = json.loads(
                 run(
-                    [
-                        str(cli),
-                        "--workspace",
-                        str(workspace),
-                        "search",
-                        query["query"],
-                        "--limit",
-                        str(args.limit),
-                        "--authority",
-                        "all",
-                        "--as-of",
+                    search_command(
+                        cli,
+                        workspace,
+                        query,
+                        args.limit,
                         args.as_of,
-                        "--json",
-                    ],
+                    ),
                     env,
                     temp,
                 )
@@ -193,7 +226,7 @@ def main() -> int:
                     "fingerprint": {
                         "index_generation_id": generation_id,
                         "embedding_model": "local-hash-char-ngram-v1",
-                        "runner": "cli-baseline-v1",
+                        "runner": "cli-filtered-v2",
                     },
                     "systems": {
                         "hybrid_baseline": {

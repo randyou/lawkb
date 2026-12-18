@@ -36,6 +36,9 @@ lawkb --workspace .tmp/demo import .\rule.md `
   --status effective `
   --effective-from 2020-01-01 `
   --effective-to 2099-12-31 `
+  --jurisdiction cn `
+  --tag cn `
+  --tag national `
   --index
 ```
 
@@ -73,10 +76,19 @@ lawkb --workspace .tmp/demo search "提示 合同 解除" `
 
 lawkb --workspace .tmp/demo search "提示 合同 解除" `
   --authority all --retrieval lexical-only --json
+
+lawkb --workspace .tmp/demo search "提示 合同 解除" `
+  --jurisdiction cn --tag national --exclude-tag us --exclude-tag california `
+  --authority all --json
 ```
 
 The output reports `Hybrid`, `ExactOnly`, or `LexicalOnly`. Dense-only
 neighbours are insufficient evidence and cannot pass the model-answer gate.
+Jurisdiction, source id/kind, required tags, and excluded tags are hard
+metadata filters applied during candidate recall; filtered output includes a
+`metadata filters applied` notice. See
+[`retrieval-filters.md`](retrieval-filters.md) for normalization and upgrade
+details.
 
 ## Notes and Maintenance in Desktop
 
