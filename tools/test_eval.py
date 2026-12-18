@@ -88,6 +88,79 @@ class EvalTests(unittest.TestCase):
         self.assertEqual(bm25["at_k"]["2"]["recall"], 0.0)
         self.assertEqual(report["fingerprints"], ["fp-1"])
 
+    def test_refusal_success_is_distinct_from_strict_empty_rank(self) -> None:
+        queries = [
+            {
+                "query_id": "answerable",
+                "split": "tuning",
+                "category": "semantic",
+                "query": "alpha",
+                "expected_ids": ["a"],
+                "forbidden_tags": [],
+                "expect_empty": False,
+                "risk_tags": [],
+                "notes": "",
+            },
+            {
+                "query_id": "no-answer",
+                "split": "tuning",
+                "category": "no_answer",
+                "query": "mars",
+                "expected_ids": [],
+                "forbidden_tags": [],
+                "expect_empty": True,
+                "risk_tags": [],
+                "notes": "",
+            },
+        ]
+        results = {
+            "answerable": {
+                "fingerprint": None,
+                "systems": {
+                    "rrf": {
+                        "latency_ms": 1.0,
+                        "ranked": [
+                            {
+                                "ids": {"a"},
+                                "tags": set(),
+                                "dense_rank": 1,
+                                "dense_similarity": 0.84,
+                                "fused_score": 0.03,
+                            }
+                        ],
+                        "evidence_status": "sufficient",
+                        "notices": [],
+                    }
+                },
+            },
+            "no-answer": {
+                "fingerprint": None,
+                "systems": {
+                    "rrf": {
+                        "latency_ms": 1.0,
+                        "ranked": [
+                            {
+                                "ids": {"x"},
+                                "tags": set(),
+                                "dense_rank": 1,
+                                "dense_similarity": 0.41,
+                                "fused_score": 0.02,
+                            }
+                        ],
+                        "evidence_status": "insufficient",
+                        "notices": ["insufficient evidence: dense below threshold"],
+                    }
+                },
+            },
+        }
+        report = eval_module.evaluate(queries, results, [1, 3])
+        overall = report["systems"]["rrf"]["overall"]
+        self.assertEqual(overall["answerable_sufficient_success"], 1.0)
+        self.assertEqual(overall["empty_refusal_success"], 1.0)
+        self.assertEqual(overall["at_k"]["1"]["strict_empty_rank_success"], 0.0)
+        self.assertEqual(overall["at_k"]["1"]["refusal_success"], 1.0)
+        self.assertEqual(overall["at_k"]["1"]["empty_success"], 0.0)
+
     def test_cli_is_stable_and_rejects_malformed_lines(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             temp = Path(directory)

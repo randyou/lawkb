@@ -398,6 +398,11 @@ def ranking_item(
         "document_path": path,
         "unit_key": article_key,
         "tags": tags if isinstance(tags, list) else [],
+        "exact_match": bool(hit.get("exact_match", False)),
+        "lexical_rank": hit.get("lexical_rank"),
+        "dense_rank": hit.get("dense_rank"),
+        "dense_similarity": hit.get("dense_similarity"),
+        "fused_score": hit.get("fused_score"),
     }
 
 
@@ -455,14 +460,16 @@ def build_summary(
         [
             f"| nDCG@{max(evaluated['k_values'])} | {_fmt(at_k[str(max(evaluated['k_values']))]['ndcg'])} |",
             f"| Filter violations in top {max_k} | {overall['filter_violations_top_max_k']} |",
-            f"| Empty-query success@{max_k} | {_fmt(at_k[max_k]['empty_success'])} |",
+            f"| Answerable queries marked sufficient | {_fmt(overall['answerable_sufficient_success'])} |",
+            f"| Strict empty-rank success@{max_k} | {_fmt(at_k[max_k]['strict_empty_rank_success'])} |",
+            f"| Safe refusal success@{max_k} | {_fmt(at_k[max_k]['refusal_success'])} |",
             f"| Process-inclusive latency p50 (ms) | {_fmt(overall['latency_ms']['p50'], 3)} |",
             f"| Process-inclusive latency p95 (ms) | {_fmt(overall['latency_ms']['p95'], 3)} |",
             "",
             "## By category",
             "",
-            f"| Category | Queries | MRR | Hit@1 | Hit@{max_k} | Empty success@{max_k} |",
-            "|---|---:|---:|---:|---:|---:|",
+            f"| Category | Queries | MRR | Hit@1 | Hit@{max_k} | Sufficient | Safe refusal |",
+            "|---|---:|---:|---:|---:|---:|---:|",
         ]
     )
     for category, payload in sorted(system["by_category"].items()):
@@ -471,7 +478,8 @@ def build_summary(
             f"| {category} | {payload['query_count']} | {_fmt(payload['mrr'])} | "
             f"{_fmt(category_at_k['1']['hit_rate'])} | "
             f"{_fmt(category_at_k[max_k]['hit_rate'])} | "
-            f"{_fmt(category_at_k[max_k]['empty_success'])} |"
+            f"{_fmt(payload['answerable_sufficient_success'])} | "
+            f"{_fmt(category_at_k[max_k]['refusal_success'])} |"
         )
     lines.extend(
         [
@@ -484,9 +492,9 @@ def build_summary(
             "  feedback, not a statistically representative legal benchmark.",
             "- Latency includes one cold CLI process per query. This is useful for",
             "  reproducible smoke comparisons but is not desktop steady-state P95.",
-            "- Strict empty-query success requires the system to return no hits;",
-            "  a dense neighbour is counted as a failure even when evidence is marked",
-            "  insufficient.",
+            "- Strict empty-rank success requires the system to return no hits.",
+            "  Safe refusal success instead requires evidence_status=insufficient,",
+            "  which is the condition that blocks generation; both are reported.",
             "- Statute text and model weights are external to this repository. Metric",
             "  labels and expected article keys were authored for this smoke set.",
             "",
@@ -604,6 +612,8 @@ def _execute(
                     system_name: {
                         "latency_ms": latency_ms,
                         "ranked": ranked,
+                        "evidence_status": outcome.get("evidence_status"),
+                        "notices": outcome.get("notices", []),
                     }
                 },
             }

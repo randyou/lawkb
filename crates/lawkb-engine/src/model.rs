@@ -362,6 +362,12 @@ pub struct SearchHit {
     pub exact_match: bool,
     pub lexical_rank: Option<usize>,
     pub dense_rank: Option<usize>,
+    /// Cosine similarity reported by the dense arm, in `[-1, 1]`.
+    ///
+    /// This is `None` for exact/lexical-only hits and for legacy result JSON
+    /// produced before the field existed.
+    #[serde(default)]
+    pub dense_similarity: Option<f64>,
     pub fused_score: Option<f64>,
 }
 

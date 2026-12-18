@@ -28,8 +28,7 @@ use crate::store;
 const DEFAULT_DB_NAME: &str = "library.sqlite3";
 const LOCK_NAME: &str = "library.lock";
 static PROCESS_WRITERS: OnceLock<Mutex<HashSet<PathBuf>>> = OnceLock::new();
-const INSUFFICIENT_EVIDENCE_NOTICE: &str =
-    "insufficient evidence: no exact or lexical match; dense similarity alone is not sufficient";
+const INSUFFICIENT_EVIDENCE_PREFIX: &str = "insufficient evidence:";
 
 type ActiveGenerationRow = (
     String,
@@ -710,21 +709,25 @@ impl Workspace {
                 exact_match: false,
                 lexical_rank: raw.lexical_rank,
                 dense_rank: raw.dense_rank,
+                dense_similarity: raw.dense_similarity,
                 fused_score: raw.fused_score,
             });
             if hits.len() >= request.limit {
                 break;
             }
         }
-        let evidence_status = assess_evidence(&hits);
-        if evidence_status == EvidenceStatus::Insufficient {
-            notices.push(INSUFFICIENT_EVIDENCE_NOTICE.into());
-        }
+        let evidence = assess_evidence(
+            &hits,
+            (mode == RetrievalMode::Hybrid)
+                .then(|| model.dense_evidence_threshold())
+                .flatten(),
+        );
+        push_evidence_notice(&mut notices, &evidence);
         Ok(SearchOutcome {
             mode,
             generation_id: Some(generation_id),
             hits,
-            evidence_status,
+            evidence_status: evidence.status,
             pending_index: 0,
             notices,
         })
@@ -779,7 +782,6 @@ impl Workspace {
                 notices,
             });
         };
-
         let mut seen: HashSet<_> = exact_hits.iter().map(|hit| hit.block_id).collect();
         for hit in hybrid.hits {
             if seen.insert(hit.block_id) {
@@ -787,19 +789,22 @@ impl Workspace {
             }
         }
         for notice in hybrid.notices {
-            if notice != INSUFFICIENT_EVIDENCE_NOTICE && !notices.contains(&notice) {
+            if !notice.starts_with(INSUFFICIENT_EVIDENCE_PREFIX) && !notices.contains(&notice) {
                 notices.push(notice);
             }
         }
-        let evidence_status = assess_evidence(&exact_hits);
-        if evidence_status == EvidenceStatus::Insufficient {
-            notices.push(INSUFFICIENT_EVIDENCE_NOTICE.into());
-        }
+        let evidence = assess_evidence(
+            &exact_hits,
+            (hybrid.mode == RetrievalMode::Hybrid)
+                .then(|| model.dense_evidence_threshold())
+                .flatten(),
+        );
+        push_evidence_notice(&mut notices, &evidence);
         Ok(SearchOutcome {
             mode: hybrid.mode,
             generation_id: hybrid.generation_id,
             hits: exact_hits,
-            evidence_status,
+            evidence_status: evidence.status,
             pending_index: hybrid.pending_index,
             notices,
         })
@@ -951,6 +956,7 @@ impl Workspace {
                     exact_match: true,
                     lexical_rank: None,
                     dense_rank: None,
+                    dense_similarity: None,
                     fused_score: None,
                     authority_status: block.authority_status,
                     effective_from: block.effective_from,
@@ -1206,14 +1212,109 @@ fn truncate_chars(value: &str, limit: usize) -> String {
     value.chars().take(limit).collect()
 }
 
-fn assess_evidence(hits: &[SearchHit]) -> EvidenceStatus {
-    if hits
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum EvidenceReason {
+    ExactMatch,
+    LexicalMatch,
+    DenseSemanticMatch,
+    NoCandidates,
+    DenseUncalibrated,
+    DenseBelowThreshold,
+}
+
+#[derive(Clone, Copy, Debug)]
+struct EvidenceDecision {
+    status: EvidenceStatus,
+    reason: EvidenceReason,
+    dense_anchor_similarity: Option<f64>,
+    threshold: Option<f64>,
+}
+
+fn assess_evidence(hits: &[SearchHit], threshold: Option<f64>) -> EvidenceDecision {
+    if hits.iter().any(|hit| hit.exact_match) {
+        return EvidenceDecision {
+            status: EvidenceStatus::Sufficient,
+            reason: EvidenceReason::ExactMatch,
+            dense_anchor_similarity: None,
+            threshold,
+        };
+    }
+    if threshold.is_none() && hits.iter().any(|hit| hit.lexical_rank.is_some()) {
+        return EvidenceDecision {
+            status: EvidenceStatus::Sufficient,
+            reason: EvidenceReason::LexicalMatch,
+            dense_anchor_similarity: None,
+            threshold,
+        };
+    }
+    let dense_anchor_similarity = hits
         .iter()
-        .any(|hit| hit.exact_match || hit.lexical_rank.is_some())
-    {
-        EvidenceStatus::Sufficient
+        .filter(|hit| hit.dense_rank == Some(1))
+        .filter_map(|hit| hit.dense_similarity)
+        .max_by(f64::total_cmp);
+    if hits.is_empty() {
+        return EvidenceDecision {
+            status: EvidenceStatus::Insufficient,
+            reason: EvidenceReason::NoCandidates,
+            dense_anchor_similarity,
+            threshold,
+        };
+    }
+    let Some(threshold) = threshold else {
+        return EvidenceDecision {
+            status: EvidenceStatus::Insufficient,
+            reason: EvidenceReason::DenseUncalibrated,
+            dense_anchor_similarity,
+            threshold: None,
+        };
+    };
+    if dense_anchor_similarity.is_some_and(|similarity| similarity >= threshold) {
+        EvidenceDecision {
+            status: EvidenceStatus::Sufficient,
+            reason: EvidenceReason::DenseSemanticMatch,
+            dense_anchor_similarity,
+            threshold: Some(threshold),
+        }
     } else {
-        EvidenceStatus::Insufficient
+        EvidenceDecision {
+            status: EvidenceStatus::Insufficient,
+            reason: EvidenceReason::DenseBelowThreshold,
+            dense_anchor_similarity,
+            threshold: Some(threshold),
+        }
+    }
+}
+
+fn push_evidence_notice(notices: &mut Vec<String>, decision: &EvidenceDecision) {
+    let notice = match decision.reason {
+        EvidenceReason::ExactMatch | EvidenceReason::LexicalMatch => return,
+        EvidenceReason::DenseSemanticMatch => format!(
+            "evidence sufficient: calibrated dense semantic match accepted \
+             (nearest-neighbour cosine similarity {:.4} >= threshold {:.4})",
+            decision.dense_anchor_similarity.unwrap_or_default(),
+            decision.threshold.unwrap_or_default()
+        ),
+        EvidenceReason::NoCandidates => {
+            "insufficient evidence: no candidate matched exact, lexical, or calibrated dense rules"
+                .into()
+        }
+        EvidenceReason::DenseUncalibrated => {
+            "insufficient evidence: dense neighbour only; this embedding model has no calibrated \
+             evidence threshold"
+                .into()
+        }
+        EvidenceReason::DenseBelowThreshold => format!(
+            "insufficient evidence: nearest-neighbour cosine similarity {} is below calibrated threshold \
+             {:.4}",
+            decision.dense_anchor_similarity.map_or_else(
+                || "unavailable".into(),
+                |similarity| format!("{similarity:.4}")
+            ),
+            decision.threshold.unwrap_or_default()
+        ),
+    };
+    if !notices.iter().any(|existing| existing == &notice) {
+        notices.push(notice);
     }
 }
 
@@ -1721,6 +1822,123 @@ mod tests {
                 .any(|notice| notice.contains("insufficient evidence"))
         );
         assert!(outcome.hits.iter().all(|hit| hit.lexical_rank.is_none()));
+    }
+
+    struct CalibratedHashEmbedding(LocalHashEmbedding);
+
+    impl EmbeddingModel for CalibratedHashEmbedding {
+        fn id(&self) -> &str {
+            self.0.id()
+        }
+
+        fn dimension(&self) -> usize {
+            self.0.dimension()
+        }
+
+        fn embed(&self, text: &str) -> Vec<f32> {
+            self.0.embed(text)
+        }
+
+        fn dense_evidence_threshold(&self) -> Option<f64> {
+            Some(-1.0)
+        }
+    }
+
+    #[tokio::test]
+    async fn calibrated_dense_similarity_can_make_evidence_sufficient() {
+        let directory = tempdir().unwrap();
+        let mut workspace = Workspace::open(directory.path()).unwrap();
+        let mut employment = document("第一条 劳动合同解除\n用人单位应当支付经济补偿。");
+        employment.external_version_id = Some("employment-v1".into());
+        workspace.import_document(&employment).unwrap();
+        let model = CalibratedHashEmbedding(LocalHashEmbedding::default());
+        workspace.rebuild_hybrid_index(&model).await.unwrap();
+        let as_of = Date::from_calendar_date(2026, time::Month::December, 18).unwrap();
+
+        let outcome = workspace
+            .search(
+                &SearchRequest::new("quantum zebra satellite", 5, as_of),
+                &model,
+            )
+            .await
+            .unwrap();
+        assert_eq!(outcome.evidence_status, EvidenceStatus::Sufficient);
+        assert!(outcome.hits.iter().any(|hit| hit.lexical_rank.is_none()
+            && hit.dense_rank.is_some()
+            && hit.dense_similarity.is_some()));
+        assert!(
+            outcome
+                .notices
+                .iter()
+                .any(|notice| notice.contains("calibrated dense semantic match accepted"))
+        );
+    }
+
+    fn evidence_hit(
+        exact_match: bool,
+        lexical_rank: Option<usize>,
+        dense_rank: Option<usize>,
+        dense_similarity: Option<f64>,
+    ) -> SearchHit {
+        SearchHit {
+            block_id: BlockRevisionId::from_uuid(Uuid::from_u128(1)),
+            legal_unit_id: None,
+            version_id: LegalVersionId::from_uuid(Uuid::from_u128(2)),
+            generation_id: None,
+            title: "Example".into(),
+            excerpt: "Example".into(),
+            excerpt_highlight: None,
+            source_kind: SourceKind::Regulation,
+            source_id: "manual".into(),
+            source_url: None,
+            jurisdiction: None,
+            tags: Vec::new(),
+            authority_status: AuthorityStatus::Effective,
+            effective_from: None,
+            effective_to: None,
+            exact_match,
+            lexical_rank,
+            dense_rank,
+            dense_similarity,
+            fused_score: dense_rank.map(|_| 0.5),
+        }
+    }
+
+    #[test]
+    fn evidence_assessment_prefers_exact_and_lexical_then_calibrated_dense() {
+        let exact = assess_evidence(&[evidence_hit(true, None, None, None)], Some(0.7));
+        assert_eq!(exact.status, EvidenceStatus::Sufficient);
+        assert_eq!(exact.reason, EvidenceReason::ExactMatch);
+
+        let lexical = assess_evidence(&[evidence_hit(false, Some(1), Some(1), Some(0.1))], None);
+        assert_eq!(lexical.status, EvidenceStatus::Sufficient);
+        assert_eq!(lexical.reason, EvidenceReason::LexicalMatch);
+
+        let calibrated_lexical = assess_evidence(
+            &[evidence_hit(false, Some(1), Some(1), Some(0.1))],
+            Some(0.7),
+        );
+        assert_eq!(calibrated_lexical.status, EvidenceStatus::Insufficient);
+        assert_eq!(
+            calibrated_lexical.reason,
+            EvidenceReason::DenseBelowThreshold
+        );
+
+        let dense = assess_evidence(&[evidence_hit(false, None, Some(1), Some(0.72))], Some(0.7));
+        assert_eq!(dense.status, EvidenceStatus::Sufficient);
+        assert_eq!(dense.reason, EvidenceReason::DenseSemanticMatch);
+
+        let weak = assess_evidence(&[evidence_hit(false, None, Some(1), Some(0.69))], Some(0.7));
+        assert_eq!(weak.status, EvidenceStatus::Insufficient);
+        assert_eq!(weak.reason, EvidenceReason::DenseBelowThreshold);
+
+        let uncalibrated = assess_evidence(&[evidence_hit(false, None, Some(1), Some(0.95))], None);
+        assert_eq!(uncalibrated.status, EvidenceStatus::Insufficient);
+        assert_eq!(uncalibrated.reason, EvidenceReason::DenseUncalibrated);
+
+        let empty = assess_evidence(&[], None);
+        assert_eq!(empty.status, EvidenceStatus::Insufficient);
+        assert_eq!(empty.reason, EvidenceReason::NoCandidates);
     }
 
     #[tokio::test]
