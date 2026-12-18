@@ -1,0 +1,927 @@
+#!/usr/bin/env python3
+"""Assemble an offline lawkb portable package for Windows, Linux, or macOS."""
+
+from __future__ import annotations
+
+import argparse
+from datetime import UTC, datetime
+import hashlib
+import json
+import os
+from pathlib import Path, PurePosixPath
+import platform as host_platform
+import re
+import shutil
+import subprocess
+import sys
+import tarfile
+from typing import Any
+import zipfile
+
+from verify_release_package import VerificationError, verify_package
+
+
+PLATFORMS = {
+    "windows": {
+        "binary_suffix": ".exe",
+        "onnx_name": "onnxruntime.dll",
+        "archive_suffix": ".zip",
+        "runtime_kind": "windows",
+    },
+    "linux": {
+        "binary_suffix": "",
+        "onnx_name": "libonnxruntime.so",
+        "archive_suffix": ".tar.gz",
+        "runtime_kind": "linux",
+    },
+    "macos": {
+        "binary_suffix": "",
+        "onnx_name": "libonnxruntime.dylib",
+        "archive_suffix": ".tar.gz",
+        "runtime_kind": "macos",
+    },
+}
+ARCH_ALIASES = {
+    "amd64": "x86_64",
+    "x64": "x86_64",
+    "x86_64": "x86_64",
+    "aarch64": "arm64",
+    "arm64": "arm64",
+}
+VERSION_PATTERN = re.compile(r"^[0-9]+\.[0-9]+\.[0-9]+(?:[+-][A-Za-z0-9.-]+)?$")
+
+
+class PackagingError(RuntimeError):
+    pass
+
+
+def fail(message: str) -> None:
+    raise PackagingError(message)
+
+
+def sha256_file(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as stream:
+        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def safe_relative(value: Any, label: str) -> str:
+    if not isinstance(value, str) or not value.strip():
+        fail(f"{label} path must not be empty")
+    if "\\" in value or ":" in value or value.startswith("/"):
+        fail(f"{label} must be a safe relative POSIX path: {value}")
+    path = PurePosixPath(value)
+    if (
+        path.is_absolute()
+        or not path.parts
+        or any(part in {"", ".", ".."} for part in path.parts)
+        or any(ord(character) < 32 for character in value)
+    ):
+        fail(f"{label} has an unsafe component: {value}")
+    return value
+
+
+def contained(root: Path, relative: str, label: str) -> Path:
+    safe_relative(relative, label)
+    candidate = root.joinpath(*PurePosixPath(relative).parts)
+    try:
+        candidate.resolve(strict=False).relative_to(root.resolve())
+    except ValueError:
+        fail(f"{label} escapes its root: {relative}")
+    return candidate
+
+
+def regular_file(value: str | Path, label: str) -> Path:
+    path = Path(value).expanduser()
+    if path.is_symlink() or not path.is_file():
+        fail(f"{label} is missing or not a regular file: {path}")
+    return path.resolve()
+    return path
+
+
+def regular_directory(value: str | Path, label: str) -> Path:
+    path = Path(value).expanduser()
+    if path.is_symlink() or not path.is_dir():
+        fail(f"{label} is missing or not a directory: {path}")
+    return path.resolve()
+    return path
+
+
+def write_text(path: Path, text: str) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding="utf-8", newline="\n")
+
+
+def relative_to_posix(path: Path, root: Path) -> str:
+    return path.relative_to(root).as_posix()
+
+
+def detect_platform(value: str) -> str:
+    if value != "auto":
+        return value
+    system = host_platform.system().lower()
+    if system == "windows":
+        return "windows"
+    if system == "darwin":
+        return "macos"
+    if system == "linux":
+        return "linux"
+    fail(f"unsupported host platform: {system}")
+
+
+def detect_arch(value: str) -> str:
+    if value != "auto":
+        return value
+    machine = host_platform.machine().lower()
+    if machine not in ARCH_ALIASES:
+        fail(f"unsupported host architecture: {machine}")
+    return ARCH_ALIASES[machine]
+
+
+def workspace_version(repo: Path) -> str:
+    text = (repo / "Cargo.toml").read_text(encoding="utf-8")
+    match = re.search(
+        r"(?ms)^\[workspace\.package\].*?^version\s*=\s*\"([^\"]+)\"",
+        text,
+    )
+    if not match:
+        fail("could not read workspace version from Cargo.toml")
+    return match.group(1)
+
+
+def ensure_windows_dxc(env: dict[str, str]) -> None:
+    if env.get("GPUI_FXC_PATH"):
+        return
+    candidates: list[Path] = []
+    program_files_x86 = env.get("ProgramFiles(x86)")
+    if program_files_x86:
+        candidates.extend(
+            sorted(
+                Path(program_files_x86, "Windows Kits", "10", "bin").glob(
+                    "**/x64/dxc.exe"
+                ),
+                reverse=True,
+            )
+        )
+    candidates.append(Path("C:/tools/dxc/bin/x64/dxc.exe"))
+    for candidate in candidates:
+        if candidate.is_file():
+            env["GPUI_FXC_PATH"] = str(candidate)
+            return
+
+
+def build_binaries(repo: Path, args: argparse.Namespace, env: dict[str, str]) -> None:
+    release_flag = ["--release"] if args.profile == "release" else []
+    subprocess.run(
+        ["cargo", "build", "-p", "lawkb-cli", "-p", "lawkb-worker", *release_flag],
+        cwd=repo,
+        env=env,
+        check=True,
+    )
+    if args.platform == "windows":
+        ensure_windows_dxc(env)
+    subprocess.run(
+        [
+            "cargo",
+            "build",
+            "-p",
+            "lawkb-desktop",
+            "--features",
+            "gpui-ui",
+            *release_flag,
+        ],
+        cwd=repo,
+        env=env,
+        check=True,
+    )
+
+
+def read_json(path: Path, label: str) -> dict[str, Any]:
+    regular_file(path, label)
+    try:
+        value = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as error:
+        fail(f"{label} is not valid JSON: {error}")
+    if not isinstance(value, dict):
+        fail(f"{label} must be a JSON object")
+    return value
+
+
+def copy_if_regular(source: Path, destination: Path, label: str) -> None:
+    regular_file(source, label)
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(source, destination)
+
+
+def is_embedded_runtime(name: str, runtime_kind: str) -> bool:
+    lower = name.lower()
+    if runtime_kind == "windows":
+        return lower.endswith(".dll")
+    if runtime_kind == "linux":
+        return ".so" in lower and (lower.startswith("lib") or "ggml" in lower)
+    return lower.endswith(".dylib")
+
+
+def run_hook(
+    command: str,
+    extra_args: list[str],
+    targets: list[Path],
+    label: str,
+) -> None:
+    executable = shutil.which(command)
+    if executable is None and Path(command).is_file():
+        executable = str(Path(command).resolve())
+    if executable is None:
+        fail(f"{label} command was not found: {command}")
+    completed = subprocess.run(
+        [executable, *extra_args, *[str(target) for target in targets]],
+        check=False,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+    )
+    if completed.returncode != 0:
+        # Do not echo hook output: signing wrappers may accidentally include
+        # tokens or certificate details in diagnostics.
+        fail(f"{label} command failed with exit code {completed.returncode}")
+
+
+def component(
+    package_dir: Path,
+    *,
+    component_id: str,
+    kind: str,
+    required: bool,
+    artifact: str | None,
+    license_name: str,
+    notes: str,
+    platform_id: str,
+    builtin: bool = False,
+    files: list[dict[str, Any]] | None = None,
+    extra: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    value: dict[str, Any] = {
+        "id": component_id,
+        "kind": kind,
+        "required": required,
+        "builtin": builtin,
+        "status": "verified",
+        "platforms": ["*"] if builtin else [platform_id],
+        "artifact": artifact,
+        "sha256": None,
+        "size": None,
+        "license": license_name,
+        "notes": notes,
+    }
+    if artifact is not None:
+        path = contained(package_dir, safe_relative(artifact, component_id), component_id)
+        regular_file(path, component_id)
+        value["sha256"] = sha256_file(path)
+        value["size"] = path.stat().st_size
+    if files is not None:
+        value["files"] = files
+    if extra:
+        value.update(extra)
+    return value
+
+
+def create_archive(package_dir: Path, archive_path: Path, platform: str) -> None:
+    if archive_path.exists():
+        archive_path.unlink()
+    files = sorted(path for path in package_dir.rglob("*") if path.is_file())
+    if any(path.is_symlink() for path in package_dir.rglob("*")):
+        fail("refusing to archive a package containing symlinks")
+    if platform == "windows":
+        with zipfile.ZipFile(
+            archive_path,
+            "w",
+            compression=zipfile.ZIP_DEFLATED,
+            compresslevel=9,
+        ) as archive:
+            for path in files:
+                arcname = f"{package_dir.name}/{path.relative_to(package_dir).as_posix()}"
+                archive.write(path, arcname)
+    else:
+        with tarfile.open(archive_path, "w:gz", compresslevel=9) as archive:
+            for path in files:
+                arcname = f"{package_dir.name}/{path.relative_to(package_dir).as_posix()}"
+                archive.add(path, arcname=arcname, recursive=False)
+
+
+def parse_args() -> argparse.Namespace:
+    repo_default = Path(__file__).resolve().parents[1]
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--platform",
+        choices=("auto", "windows", "linux", "macos"),
+        default="auto",
+    )
+    parser.add_argument(
+        "--arch",
+        choices=("auto", "x86_64", "arm64"),
+        default="auto",
+    )
+    parser.add_argument("--version", default="")
+    parser.add_argument("--profile", choices=("debug", "release"), default="release")
+    parser.add_argument("--output-root", type=Path)
+    parser.add_argument("--repo", type=Path, default=repo_default)
+    parser.add_argument("--skip-build", action="store_true")
+    parser.add_argument("--do-not-archive", action="store_true")
+    parser.add_argument("--cli", type=Path)
+    parser.add_argument("--worker", type=Path)
+    parser.add_argument("--desktop", type=Path)
+    parser.add_argument("--embedding-pack", type=Path)
+    parser.add_argument("--onnx-runtime-lib", type=Path)
+    parser.add_argument("--embedded-model", type=Path)
+    parser.add_argument("--embedded-model-manifest", type=Path)
+    parser.add_argument("--embedded-worker", type=Path)
+    parser.add_argument("--embedded-runtime-dir", type=Path)
+    parser.add_argument("--project-license", type=Path)
+    parser.add_argument("--sign-command")
+    parser.add_argument("--sign-arg", action="append", default=[])
+    parser.add_argument("--notarize-command")
+    parser.add_argument("--notarize-arg", action="append", default=[])
+    parser.add_argument("--require-signed", action="store_true")
+    parser.add_argument("--require-notarized", action="store_true")
+    return parser.parse_args()
+
+
+def main() -> int:
+    try:
+        args = parse_args()
+        repo = regular_directory(args.repo, "repository")
+        platform_name = detect_platform(args.platform)
+        arch = detect_arch(args.arch)
+        config = PLATFORMS[platform_name]
+        platform_id = f"{platform_name}-{arch}"
+        version = args.version or workspace_version(repo)
+        if not VERSION_PATTERN.fullmatch(version):
+            fail(f"version must be a simple semantic version: {version}")
+        if args.require_signed and not args.sign_command:
+            fail("--require-signed needs --sign-command")
+        if args.require_notarized and (
+            platform_name != "macos" or not args.notarize_command
+        ):
+            fail("--require-notarized requires macOS and --notarize-command")
+        if args.notarize_command and platform_name != "macos":
+            fail("notarization hooks are only enabled for macOS packages")
+        if args.notarize_command and args.do_not_archive:
+            fail("--notarize-command requires archive creation")
+
+        env = os.environ.copy()
+        if not args.skip_build:
+            build_binaries(repo, args, env)
+
+        target_dir = repo / "target" / args.profile
+        suffix = config["binary_suffix"]
+        cli_source = regular_file(
+            args.cli or target_dir / f"lawkb-cli{suffix}",
+            "CLI binary",
+        )
+        worker_source = regular_file(
+            args.worker or target_dir / f"lawkb-worker{suffix}",
+            "worker binary",
+        )
+        desktop_source = regular_file(
+            args.desktop or target_dir / f"lawkb-desktop{suffix}",
+            "desktop binary",
+        )
+        output_root = (args.output_root or repo / "dist").resolve()
+        output_root.mkdir(parents=True, exist_ok=True)
+        package_name = f"lawkb-v{version}-{platform_id}"
+        package_dir = (output_root / package_name).resolve(strict=False)
+        try:
+            package_dir.relative_to(output_root)
+        except ValueError:
+            fail("package directory escapes output root")
+        if package_dir == output_root:
+            fail("package directory must be below output root")
+        if package_dir.exists():
+            shutil.rmtree(package_dir)
+
+        bin_dir = package_dir / "bin"
+        bin_dir.mkdir(parents=True)
+        packaged_binaries = {
+            "lawkb-cli": bin_dir / f"lawkb-cli{suffix}",
+            "lawkb-worker": bin_dir / f"lawkb-worker{suffix}",
+            "lawkb-desktop": bin_dir / f"lawkb-desktop{suffix}",
+        }
+        copy_if_regular(cli_source, packaged_binaries["lawkb-cli"], "CLI binary")
+        copy_if_regular(
+            worker_source,
+            packaged_binaries["lawkb-worker"],
+            "worker binary",
+        )
+        copy_if_regular(
+            desktop_source,
+            packaged_binaries["lawkb-desktop"],
+            "desktop binary",
+        )
+
+        if args.embedding_pack is not None or args.onnx_runtime_lib is not None:
+            if args.embedding_pack is None or args.onnx_runtime_lib is None:
+                fail("--embedding-pack and --onnx-runtime-lib must be supplied together")
+        embedding_included = args.embedding_pack is not None
+        embedding_files: list[dict[str, Any]] = []
+        embedding_manifest_data: dict[str, Any] | None = None
+        if embedding_included:
+            pack_root = regular_directory(args.embedding_pack, "embedding pack")
+            pack_manifest_path = regular_file(
+                pack_root / "embedding-pack.json",
+                "embedding-pack.json",
+            )
+            embedding_manifest_data = read_json(
+                pack_manifest_path,
+                "embedding-pack.json",
+            )
+            if embedding_manifest_data.get("format_version") != 1:
+                fail("embedding-pack.json format_version must be 1")
+            for field in ("id", "version", "license"):
+                if not isinstance(embedding_manifest_data.get(field), str) or not str(
+                    embedding_manifest_data[field]
+                ).strip():
+                    fail(f"embedding-pack.json {field} must not be empty")
+            declared_files = embedding_manifest_data.get("files")
+            if not isinstance(declared_files, list) or not declared_files:
+                fail("embedding-pack.json must declare files")
+            embedding_destination = package_dir / "models" / "embedding"
+            embedding_destination.mkdir(parents=True)
+            seen_paths: set[str] = set()
+            for item in declared_files:
+                if not isinstance(item, dict):
+                    fail("embedding pack file entry must be an object")
+                relative = safe_relative(item.get("path"), "embedding pack file")
+                if relative in seen_paths:
+                    fail(f"duplicate embedding pack file: {relative}")
+                seen_paths.add(relative)
+                source = contained(pack_root, relative, "embedding pack file")
+                regular_file(source, f"embedding pack file {relative}")
+                if source.stat().st_size != item.get("size"):
+                    fail(f"embedding pack size mismatch: {relative}")
+                if sha256_file(source) != str(item.get("sha256", "")).lower():
+                    fail(f"embedding pack sha256 mismatch: {relative}")
+                destination = contained(
+                    embedding_destination,
+                    relative,
+                    "embedding pack file",
+                )
+                destination.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(source, destination)
+                embedding_files.append(
+                    {
+                        "path": f"models/embedding/{relative}",
+                        "sha256": sha256_file(destination),
+                        "size": destination.stat().st_size,
+                    }
+                )
+            copy_if_regular(
+                pack_manifest_path,
+                embedding_destination / "embedding-pack.json",
+                "embedding-pack.json",
+            )
+            onnx_source = regular_file(args.onnx_runtime_lib, "ONNX Runtime library")
+            copy_if_regular(
+                onnx_source,
+                bin_dir / config["onnx_name"],
+                "ONNX Runtime library",
+            )
+
+        embedded_args = [
+            args.embedded_model,
+            args.embedded_worker,
+            args.embedded_runtime_dir,
+        ]
+        embedded_included = any(value is not None for value in embedded_args)
+        embedded_model_manifest_data: dict[str, Any] | None = None
+        embedded_model_name: str | None = None
+        runtime_files: list[Path] = []
+        if embedded_included:
+            if any(value is None for value in embedded_args):
+                fail(
+                    "--embedded-model, --embedded-worker, and "
+                    "--embedded-runtime-dir must be supplied together"
+                )
+            model_source = regular_file(args.embedded_model, "embedded model")
+            embedded_worker_source = regular_file(
+                args.embedded_worker,
+                "embedded-enabled worker",
+            )
+            runtime_root = regular_directory(
+                args.embedded_runtime_dir,
+                "embedded runtime directory",
+            )
+            manifest_path = args.embedded_model_manifest or Path(
+                f"{model_source}.manifest.json"
+            )
+            embedded_model_manifest_data = read_json(
+                manifest_path,
+                "embedded model manifest",
+            )
+            if embedded_model_manifest_data.get("format_version") != 1:
+                fail("embedded model manifest format_version must be 1")
+            if embedded_model_manifest_data.get("file") != model_source.name:
+                fail("embedded model manifest file does not match selected model")
+            if not isinstance(embedded_model_manifest_data.get("license"), str) or not str(
+                embedded_model_manifest_data["license"]
+            ).strip():
+                fail("embedded model manifest license must not be empty")
+            if embedded_model_manifest_data.get("size_bytes") != model_source.stat().st_size:
+                fail("embedded model size mismatch")
+            if sha256_file(model_source) != str(
+                embedded_model_manifest_data.get("sha256", "")
+            ).lower():
+                fail("embedded model sha256 mismatch")
+            copy_if_regular(
+                embedded_worker_source,
+                packaged_binaries["lawkb-worker"],
+                "embedded-enabled worker",
+            )
+            runtime_files = sorted(
+                (
+                    item
+                    for item in runtime_root.iterdir()
+                    if item.is_file()
+                    and is_embedded_runtime(item.name, config["runtime_kind"])
+                ),
+                key=lambda item: item.name,
+            )
+            if not runtime_files:
+                fail("embedded runtime directory contains no platform runtime libraries")
+            seen_runtime: set[str] = {config["onnx_name"]}
+            has_ggml = False
+            has_llama = False
+            for runtime_file in runtime_files:
+                if runtime_file.is_symlink():
+                    fail(f"embedded runtime must not be a symlink: {runtime_file}")
+                if runtime_file.name in seen_runtime:
+                    fail(f"duplicate runtime file name: {runtime_file.name}")
+                seen_runtime.add(runtime_file.name)
+                lower = runtime_file.name.lower()
+                has_ggml = has_ggml or "ggml" in lower
+                has_llama = has_llama or "llama" in lower
+                copy_if_regular(
+                    runtime_file,
+                    bin_dir / runtime_file.name,
+                    "embedded runtime library",
+                )
+            if not has_ggml or not has_llama:
+                fail("embedded runtime must include ggml and llama libraries")
+            embedded_model_name = model_source.name
+            embedded_dir = package_dir / "models" / "embedded"
+            embedded_dir.mkdir(parents=True)
+            copy_if_regular(
+                model_source,
+                embedded_dir / embedded_model_name,
+                "embedded model",
+            )
+            copy_if_regular(
+                manifest_path,
+                embedded_dir / f"{embedded_model_name}.manifest.json",
+                "embedded model manifest",
+            )
+
+        signed = False
+        if args.sign_command:
+            run_hook(
+                args.sign_command,
+                args.sign_arg,
+                [
+                    packaged_binaries["lawkb-cli"],
+                    packaged_binaries["lawkb-worker"],
+                    packaged_binaries["lawkb-desktop"],
+                ],
+                "signing",
+            )
+            signed = True
+
+        license_source = regular_file(
+            args.project_license or repo / "LICENSE",
+            "project license",
+        )
+        shutil.copy2(license_source, package_dir / "LICENSE")
+        shutil.copy2(
+            repo / "release" / "THIRD_PARTY_NOTICES.md",
+            package_dir / "THIRD_PARTY_NOTICES.md",
+        )
+        verifier_source = repo / "tools" / "verify_release_package.py"
+        shutil.copy2(verifier_source, package_dir / "verify-package.py")
+        archive_name = f"{package_name}{config['archive_suffix']}"
+        readme = (repo / "release" / "PACKAGE_README_CROSS_PLATFORM.md").read_text(
+            encoding="utf-8"
+        )
+        verify_command = (
+            "python verify-package.py ."
+            if platform_name == "windows"
+            else "python3 verify-package.py ."
+        )
+        readme = (
+            readme.replace("{{VERSION}}", version)
+            .replace("{{PROFILE}}", args.profile)
+            .replace("{{PLATFORM}}", platform_id)
+            .replace("{{ARCH}}", arch)
+            .replace("{{ARCHIVE}}", archive_name)
+            .replace("{{VERIFY_COMMAND}}", verify_command)
+        )
+        write_text(package_dir / "README.md", readme)
+
+        components: list[dict[str, Any]] = [
+            component(
+                package_dir,
+                component_id="lawkb-cli",
+                kind="binary",
+                required=True,
+                artifact=f"bin/lawkb-cli{suffix}",
+                license_name="MIT",
+                notes="Offline CLI; uses the adjacent managed worker.",
+                platform_id=platform_id,
+            ),
+            component(
+                package_dir,
+                component_id="lawkb-worker",
+                kind="binary",
+                required=True,
+                artifact=f"bin/lawkb-worker{suffix}",
+                license_name="MIT",
+                notes=(
+                    "Isolated parser and embedded-llama generation worker."
+                    if embedded_included
+                    else "Isolated parser and optional model worker."
+                ),
+                platform_id=platform_id,
+            ),
+            component(
+                package_dir,
+                component_id="lawkb-desktop",
+                kind="binary",
+                required=True,
+                artifact=f"bin/lawkb-desktop{suffix}",
+                license_name="MIT",
+                notes="GPUI desktop build; platform signing and release acceptance pending.",
+                platform_id=platform_id,
+            ),
+            component(
+                package_dir,
+                component_id="local-hash-char-ngram-v1",
+                kind="builtin-model",
+                required=True,
+                artifact=None,
+                license_name="MIT",
+                notes="Deterministic offline hash embedding fallback.",
+                platform_id=platform_id,
+                builtin=True,
+            ),
+            component(
+                package_dir,
+                component_id="lance-ngram-tokenizer",
+                kind="tokenizer",
+                required=True,
+                artifact=None,
+                license_name="MIT",
+                notes="Built-in LanceDB ngram tokenizer; no dictionary download.",
+                platform_id=platform_id,
+                builtin=True,
+            ),
+        ]
+
+        if embedding_included and embedding_manifest_data is not None:
+            components.append(
+                component(
+                    package_dir,
+                    component_id="semantic-embedding-pack",
+                    kind="model-pack",
+                    required=False,
+                    artifact="models/embedding/embedding-pack.json",
+                    license_name=str(embedding_manifest_data["license"]),
+                    notes="Explicitly enabled local semantic embedding pack; no runtime download.",
+                    platform_id=platform_id,
+                    files=embedding_files,
+                    extra={
+                        "version": str(embedding_manifest_data["version"]),
+                        "model_id": str(embedding_manifest_data["id"]),
+                    },
+                )
+            )
+            components.append(
+                component(
+                    package_dir,
+                    component_id="onnxruntime-cpu",
+                    kind="runtime",
+                    required=False,
+                    artifact=f"bin/{config['onnx_name']}",
+                    license_name="MIT",
+                    notes="Dynamically loaded ONNX Runtime CPU runtime.",
+                    platform_id=platform_id,
+                )
+            )
+
+        if embedded_included and embedded_model_manifest_data is not None:
+            assert embedded_model_name is not None
+            model_relative = f"models/embedded/{embedded_model_name}"
+            sidecar_relative = f"{model_relative}.manifest.json"
+            sidecar_path = contained(package_dir, sidecar_relative, "embedded manifest")
+            components.append(
+                component(
+                    package_dir,
+                    component_id="embedded-generation-model",
+                    kind="model-pack",
+                    required=False,
+                    artifact=model_relative,
+                    license_name=str(embedded_model_manifest_data["license"]),
+                    notes=(
+                        "Requires the embedded-llama-enabled worker and declared "
+                        "runtime libraries."
+                    ),
+                    platform_id=platform_id,
+                    files=[
+                        {
+                            "path": sidecar_relative,
+                            "sha256": sha256_file(sidecar_path),
+                            "size": sidecar_path.stat().st_size,
+                        }
+                    ],
+                )
+            )
+            runtime_relatives = [
+                f"bin/{runtime_file.name}" for runtime_file in runtime_files
+            ]
+            components.append(
+                component(
+                    package_dir,
+                    component_id="embedded-llama-runtime",
+                    kind="runtime",
+                    required=False,
+                    artifact=runtime_relatives[0],
+                    license_name="MIT OR Apache-2.0",
+                    notes=(
+                        "Native runtime for an embedded-llama-enabled worker."
+                    ),
+                    platform_id=platform_id,
+                    files=[
+                        {
+                            "path": relative,
+                            "sha256": sha256_file(contained(package_dir, relative, "runtime")),
+                            "size": contained(package_dir, relative, "runtime").stat().st_size,
+                        }
+                        for relative in runtime_relatives[1:]
+                    ],
+                )
+            )
+
+        generated_at = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+        release_label = (
+            f"{version}-{platform_id}-{args.profile}-"
+            f"{'signed' if signed else 'unsigned'}"
+        )
+        unresolved: list[dict[str, Any]] = [
+            {
+                "id": f"{platform_name}-code-signing",
+                "status": "resolved" if signed else "pending",
+                "blocking_release": True,
+                "reason": (
+                    "Binaries were signed by the configured external hook."
+                    if signed
+                    else "Package binaries are unsigned; no signing certificate or timestamp evidence is included."
+                ),
+            },
+            {
+                "id": "offline-release-acceptance",
+                "status": "pending",
+                "blocking_release": True,
+                "reason": "Final clean-machine, signing, installer, and cross-platform release acceptance remain pending.",
+            },
+            {
+                "id": "production-embedding-model-pack",
+                "status": "pending" if embedding_included else "not-frozen",
+                "blocking_release": True,
+                "reason": "Optional packs may be packaged explicitly, but final redistribution notices and release approval remain pending.",
+            },
+            {
+                "id": "embedded-llama-native-validation",
+                "status": "resolved" if embedded_included else "excluded",
+                "blocking_release": False,
+                "reason": "Optional embedded generation is included only with an embedded-enabled worker and verified runtime/model files.",
+            },
+            {
+                "id": "pdf-ocr-pipeline",
+                "status": "excluded",
+                "blocking_release": False,
+                "reason": "PDF support is text-layer only; scanned/image OCR is not included.",
+            },
+        ]
+        if platform_name == "macos":
+            unresolved.insert(
+                1,
+                {
+                    "id": "macos-notarization",
+                    "status": "pending",
+                    "blocking_release": True,
+                    "reason": (
+                        "A post-archive notarization hook is configured; its external "
+                        "attestation must be promoted into the final release evidence."
+                        if args.notarize_command
+                        else "macOS archive notarization has not been run."
+                    ),
+                },
+            )
+
+        manifest = {
+            "schema_version": 1,
+            "release": release_label,
+            "generated_at": generated_at,
+            "package": {
+                "name": package_name,
+                "version": version,
+                "profile": args.profile,
+                "platform": platform_id,
+                "architecture": arch,
+                "signed": signed,
+                "signature_status": "signed-hook" if signed else "unsigned",
+                "notarized": False,
+                "notarization_status": (
+                    "hook-configured-post-archive"
+                    if args.notarize_command
+                    else ("not-run" if platform_name == "macos" else "not-applicable")
+                ),
+                "optional_resources": {
+                    "semantic_embedding_pack": embedding_included,
+                    "onnx_runtime": embedding_included,
+                    "embedded_generation_model": embedded_included,
+                },
+            },
+            "platforms": [
+                {
+                    "id": platform_id,
+                    "status": "pending",
+                    "evidence": (
+                        "Package assembled and integrity-verified locally; final "
+                        "platform distribution acceptance remains pending."
+                    ),
+                }
+            ],
+            "components": components,
+            "unresolved_release_inputs": unresolved,
+        }
+        write_text(
+            package_dir / "release-manifest.json",
+            json.dumps(manifest, indent=2, ensure_ascii=False) + "\n",
+        )
+        summary, _errors, _warnings = verify_package(
+            package_dir,
+            mode="development",
+            require_signed=args.require_signed,
+        )
+
+        archive_path = output_root / archive_name
+        archive_hash: str | None = None
+        if not args.do_not_archive:
+            create_archive(package_dir, archive_path, platform_name)
+            archive_hash = sha256_file(archive_path)
+            write_text(
+                output_root / f"{archive_path.name}.sha256",
+                f"{archive_hash}  {archive_path.name}\n",
+            )
+            if args.notarize_command:
+                run_hook(
+                    args.notarize_command,
+                    args.notarize_arg,
+                    [archive_path],
+                    "notarization",
+                )
+                write_text(
+                    output_root / f"{archive_path.name}.notarization.json",
+                    json.dumps(
+                        {
+                            "schema_version": 1,
+                            "status": "hook-succeeded",
+                            "archive": archive_path.name,
+                            "archive_sha256": archive_hash,
+                            "generated_at": datetime.now(UTC).strftime(
+                                "%Y-%m-%dT%H:%M:%SZ"
+                            ),
+                            "evidence_source": "external-notarization-hook",
+                        },
+                        indent=2,
+                        ensure_ascii=False,
+                    )
+                    + "\n",
+                )
+
+        print(f"package_dir={package_dir}")
+        print(f"platform={platform_id}")
+        print(f"components={summary['components']}")
+        print(f"files={summary['files']}")
+        print(f"signed={str(signed).lower()}")
+        if archive_hash is not None:
+            print(f"archive={archive_path}")
+            print(f"archive_sha256={archive_hash}")
+        if args.notarize_command and archive_hash is not None:
+            print("notarized_hook=passed")
+        return 0
+    except (PackagingError, VerificationError, OSError, subprocess.CalledProcessError) as error:
+        print(f"packaging failed: {error}", file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

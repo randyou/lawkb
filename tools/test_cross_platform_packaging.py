@@ -1,0 +1,567 @@
+#!/usr/bin/env python3
+"""Tests for cross-platform offline package assembly and verification."""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tarfile
+import tempfile
+import unittest
+import zipfile
+
+
+REPO = Path(__file__).resolve().parents[1]
+PACKAGE_TOOL = REPO / "tools" / "package_release.py"
+VERIFY_TOOL = REPO / "tools" / "verify_release_package.py"
+sys.path.insert(0, str(REPO / "tools"))
+
+from check_release_manifest import validate_manifest
+
+
+def sha256(path: Path) -> str:
+    digest = hashlib.sha256()
+    digest.update(path.read_bytes())
+    return digest.hexdigest()
+
+
+def write_file(path: Path, payload: bytes) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(payload)
+
+
+def run_package(
+    *arguments: str,
+    cwd: Path,
+) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        [sys.executable, str(PACKAGE_TOOL), *arguments],
+        cwd=cwd,
+        check=False,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+    )
+
+
+def verify(package_dir: Path, *extra: str) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        [
+            sys.executable,
+            str(package_dir / "verify-package.py"),
+            str(package_dir),
+            *extra,
+        ],
+        check=False,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+    )
+
+
+class CrossPlatformPackagingTests(unittest.TestCase):
+    def make_binaries(self, root: Path) -> tuple[Path, Path, Path]:
+        cli = root / "inputs" / "cli.bin"
+        worker = root / "inputs" / "worker.bin"
+        desktop = root / "inputs" / "desktop.bin"
+        write_file(cli, b"dummy-lawkb-cli")
+        write_file(worker, b"dummy-lawkb-worker")
+        write_file(desktop, b"dummy-lawkb-desktop")
+        return cli, worker, desktop
+
+    def package_default(
+        self,
+        root: Path,
+        platform: str,
+        *,
+        arch: str = "x86_64",
+        extra: list[str] | None = None,
+    ) -> tuple[Path, dict]:
+        cli, worker, desktop = self.make_binaries(root)
+        output = root / "dist"
+        arguments = [
+            "--platform",
+            platform,
+            "--arch",
+            arch,
+            "--version",
+            "0.1.0",
+            "--profile",
+            "debug",
+            "--skip-build",
+            "--output-root",
+            str(output),
+            "--cli",
+            str(cli),
+            "--worker",
+            str(worker),
+            "--desktop",
+            str(desktop),
+        ]
+        if extra:
+            arguments.extend(extra)
+        completed = run_package(*arguments, cwd=root)
+        self.assertEqual(
+            completed.returncode,
+            0,
+            msg=f"stdout={completed.stdout}\nstderr={completed.stderr}",
+        )
+        package_dir = output / f"lawkb-v0.1.0-{platform}-{arch}"
+        manifest = json.loads(
+            (package_dir / "release-manifest.json").read_text(encoding="utf-8")
+        )
+        return package_dir, manifest
+
+    def make_embedding_inputs(
+        self,
+        root: Path,
+        platform: str,
+    ) -> tuple[Path, Path]:
+        pack = root / "embedding-pack"
+        write_file(pack / "model.onnx", b"dummy-onnx-model")
+        write_file(pack / "tokenizer.json", b"dummy-tokenizer")
+        manifest = {
+            "format_version": 1,
+            "id": "smoke/embedding",
+            "version": "1.0.0",
+            "dimension": 2,
+            "max_input_tokens": 32,
+            "preprocessing": "smoke",
+            "runtime": "smoke-runtime",
+            "license": "MIT",
+            "files": [
+                {
+                    "path": "model.onnx",
+                    "sha256": sha256(pack / "model.onnx"),
+                    "size": (pack / "model.onnx").stat().st_size,
+                },
+                {
+                    "path": "tokenizer.json",
+                    "sha256": sha256(pack / "tokenizer.json"),
+                    "size": (pack / "tokenizer.json").stat().st_size,
+                },
+            ],
+        }
+        write_file(
+            pack / "embedding-pack.json",
+            (json.dumps(manifest, indent=2) + "\n").encode(),
+        )
+        onnx_names = {
+            "windows": "onnxruntime.dll",
+            "linux": "libonnxruntime.so",
+            "macos": "libonnxruntime.dylib",
+        }
+        onnx = root / "runtime" / onnx_names[platform]
+        write_file(onnx, b"dummy-onnx-runtime")
+        return pack, onnx
+
+    def make_embedded_inputs(
+        self,
+        root: Path,
+        platform: str,
+    ) -> tuple[Path, Path, Path, Path]:
+        model = root / "models" / "tiny.gguf"
+        write_file(model, b"GGUF-smoke")
+        sidecar = {
+            "format_version": 1,
+            "model_id": "smoke/tiny",
+            "file": model.name,
+            "sha256": sha256(model),
+            "size_bytes": model.stat().st_size,
+            "license": "MIT",
+            "context_size": 512,
+            "max_tokens": 16,
+            "quantization": "Q4_K_M",
+        }
+        model_manifest = Path(f"{model}.manifest.json")
+        write_file(
+            model_manifest,
+            (json.dumps(sidecar, indent=2) + "\n").encode(),
+        )
+        worker = root / "inputs" / "embedded-worker.bin"
+        write_file(worker, b"dummy-embedded-worker")
+        runtime = root / "embedded-runtime"
+        runtime.mkdir()
+        names = {
+            "windows": ("ggml-base.dll", "libllama.dll"),
+            "linux": ("libggml.so", "libllama.so"),
+            "macos": ("libggml.dylib", "libllama.dylib"),
+        }[platform]
+        for index, name in enumerate(names):
+            write_file(runtime / name, f"dummy-runtime-{index}".encode())
+        return model, model_manifest, worker, runtime
+
+    def test_default_package_layout_and_archives_for_all_platforms(self) -> None:
+        for platform_name, arch, suffix in [
+            ("windows", "x86_64", ".zip"),
+            ("linux", "x86_64", ".tar.gz"),
+            ("macos", "arm64", ".tar.gz"),
+        ]:
+            with self.subTest(platform=platform_name), tempfile.TemporaryDirectory() as raw:
+                root = Path(raw)
+                package_dir, manifest = self.package_default(
+                    root,
+                    platform_name,
+                    arch=arch,
+                )
+                self.assertEqual(
+                    manifest["package"]["platform"],
+                    f"{platform_name}-{arch}",
+                )
+                self.assertFalse(manifest["package"]["signed"])
+                self.assertEqual(manifest["package"]["signature_status"], "unsigned")
+                self.assertEqual(
+                    manifest["package"]["notarization_status"],
+                    "not-run" if platform_name == "macos" else "not-applicable",
+                )
+                binary_suffix = ".exe" if platform_name == "windows" else ""
+                for component in manifest["components"]:
+                    if component["id"] in {
+                        "lawkb-cli",
+                        "lawkb-worker",
+                        "lawkb-desktop",
+                    }:
+                        self.assertEqual(
+                            component["artifact"],
+                            f"bin/{component['id']}{binary_suffix}",
+                        )
+                        self.assertEqual(component["license"], "MIT")
+                archive = root / "dist" / f"{package_dir.name}{suffix}"
+                self.assertTrue(archive.is_file())
+                sidecar = root / "dist" / f"{archive.name}.sha256"
+                self.assertEqual(
+                    sidecar.read_text(encoding="ascii").split()[0],
+                    sha256(archive),
+                )
+                if platform_name == "windows":
+                    with zipfile.ZipFile(archive) as output:
+                        names = output.namelist()
+                else:
+                    with tarfile.open(archive, "r:gz") as output:
+                        names = output.getnames()
+                self.assertIn(
+                    f"{package_dir.name}/bin/lawkb-cli{binary_suffix}",
+                    names,
+                )
+                self.assertFalse(any(".." in Path(name).parts for name in names))
+                checked = verify(package_dir)
+                self.assertEqual(
+                    checked.returncode,
+                    0,
+                    msg=checked.stdout + checked.stderr,
+                )
+                errors, _warnings = validate_manifest(
+                    manifest,
+                    root=package_dir,
+                    mode="development",
+                )
+                self.assertEqual(errors, [])
+
+    def test_optional_embedding_pack_and_tamper_rejection(self) -> None:
+        for platform_name, arch in [
+            ("windows", "x86_64"),
+            ("linux", "x86_64"),
+            ("macos", "arm64"),
+        ]:
+            with self.subTest(platform=platform_name), tempfile.TemporaryDirectory() as raw:
+                root = Path(raw)
+                pack, onnx = self.make_embedding_inputs(root, platform_name)
+                package_dir, manifest = self.package_default(
+                    root,
+                    platform_name,
+                    arch=arch,
+                    extra=[
+                        "--embedding-pack",
+                        str(pack),
+                        "--onnx-runtime-lib",
+                        str(onnx),
+                    ],
+                )
+                self.assertTrue(manifest["package"]["optional_resources"]["onnx_runtime"])
+                components = {item["id"]: item for item in manifest["components"]}
+                self.assertIn("semantic-embedding-pack", components)
+                self.assertIn("onnxruntime-cpu", components)
+                self.assertEqual(len(components["semantic-embedding-pack"]["files"]), 2)
+                model_file = package_dir / "models" / "embedding" / "model.onnx"
+                original = model_file.read_bytes()
+                model_file.write_bytes(original + b"tamper")
+                failed = verify(package_dir)
+                self.assertNotEqual(failed.returncode, 0)
+                self.assertIn("mismatch", (failed.stdout + failed.stderr).lower())
+
+    def test_embedded_model_and_runtime_for_all_platforms(self) -> None:
+        for platform_name, arch in [
+            ("windows", "x86_64"),
+            ("linux", "x86_64"),
+            ("macos", "arm64"),
+        ]:
+            with self.subTest(platform=platform_name), tempfile.TemporaryDirectory() as raw:
+                root = Path(raw)
+                model, manifest_path, worker, runtime = self.make_embedded_inputs(
+                    root,
+                    platform_name,
+                )
+                package_dir, manifest = self.package_default(
+                    root,
+                    platform_name,
+                    arch=arch,
+                    extra=[
+                        "--embedded-model",
+                        str(model),
+                        "--embedded-model-manifest",
+                        str(manifest_path),
+                        "--embedded-worker",
+                        str(worker),
+                        "--embedded-runtime-dir",
+                        str(runtime),
+                    ],
+                )
+                components = {item["id"]: item for item in manifest["components"]}
+                self.assertIn("embedded-generation-model", components)
+                self.assertIn("embedded-llama-runtime", components)
+                self.assertTrue(
+                    manifest["package"]["optional_resources"][
+                        "embedded_generation_model"
+                    ]
+                )
+                self.assertEqual(
+                    components["lawkb-worker"]["size"],
+                    worker.stat().st_size,
+                )
+                checked = verify(package_dir)
+                self.assertEqual(checked.returncode, 0, msg=checked.stderr)
+
+    def test_tamper_and_undeclared_model_are_rejected(self) -> None:
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw)
+            package_dir, _manifest = self.package_default(root, "linux")
+            cli = package_dir / "bin" / "lawkb-cli"
+            cli.write_bytes(cli.read_bytes() + b"tamper")
+            tampered = verify(package_dir)
+            self.assertNotEqual(tampered.returncode, 0)
+
+            package_dir, _manifest = self.package_default(
+                root / "second",
+                "linux",
+            )
+            extra = package_dir / "models" / "smuggled.onnx"
+            write_file(extra, b"undeclared-model")
+            injected = verify(package_dir)
+            self.assertNotEqual(injected.returncode, 0)
+            self.assertIn("undeclared", (injected.stdout + injected.stderr).lower())
+
+    def test_signing_and_notarization_hooks_without_secret_output(self) -> None:
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw)
+            cli, worker, desktop = self.make_binaries(root)
+            hook = root / "hook.py"
+            hook.write_text(
+                "import pathlib, sys\n"
+                "log = pathlib.Path(sys.argv[1])\n"
+                "with log.open('a', encoding='utf-8') as stream:\n"
+                "    for item in sys.argv[2:]:\n"
+                "        stream.write(item + '\\n')\n",
+                encoding="utf-8",
+            )
+            sign_log = root / "sign.log"
+            notary_log = root / "notary.log"
+            completed = run_package(
+                "--platform",
+                "macos",
+                "--arch",
+                "arm64",
+                "--version",
+                "0.1.0",
+                "--profile",
+                "debug",
+                "--skip-build",
+                "--output-root",
+                str(root / "dist"),
+                "--cli",
+                str(cli),
+                "--worker",
+                str(worker),
+                "--desktop",
+                str(desktop),
+                "--sign-command",
+                sys.executable,
+                "--sign-arg",
+                str(hook),
+                "--sign-arg",
+                str(sign_log),
+                "--notarize-command",
+                sys.executable,
+                "--notarize-arg",
+                str(hook),
+                "--notarize-arg",
+                str(notary_log),
+                "--require-signed",
+                "--require-notarized",
+                cwd=root,
+            )
+            self.assertEqual(completed.returncode, 0, msg=completed.stderr)
+            package_dir = root / "dist" / "lawkb-v0.1.0-macos-arm64"
+            manifest = json.loads(
+                (package_dir / "release-manifest.json").read_text(encoding="utf-8")
+            )
+            self.assertTrue(manifest["package"]["signed"])
+            self.assertEqual(manifest["package"]["signature_status"], "signed-hook")
+            self.assertEqual(
+                manifest["package"]["notarization_status"],
+                "hook-configured-post-archive",
+            )
+            signed_targets = sign_log.read_text(encoding="utf-8").splitlines()
+            self.assertEqual(len(signed_targets), 3)
+            self.assertTrue(all(Path(item).is_file() for item in signed_targets))
+            archive = root / "dist" / "lawkb-v0.1.0-macos-arm64.tar.gz"
+            attestation = root / "dist" / f"{archive.name}.notarization.json"
+            payload = json.loads(attestation.read_text(encoding="utf-8"))
+            self.assertEqual(payload["status"], "hook-succeeded")
+            self.assertEqual(payload["archive_sha256"], sha256(archive))
+            self.assertEqual(
+                notary_log.read_text(encoding="utf-8").strip(),
+                str(archive),
+            )
+            checked = verify(package_dir, "--require-signed")
+            self.assertEqual(checked.returncode, 0, msg=checked.stderr)
+
+    def test_unsafe_pack_path_and_failed_hook_are_rejected(self) -> None:
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw)
+            pack, onnx = self.make_embedding_inputs(root, "linux")
+            pack_manifest_path = pack / "embedding-pack.json"
+            pack_manifest = json.loads(pack_manifest_path.read_text(encoding="utf-8"))
+            pack_manifest["files"][0]["path"] = "../escape.onnx"
+            pack_manifest_path.write_text(
+                json.dumps(pack_manifest, indent=2) + "\n",
+                encoding="utf-8",
+            )
+            cli, worker, desktop = self.make_binaries(root)
+            failed_pack = run_package(
+                "--platform",
+                "linux",
+                "--arch",
+                "x86_64",
+                "--version",
+                "0.1.0",
+                "--profile",
+                "debug",
+                "--skip-build",
+                "--output-root",
+                str(root / "dist"),
+                "--cli",
+                str(cli),
+                "--worker",
+                str(worker),
+                "--desktop",
+                str(desktop),
+                "--embedding-pack",
+                str(pack),
+                "--onnx-runtime-lib",
+                str(onnx),
+                cwd=root,
+            )
+            self.assertNotEqual(failed_pack.returncode, 0)
+            self.assertIn("unsafe", failed_pack.stderr.lower())
+
+            failing_hook = root / "fail-hook.py"
+            failing_hook.write_text(
+                "import sys\n"
+                "print('SECRET_SHOULD_NOT_LEAK')\n"
+                "print('SECRET_SHOULD_NOT_LEAK', file=sys.stderr)\n"
+                "raise SystemExit(3)\n",
+                encoding="utf-8",
+            )
+            failed_sign = run_package(
+                "--platform",
+                "linux",
+                "--arch",
+                "x86_64",
+                "--version",
+                "0.1.0",
+                "--profile",
+                "debug",
+                "--skip-build",
+                "--output-root",
+                str(root / "failed-dist"),
+                "--cli",
+                str(cli),
+                "--worker",
+                str(worker),
+                "--desktop",
+                str(desktop),
+                "--sign-command",
+                sys.executable,
+                "--sign-arg",
+                str(failing_hook),
+                cwd=root,
+            )
+            self.assertNotEqual(failed_sign.returncode, 0)
+            self.assertIn("exit code 3", failed_sign.stderr)
+            self.assertNotIn("SECRET", failed_sign.stdout + failed_sign.stderr)
+            self.assertFalse(
+                (root / "failed-dist" / "lawkb-v0.1.0-linux-x86_64.tar.gz").exists()
+            )
+
+    def test_symlink_binary_input_is_rejected_when_supported(self) -> None:
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw)
+            _cli, worker, desktop = self.make_binaries(root)
+            link = root / "inputs" / "cli-link.bin"
+            try:
+                os.symlink(_cli, link)
+            except (OSError, NotImplementedError):
+                self.skipTest("symlink creation is not permitted on this host")
+            completed = run_package(
+                "--platform",
+                "linux",
+                "--arch",
+                "x86_64",
+                "--version",
+                "0.1.0",
+                "--profile",
+                "debug",
+                "--skip-build",
+                "--output-root",
+                str(root / "dist"),
+                "--cli",
+                str(link),
+                "--worker",
+                str(worker),
+                "--desktop",
+                str(desktop),
+                cwd=root,
+            )
+            self.assertNotEqual(completed.returncode, 0)
+            self.assertIn("symlink", completed.stderr.lower())
+
+    def test_unix_wrapper_has_valid_shell_syntax(self) -> None:
+        candidates = [
+            shutil.which("bash"),
+            r"C:\Program Files\Git\bin\bash.exe",
+            r"C:\Program Files\Git\usr\bin\bash.exe",
+        ]
+        bash = next(
+            (candidate for candidate in candidates if candidate and Path(candidate).is_file()),
+            None,
+        )
+        if bash is None:
+            self.skipTest("bash is not available")
+        completed = subprocess.run(
+            [bash, "-n", str(REPO / "scripts" / "package-unix.sh")],
+            check=False,
+            capture_output=True,
+            text=True,
+        )
+        self.assertEqual(completed.returncode, 0, msg=completed.stderr)
+
+
+if __name__ == "__main__":
+    unittest.main()

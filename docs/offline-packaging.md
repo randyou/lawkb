@@ -1,8 +1,89 @@
-# Windows Offline Packaging
+# Offline Packaging
 
-`scripts/package-windows.ps1` assembles an **unsigned development package**
-from the CLI, managed worker, desktop binary, required documentation, and
-release metadata. It never downloads a model or runtime DLL.
+The repository provides two assembly frontends over the same package
+boundaries:
+
+- `scripts/package-windows.ps1` for the existing Windows portable package;
+- `tools/package_release.py` (and `scripts/package-unix.sh`) for Windows,
+  Linux, and macOS packages with an archive, SHA-256 sidecar, portable
+  `release-manifest.json`, and a self-contained Python verifier.
+
+Both assemble **unsigned development packages** by default from the CLI,
+managed worker, desktop binary, required documentation, and release metadata.
+They never download a model or runtime library.
+
+## Cross-platform Python packager
+
+From a Linux or macOS checkout, build the release binaries and package the
+current host:
+
+```sh
+./scripts/package-unix.sh --profile release
+```
+
+The same tool can target another platform explicitly when cross-packaging
+already-built binaries:
+
+```sh
+python3 tools/package_release.py \
+  --platform linux --arch x86_64 --profile release
+
+python3 tools/package_release.py \
+  --platform macos --arch arm64 --profile release
+```
+
+The default builds `lawkb-cli`, `lawkb-worker`, and
+`lawkb-desktop --features gpui-ui`; `--skip-build` accepts explicit
+`--cli`/`--worker`/`--desktop` paths. Output layout:
+
+```text
+dist/
+  lawkb-v<version>-<platform>-<arch>/
+    bin/
+      lawkb-cli[.exe]
+      lawkb-worker[.exe]
+      lawkb-desktop[.exe]
+    LICENSE
+    README.md
+    THIRD_PARTY_NOTICES.md
+    release-manifest.json
+    verify-package.py
+  lawkb-v<version>-<platform>-<arch>.zip        # Windows
+  lawkb-v<version>-<platform>-<arch>.tar.gz     # Linux/macOS
+  <archive>.sha256
+```
+
+Verify any assembled package with the packaged Python verifier:
+
+```sh
+python3 verify-package.py .
+```
+
+The Python assembly path supports the same explicit embedding pack, ONNX
+Runtime, GGUF model, embedded-enabled worker, and platform runtime role. Use
+`--embedding-pack` with `--onnx-runtime-lib`; the runtime filename must be
+`onnxruntime.dll`, `libonnxruntime.so`, or `libonnxruntime.dylib` for its
+platform.
+
+## Signing and notarization hooks
+
+The cross-platform packager never stores or prints credentials. Supply an
+external wrapper command with `--sign-command/--sign-arg`; the command
+receives the three packaged binary paths as final arguments. A non-zero exit
+fails assembly before the manifest/archive is finalized.
+
+For macOS, `--notarize-command/--notarize-arg` runs after archive creation
+with the archive path appended. Its success is recorded in the external
+`<archive>.notarization.json` attestation, not by mutating or invalidating the
+already-created archive. `--require-signed` and `--require-notarized` make
+missing hooks fail closed.
+
+A wrapper is responsible for authenticating to the platform tooling, for
+example `signtool.exe` + timestamp on Windows, `codesign` + `xcrun notarytool`
+on macOS, or an optional GPG workflow on Linux. The wrapper inherits the
+process environment and should read secret values from environment variables
+or the OS credential store. Hook stdout/stderr is suppressed by the packager
+to avoid accidental credential disclosure.
 
 ## Default package
 
@@ -123,10 +204,13 @@ validation, and final model/resource notices are approved.
 
 ## Remaining release work
 
-- Code signing and timestamping are not implemented.
+- Signing credentials and timestamping are not provisioned; the generic hooks
+  and fail-closed flags are implemented, but a signed production artifact has
+  not been produced in this repository.
 - No MSI/NSIS installer or auto-updater is produced; the package is a portable
-  folder/ZIP.
-- Linux/macOS desktop builds, installers, signing, and notarization remain
-  outside this Windows packaging script.
+  folder/archive.
+- Linux/macOS archive assembly and native package verification are implemented;
+  clean-machine desktop startup, signed/notarized distribution, and installer
+  acceptance remain pending.
 - Debug binaries are much larger than release binaries and are only for smoke
   testing.

@@ -7,14 +7,15 @@ Verified development baseline:
 - Windows workspace tests, CLI smoke, SQLite/LanceDB authority/index flows,
   worker subprocess parsing, backups, credentials/profile logic, and
   DXC-backed GPUI check/build/startup.
-- Core CI passes on Linux/macOS/Windows, but native desktop installers,
-  signing/notarization, and platform release acceptance remain pending.
+- Core CI and native GPUI build checks pass on Linux/macOS/Windows, but native
+  installers, signing/notarization, and platform release acceptance remain
+  pending.
 
 Not production-complete:
 
 - `local-hash-char-ngram-v1` remains the no-download default; the verified
-  BGE Chinese pack is opt-in and still has no frozen real-corpus acceptance
-  comparison;
+  BGE Chinese pack is opt-in and has development and frozen synthetic
+  acceptance evidence, but no representative frozen real-legal holdout;
 - embedded `llama.cpp` was compiled and exercised with a real GGUF model on
   Windows GNU, but MSVC/macOS/Linux, general chat templates, and release
   packaging remain open;
@@ -24,9 +25,10 @@ Not production-complete:
   [document-parsing.md](document-parsing.md);
 - no source synchronization, multi-user service, phone/web UI, auto-update,
   signed installer, macOS notarization, or completed Linux/macOS release;
-- Windows packaging produces only an unsigned portable directory/ZIP; it
-  rejects mismatched or undeclared model/runtime files but does not replace
-  code signing or installer validation;
+- Windows and Linux/macOS packaging produce unsigned portable directories and
+  archives by default; cross-platform verification rejects mismatched or
+  undeclared model/runtime files, while signing/notarization hooks require
+  external credentials and do not replace installer acceptance;
 - synthetic acceptance results do not meet release-quality retrieval gates.
 
 ## Safe Failure Modes

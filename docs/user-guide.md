@@ -197,9 +197,9 @@ lawkb --workspace .tmp/restored backup restore .tmp/demo-backup
 lawkb --workspace .tmp/restored index rebuild
 ```
 
-## Offline Windows Package
+## Offline Packages
 
-Create an unsigned portable package from the workspace:
+On Windows, create an unsigned portable package from the workspace:
 
 ```powershell
 .\scripts\package-windows.ps1 -Profile release
@@ -220,6 +220,19 @@ embedding resources, or `-EmbeddedModelPath` with an embedded-enabled worker
 and runtime directory for optional GGUF generation. See
 [offline-packaging.md](offline-packaging.md) for the full layout, boundaries,
 and remaining signing/installer work.
+
+On Linux x86_64 (substitute the matching platform/arch directory on other
+hosts), use the cross-platform packager and its contained Python verifier:
+
+```sh
+./scripts/package-unix.sh --profile release
+python3 dist/lawkb-v0.1.0-linux-x86_64/verify-package.py \
+  dist/lawkb-v0.1.0-linux-x86_64
+```
+
+The packager supports `--skip-build` with explicit binary paths, optional BGE/ONNX and GGUF
+resources, and `--sign-command`/`--notarize-command` hooks. It never stores
+credentials in the package or prints hook output.
 
 Restore always targets a new directory. The restored authority is readable,
 but no old derived index is trusted.

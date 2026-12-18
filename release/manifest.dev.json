@@ -6,17 +6,17 @@
     {
       "id": "windows-x86_64",
       "status": "verified",
-      "evidence": "Workspace/CLI/worker/GPUI tests and smoke runs, real BGE/GGUF checks, and unsigned portable packaging/tamper verification were run on Windows."
+      "evidence": "Workspace/CLI/worker/GPUI tests and smoke runs, real BGE/GGUF checks, Windows portable packaging, and cross-platform package fixtures/tamper verification passed."
     },
     {
       "id": "linux-x86_64",
       "status": "pending",
-      "evidence": "Three-platform core CI passes; native GPUI, installer, and rollback acceptance remain pending."
+      "evidence": "Three-platform core CI and native GPUI build matrix pass, and cross-platform package fixtures pass; clean-machine runtime, installer, signing, and rollback acceptance remain pending."
     },
     {
       "id": "macos-arm64",
       "status": "pending",
-      "evidence": "Three-platform core CI passes; native GPUI, signing, notarization, and installer validation remain pending."
+      "evidence": "Three-platform core CI and native GPUI build matrix pass, and cross-platform package fixtures pass; clean-machine runtime, signing, notarization, and installer validation remain pending."
     }
   ],
   "components": [
@@ -31,7 +31,7 @@
       "sha256": null,
       "size": null,
       "license": "MIT",
-      "notes": "scripts/package-windows.ps1 generates unsigned portable package artifact hashes."
+      "notes": "scripts/package-windows.ps1 and tools/package_release.py generate unsigned portable package artifact hashes."
     },
     {
       "id": "lawkb-worker",
@@ -57,7 +57,7 @@
       "sha256": null,
       "size": null,
       "license": "MIT",
-      "notes": "Windows DXC build/startup and portable package layout smoke exist; Linux/macOS and signing pending."
+      "notes": "Windows DXC build/startup, three-platform native GPUI build, and portable package layout smoke exist; Linux/macOS runtime and signing pending."
     },
     {
       "id": "local-hash-char-ngram-v1",
@@ -96,7 +96,7 @@
       "sha256": null,
       "size": null,
       "license": "MIT",
-      "notes": "Verified opt-in BAAI/Qdrant BGE small-zh ONNX pack and fastembed/ORT smoke; weights and onnxruntime.dll are external, hash-declared inputs."
+      "notes": "Verified opt-in BAAI/Qdrant BGE small-zh ONNX pack and fastembed/ORT smoke; weights and platform ORT libraries are external, hash-declared inputs."
     },
     {
       "id": "embedded-llama-runtime",
