@@ -6,9 +6,10 @@ use std::sync::mpsc::{self, Sender};
 use std::thread;
 
 use lawkb_app::{
-    AnswerError, AnswerEvent, AnswerRequest, AuthorityStatus, BlockRevisionId, CleanupReport,
-    ConsentGrant, GenerationId, ImportOutcome, KbApp, MaintenanceSnapshot, ModelProfile,
-    NewDocument, Note, NoteId, RecoveryReport, SearchOutcome, SourceKind, StoredBlock,
+    AnswerError, AnswerEvent, AnswerRequest, AuthorityFilter, AuthorityStatus, BlockRevisionId,
+    CleanupReport, ConsentGrant, GenerationId, ImportOutcome, KbApp, MaintenanceSnapshot,
+    ModelProfile, NewDocument, Note, NoteId, RecoveryReport, SearchFilters, SearchOutcome,
+    SearchRequest, SourceKind, StoredBlock,
 };
 use tokio::sync::mpsc::{UnboundedReceiver, unbounded_channel};
 
@@ -16,6 +17,7 @@ use tokio::sync::mpsc::{UnboundedReceiver, unbounded_channel};
 pub enum Command {
     Open {
         path: PathBuf,
+        embedding_pack: Option<PathBuf>,
     },
     Import {
         path: PathBuf,
@@ -27,6 +29,7 @@ pub enum Command {
     Search {
         request_id: u64,
         query: String,
+        filters: SearchFilters,
     },
     Show {
         block_id: BlockRevisionId,
@@ -54,7 +57,10 @@ pub enum Command {
 pub enum WorkerEvent {
     Opened {
         path: PathBuf,
+        embedding_pack: Option<PathBuf>,
+        embedding_identity: String,
         active_generation: bool,
+        rebuild_required: bool,
         maintenance: Option<MaintenanceSnapshot>,
     },
     Imported {
@@ -104,6 +110,52 @@ pub enum WorkerEvent {
 
 pub struct DesktopService {
     commands: Sender<Command>,
+}
+
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub(crate) struct SearchFilterDraft {
+    pub jurisdiction: String,
+    pub source_id: String,
+    pub include_tags: String,
+    pub exclude_tags: String,
+}
+
+pub(crate) fn build_search_filters(draft: &SearchFilterDraft) -> SearchFilters {
+    let mut filters = SearchFilters::default();
+    if let Some(value) = nonempty(draft.jurisdiction.trim()) {
+        filters = filters.with_jurisdiction(value);
+    }
+    if let Some(value) = nonempty(draft.source_id.trim()) {
+        filters = filters.with_source_id(value);
+    }
+    for tag in split_tag_list(&draft.include_tags) {
+        filters = filters.include_tag(tag);
+    }
+    for tag in split_tag_list(&draft.exclude_tags) {
+        filters = filters.exclude_tag(tag);
+    }
+    filters
+}
+
+fn split_tag_list(input: &str) -> Vec<String> {
+    input
+        .split([',', ';', '\n'])
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .map(ToOwned::to_owned)
+        .collect()
+}
+
+fn nonempty(value: &str) -> Option<&str> {
+    (!value.is_empty()).then_some(value)
+}
+
+fn paths_match(left: &Path, right: &Path) -> bool {
+    left == right
+        || matches!(
+            (left.canonicalize(), right.canonicalize()),
+            (Ok(left), Ok(right)) if left == right
+        )
 }
 
 impl DesktopService {
@@ -159,8 +211,9 @@ fn run_worker(
         }
     };
     let mut app: Option<KbApp> = None;
+    let mut active_path: Option<PathBuf> = None;
     while let Ok(command) = commands.recv() {
-        if let Some(event) = handle_command(command, &mut app, &runtime, events)
+        if let Some(event) = handle_command(command, &mut app, &mut active_path, &runtime, events)
             && events.send(event).is_err()
         {
             break;
@@ -171,23 +224,48 @@ fn run_worker(
 fn handle_command(
     command: Command,
     app: &mut Option<KbApp>,
+    active_path: &mut Option<PathBuf>,
     runtime: &tokio::runtime::Runtime,
     events: &tokio::sync::mpsc::UnboundedSender<WorkerEvent>,
 ) -> Option<WorkerEvent> {
     match command {
-        Command::Open { path } => {
-            *app = None;
-            match KbApp::open(&path) {
-                Ok(opened) => {
+        Command::Open {
+            path,
+            embedding_pack,
+        } => {
+            let same_workspace = app.is_some()
+                && active_path
+                    .as_deref()
+                    .is_some_and(|active| paths_match(active, &path));
+            let opened = if same_workspace {
+                app.as_mut()
+                    .expect("checked above")
+                    .configure_embedding_pack(embedding_pack.as_deref())
+                    .map_err(|error| error.to_string())
+            } else {
+                install_workspace(app, &path, embedding_pack.as_deref())
+            };
+            match opened {
+                Ok(()) => {
+                    if !same_workspace {
+                        *active_path = Some(path.clone());
+                    }
+                    let embedding_pack = effective_embedding_pack(embedding_pack);
+                    let opened = app.as_ref().expect("workspace was installed above");
+                    let embedding_identity = opened.configured_embedding_identity();
                     let active_generation = opened.index_status().ok().flatten().is_some();
+                    let rebuild_required = embedding_rebuild_required(opened);
                     let maintenance = opened.maintenance_snapshot().ok();
-                    *app = Some(opened);
                     Some(WorkerEvent::Opened {
                         path,
+                        embedding_pack,
+                        embedding_identity,
                         active_generation,
+                        rebuild_required,
                         maintenance,
                     })
                 }
+                // Keep the current session/search visible if the new pack fails.
                 Err(error) => Some(failure(None, error)),
             }
         }
@@ -238,9 +316,13 @@ fn handle_command(
                 Err(error) => Some(failure(None, error)),
             },
         },
-        Command::Search { request_id, query } => match app.as_ref() {
+        Command::Search {
+            request_id,
+            query,
+            filters,
+        } => match app.as_ref() {
             None => Some(failure(Some(request_id), "open a workspace first")),
-            Some(app) => match runtime.block_on(app.search_now_all(&query, 10)) {
+            Some(app) => match runtime.block_on(app.search(&search_request(query, filters))) {
                 Ok(outcome) => Some(WorkerEvent::Search {
                     request_id,
                     outcome,
@@ -403,6 +485,61 @@ fn stream_answer(
     }
 }
 
+fn open_workspace(path: &Path, embedding_pack: Option<&Path>) -> Result<KbApp, String> {
+    match embedding_pack {
+        Some(pack) => KbApp::open_with_embedding_pack(path, pack),
+        None => KbApp::open(path),
+    }
+    .map_err(|error| error.to_string())
+}
+
+fn install_workspace(
+    slot: &mut Option<KbApp>,
+    path: &Path,
+    embedding_pack: Option<&Path>,
+) -> Result<(), String> {
+    let opened = open_workspace(path, embedding_pack)?;
+    *slot = Some(opened);
+    Ok(())
+}
+
+fn effective_embedding_pack(explicit: Option<PathBuf>) -> Option<PathBuf> {
+    explicit
+        .filter(|path| !path.as_os_str().is_empty())
+        .or_else(|| {
+            std::env::var_os("LAWKB_EMBEDDING_PACK")
+                .filter(|value| !value.is_empty())
+                .map(PathBuf::from)
+        })
+}
+
+fn embedding_rebuild_required(app: &KbApp) -> bool {
+    let active = app.index_status().ok().flatten();
+    embedding_matches(
+        active.as_ref(),
+        &app.configured_embedding_identity(),
+        &app.configured_tokenizer_fingerprint(),
+    )
+    .is_some_and(|matches| !matches)
+}
+
+fn embedding_matches(
+    active: Option<&lawkb_app::GenerationInfo>,
+    configured_identity: &str,
+    configured_tokenizer: &str,
+) -> Option<bool> {
+    active.map(|generation| {
+        generation.embedding_fingerprint == configured_identity
+            && generation.tokenizer_fingerprint == configured_tokenizer
+    })
+}
+
+fn search_request(query: String, filters: SearchFilters) -> SearchRequest {
+    SearchRequest::new(query, 10, time::OffsetDateTime::now_utc().date())
+        .with_authority_filter(AuthorityFilter::IncludeAll)
+        .with_filters(filters)
+}
+
 fn import_markdown(
     app: &mut KbApp,
     path: &Path,
@@ -458,5 +595,72 @@ fn failure(request_id: Option<u64>, error: impl ToString) -> WorkerEvent {
     WorkerEvent::Failed {
         request_id,
         message: error.to_string(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use lawkb_app::{GenerationInfo, GenerationStatus};
+
+    #[test]
+    fn builds_metadata_filters_from_desktop_inputs() {
+        let filters = build_search_filters(&SearchFilterDraft {
+            jurisdiction: " cn ".into(),
+            source_id: " china-laws ".into(),
+            include_tags: "cn, national; effective".into(),
+            exclude_tags: "us\nforeign, ".into(),
+        });
+        assert_eq!(filters.jurisdiction.as_deref(), Some("cn"));
+        assert_eq!(filters.source_id.as_deref(), Some("china-laws"));
+        assert_eq!(filters.include_tags, ["cn", "national", "effective"]);
+        assert_eq!(filters.exclude_tags, ["us", "foreign"]);
+    }
+
+    #[test]
+    fn invalid_embedding_pack_keeps_existing_workspace_session() {
+        let directory = tempfile::tempdir().unwrap();
+        let mut slot = None;
+        install_workspace(&mut slot, directory.path(), None).unwrap();
+        assert!(slot.is_some());
+        let app = slot.as_mut().unwrap();
+        let before = app.configured_embedding_identity();
+
+        let error = app
+            .configure_embedding_pack(Some(Path::new("definitely-missing-embedding-pack")))
+            .unwrap_err()
+            .to_string();
+        assert!(error.contains("embedding") || error.contains("manifest"));
+        assert_eq!(app.configured_embedding_identity(), before);
+        assert!(app.index_status().is_ok());
+    }
+
+    #[test]
+    fn embedding_mismatch_is_explicitly_detected() {
+        let generation = GenerationInfo {
+            id: "00000000-0000-0000-0000-000000000001".parse().unwrap(),
+            status: GenerationStatus::Active,
+            library_revision: 1,
+            embedding_fingerprint: "local-hash-char-ngram-v1:256".into(),
+            tokenizer_fingerprint: "ngram-v1".into(),
+            lance_table: "passages_test".into(),
+            lance_version: 1,
+            expected_items: 1,
+            last_error: None,
+            updated_at: 0,
+        };
+        assert_eq!(
+            embedding_matches(
+                Some(&generation),
+                "local-hash-char-ngram-v1:256",
+                "ngram-v1"
+            ),
+            Some(true)
+        );
+        assert_eq!(
+            embedding_matches(Some(&generation), "BGE:512", "bge-tokenizer"),
+            Some(false)
+        );
+        assert_eq!(embedding_matches(None, "BGE:512", "bge-tokenizer"), None);
     }
 }
