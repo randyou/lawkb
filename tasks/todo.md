@@ -7,11 +7,11 @@ Spec: [最小个人法律知识库架构设计 v0.2](../docs/architecture/minima
 
 ## Audit Snapshot — 2026-12-18
 
-审计基线：`main` / `1524504`（远程同步）。  
+审计基线：`main` / `8a6025a`（远程同步）。  
 状态图例：`[x]` 当前 v0.1 基线完成；`[~]` 部分完成；`[ ]` 尚未开始。  
 此矩阵是任务总体状态；下面卡片中原始验收复选框用于记录完整验收细节，不替代本审计结论。
 
-### 已完成：23 / 38
+### 已完成：27 / 38
 
 | ID | 交付证据 |
 |---|---|
@@ -24,11 +24,13 @@ Spec: [最小个人法律知识库架构设计 v0.2](../docs/architecture/minima
 | AUTH-02 | source/work/version、确定性 ID、导入幂等、来源冲突 |
 | AUTH-03 | 不可变笔记修订、legal-unit 锚点、引文消歧、待复核 |
 | AUTH-04 | 墓碑、恢复、权威引用检查和共享对象安全回收 |
+| GEN-01 | 持久化 building/verified 候选代际、固定修订、失败不切换与幂等重试 |
 | GEN-03 | building→verified→active→retired/failed、幂等恢复、租约、安全 GC；6 个故障注入测试 |
 | GEN-02 | 行数/ID 校验、唯一 active、显式 Lance 版本读取、旧代际退役 |
 | RET-01 | LanceDB 代际表、BM25 ngram、向量列、固定版本打开 |
 | RET-02 | 混合检索、内置 RRF、去重、稳定排序和 explain |
 | RET-03 | 条号/简称规范化、歧义、as_of、效力日期过滤 |
+| RET-04 | 嵌入失败/显式 lexical-only 时真实 BM25-only、无 RRF 分、证据不足可解释门槛 |
 | BAK-01 | 权威目录备份、校验、暂存恢复、恢复后强制重建 |
 | EVA-01 | CLI 夹具运行器、稳定 JSONL 结果、分组指标报告 |
 | EVA-02 | 合成验收集已运行并归档；结论为基线未达发布门槛，非“功能通过” |
@@ -37,9 +39,11 @@ Spec: [最小个人法律知识库架构设计 v0.2](../docs/architecture/minima
 | MOD-02 | 安全 OpenAI-compatible HTTP/SSE、超时/取消/脱敏测试 |
 | MOD-03 | 同意门、不可信证据包装、流式回答、来源成员边界 |
 | CLI-02 | hybrid/exact 搜索、index、ask、backup/restore 接线 |
+| MOD-01 | OS keyring / 内存 credential seam、非敏感模型 profile、CLI 凭据管理 |
+| UI-02 | GPUI 工作区/导入/搜索/阅读，以及笔记创建、修订、锚点与待复核显示 |
 | UI-04 | GPUI 模型设置/同意、流式草稿、独立来源、无效引用与失败恢复；DXC 下构建/启动 |
 
-### 部分完成：15 / 38
+### 部分完成：11 / 38
 
 | ID | 已有 | 尚缺 |
 |---|---|---|
@@ -47,13 +51,9 @@ Spec: [最小个人法律知识库架构设计 v0.2](../docs/architecture/minima
 | AUTH-01 | 写锁、SHA-256 对象、原子写、任务表 | 双 writer 并发测试、任务完整恢复状态机 |
 | ING-02 | plain text/Markdown 标题与条/章节解析 | Docling 适配、PDF/表格、完整父子块与人工修正 UI |
 | ING-03 | 256 维 hashing embedding 和模型指纹 | 固定正式模型、worker 内批量嵌入任务、资源哈希/许可 |
-| GEN-01 | 独立表构建、固定库修订、失败不切换 | 持久化 building/verified staging 状态与可恢复任务 |
-| RET-04 | 模式/指纹字段和 authority filter | 真正 lexical-only 降级路径、证据不足阈值 |
 | ING-04 | worker parse → 原子 SQLite 导入 | 与候选索引构建合一的幂等任务闭环 |
 | APP-01 | KbApp 深接口和模型/worker 测试替身 | 完整 workspace fake 与所有用例契约测试 |
-| MOD-01 | profile、环境变量密钥、consent fingerprint | OS 凭据库引用、配置 UI、持久化同意记录 |
-| UI-02 | workspace/import/index/search/read、错误与取消 | 笔记编辑、待复核、证据详情完整工作流 |
-| UI-03 | presenter 任务/错误恢复、真实 service | generation 恢复、租约、needs_review、全面降级状态 |
+| UI-03 | presenter 任务/错误恢复、笔记复核、pending/review/mode 展示 | generation 恢复/租约操作的完整桌面工作流 |
 | EMB-01 | 默认关闭的 feature、generate 协议/manifest、取消与 16 个 worker 默认测试 | 本机缺 libclang.dll，feature 开启后的原生后端未编译/未真实模型运行验证 |
 | REL-01 | Windows GPUI+DXC 构建与启动 smoke | macOS/Linux 构建、正式模型包、许可清单和离线安装器 |
 | REL-02 | 单元、协议、备份、隐私、合成评测已通过 | 跨进程/崩溃/租约故障注入、真实语料性能与总验收 |
@@ -82,13 +82,13 @@ Spec: [最小个人法律知识库架构设计 v0.2](../docs/architecture/minima
 - [x] AUTH-02 法律身份、版本与导入幂等
 - [x] AUTH-03 笔记修订与稳定锚点
 - [x] AUTH-04 墓碑、引用查询与回收
-- [~] GEN-01 候选索引代际构建
+- [x] GEN-01 候选索引代际构建
 - [x] GEN-02 校验、发布与固定版本读取
 - [x] GEN-03 故障恢复与租约回收
 - [x] RET-01 LanceDB 代际索引适配
 - [x] RET-02 混合检索与确定性 RRF
 - [x] RET-03 精确查找与时效过滤
-- [~] RET-04 活动代际配置、降级与模式
+- [x] RET-04 活动代际配置、降级与模式
 - [~] ING-04 导入到候选索引的幂等流水线
 - [x] BAK-01 权威快照备份与暂存恢复
 - [x] EVA-01 评测运行器与报告
@@ -96,10 +96,10 @@ Spec: [最小个人法律知识库架构设计 v0.2](../docs/architecture/minima
 - [~] APP-01 `KbApp` 深模块与 fakes
 - [x] CLI-01 CLI 初始化、导入与状态
 - [x] UI-01 GPUI 外壳与 fake 数据流
-- [~] MOD-01 模型配置、凭据引用与外发同意
+- [x] MOD-01 模型配置、凭据引用与外发同意
 - [x] MOD-02 OpenAI-compatible HTTP/SSE 适配器
 - [x] MOD-03 回答编排与来源成员边界
-- [~] UI-02 GPUI 资料、检索、阅读与笔记
+- [x] UI-02 GPUI 资料、检索、阅读与笔记
 - [x] CLI-02 CLI 混合搜索、维护与备份
 - [~] UI-03 GPUI 任务、恢复与降级状态
 - [x] UI-04 GPUI 模型设置、流式问答与来源
