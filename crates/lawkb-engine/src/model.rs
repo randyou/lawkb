@@ -346,6 +346,8 @@ pub struct SearchHit {
     pub version_id: LegalVersionId,
     pub generation_id: Option<GenerationId>,
     pub title: String,
+    #[serde(default)]
+    pub document_title: String,
     pub excerpt: String,
     pub excerpt_highlight: Option<String>,
     pub source_kind: SourceKind,
@@ -398,6 +400,8 @@ pub struct StoredBlock {
     pub legal_unit_id: Option<LegalUnitId>,
     pub version_id: LegalVersionId,
     pub title: String,
+    #[serde(default)]
+    pub document_title: String,
     pub text: String,
     pub source_kind: SourceKind,
     #[serde(default)]
