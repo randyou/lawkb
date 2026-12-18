@@ -38,6 +38,9 @@ enum Command {
         source_url: Option<String>,
         #[arg(long, value_enum, default_value = "unknown")]
         status: AuthorityStatusArg,
+        /// Explicitly use the engine's small built-in parser instead of lawkb-worker.
+        #[arg(long)]
+        inline_parser: bool,
     },
     /// Build, inspect, or verify the local hybrid index.
     Index {
@@ -146,6 +149,7 @@ async fn run(cli: Cli) -> Result<(), Box<dyn Error>> {
             external_version_id,
             source_url,
             status,
+            inline_parser,
         } => {
             let format = format_for(&file)?;
             let text = fs::read_to_string(&file)?;
@@ -161,7 +165,11 @@ async fn run(cli: Cli) -> Result<(), Box<dyn Error>> {
                 parser_version: "lawkb-text-parser-v1".into(),
                 authority_status: status.into(),
             };
-            let result = app.import(&document)?;
+            let result = if inline_parser {
+                app.import(&document)?
+            } else {
+                app.import_with_worker(&document)?
+            };
             println!("{}", serde_json::to_string_pretty(&result)?);
         }
         Command::Index { command } => match command {

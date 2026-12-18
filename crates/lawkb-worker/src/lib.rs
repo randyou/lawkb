@@ -1,5 +1,6 @@
 //! Local, offline worker protocol for document parsing and future native inference jobs.
 
+pub mod client;
 pub mod parser;
 pub mod protocol;
 
@@ -9,6 +10,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, mpsc};
 use std::thread;
 
+pub use client::{WorkerClient, WorkerClientError};
 pub use parser::{ParsedBlock, ParsedDocument, detect_heading, parse_text};
 pub use protocol::{ClientFrame, ErrorCode, PROTOCOL_VERSION, ServerFrame, parse_client_frame};
 

@@ -1,0 +1,302 @@
+use std::ffi::OsString;
+use std::io::{BufRead, BufReader, Write};
+use std::path::PathBuf;
+use std::process::{Child, ChildStdin, Command, Stdio};
+use std::sync::{Arc, Mutex, mpsc};
+use std::thread;
+use std::time::{Duration, Instant};
+
+use thiserror::Error;
+
+use crate::parser::ParsedDocument;
+use crate::protocol::{ClientFrame, ErrorCode, PROTOCOL_VERSION, ServerFrame};
+
+#[derive(Debug, Error)]
+pub enum WorkerClientError {
+    #[error("failed to start lawkb-worker ({program}): {source}")]
+    Spawn {
+        program: String,
+        #[source]
+        source: std::io::Error,
+    },
+    #[error("worker I/O failed: {0}")]
+    Io(#[from] std::io::Error),
+    #[error("worker returned invalid protocol data: {0}")]
+    Protocol(String),
+    #[error("worker did not finish within {0:?}")]
+    Timeout(Duration),
+    #[error("worker task was cancelled")]
+    Cancelled,
+    #[error("worker rejected the request ({code:?}): {message}")]
+    Rejected { code: ErrorCode, message: String },
+    #[error("worker exited before returning a result")]
+    Disconnected,
+}
+
+type StreamEvent = std::result::Result<ServerFrame, String>;
+
+/// A single-request-at-a-time client for the managed local worker process.
+pub struct WorkerClient {
+    program: PathBuf,
+    child: Arc<Mutex<Child>>,
+    stdin: ChildStdin,
+    receiver: mpsc::Receiver<StreamEvent>,
+    next_job_id: u64,
+}
+
+impl WorkerClient {
+    /// Resolves `LAWKB_WORKER_BIN`, an adjacent worker executable, or `PATH`.
+    pub fn spawn_default() -> Result<Self, WorkerClientError> {
+        Self::spawn(resolve_worker_program())
+    }
+
+    pub fn spawn(program: impl Into<PathBuf>) -> Result<Self, WorkerClientError> {
+        let program = program.into();
+        let mut child = Command::new(&program)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .spawn()
+            .map_err(|source| WorkerClientError::Spawn {
+                program: program.display().to_string(),
+                source,
+            })?;
+        let stdin = child
+            .stdin
+            .take()
+            .ok_or_else(|| WorkerClientError::Protocol("worker stdin was not piped".into()))?;
+        let stdout = child
+            .stdout
+            .take()
+            .ok_or_else(|| WorkerClientError::Protocol("worker stdout was not piped".into()))?;
+        let receiver = spawn_reader(stdout);
+        Ok(Self {
+            program,
+            child: Arc::new(Mutex::new(child)),
+            stdin,
+            receiver,
+            next_job_id: 1,
+        })
+    }
+
+    pub fn ping(&mut self, timeout: Duration) -> Result<(), WorkerClientError> {
+        self.ensure_alive()?;
+        self.write_frame(&ClientFrame::Ping {
+            protocol_version: PROTOCOL_VERSION,
+        })?;
+        let deadline = Instant::now() + timeout;
+        loop {
+            match recv_until(&self.receiver, deadline)? {
+                ServerFrame::Pong { protocol_version } if protocol_version == PROTOCOL_VERSION => {
+                    return Ok(());
+                }
+                ServerFrame::Error { code, message, .. } => {
+                    return Err(WorkerClientError::Rejected { code, message });
+                }
+                _ => {}
+            }
+        }
+    }
+
+    /// Parses text, retrying once if the worker dies between requests.
+    ///
+    /// Timeout and explicit cancellation are terminal for the current request;
+    /// the next call transparently starts a fresh worker process.
+    pub fn parse_text<F>(
+        &mut self,
+        text: &str,
+        parser_version: Option<&str>,
+        timeout: Duration,
+        mut cancelled: F,
+    ) -> Result<ParsedDocument, WorkerClientError>
+    where
+        F: FnMut() -> bool,
+    {
+        let mut allow_crash_retry = true;
+        loop {
+            self.ensure_alive()?;
+            let job_id = self.next_job_id.to_string();
+            self.next_job_id = self.next_job_id.saturating_add(1);
+            let frame = ClientFrame::ParseText {
+                protocol_version: PROTOCOL_VERSION,
+                job_id: job_id.clone(),
+                text: text.to_owned(),
+                parser_version: parser_version.map(str::to_owned),
+            };
+            if let Err(error) = self.write_frame(&frame) {
+                if allow_crash_retry {
+                    allow_crash_retry = false;
+                    self.force_restart();
+                    continue;
+                }
+                return Err(error);
+            }
+            let deadline = Instant::now() + timeout;
+            loop {
+                if cancelled() {
+                    let _ = self.write_frame(&ClientFrame::Cancel {
+                        protocol_version: PROTOCOL_VERSION,
+                        job_id: job_id.clone(),
+                    });
+                    let cancel_deadline = Instant::now() + Duration::from_secs(2);
+                    loop {
+                        match recv_until(&self.receiver, cancel_deadline) {
+                            Ok(ServerFrame::Cancelled { job_id: id, .. }) if id == job_id => {
+                                return Err(WorkerClientError::Cancelled);
+                            }
+                            Ok(_) => {}
+                            Err(_) => {
+                                self.kill();
+                                return Err(WorkerClientError::Cancelled);
+                            }
+                        }
+                    }
+                }
+                let now = Instant::now();
+                if now >= deadline {
+                    self.kill();
+                    return Err(WorkerClientError::Timeout(timeout));
+                }
+                let wait = (deadline - now).min(Duration::from_millis(25));
+                match self.receiver.recv_timeout(wait) {
+                    Ok(Ok(ServerFrame::Success {
+                        job_id: id, result, ..
+                    })) if id == job_id => return Ok(result),
+                    Ok(Ok(ServerFrame::Error {
+                        job_id: id,
+                        code,
+                        message,
+                        ..
+                    })) if id.as_deref() == Some(job_id.as_str()) || id.is_none() => {
+                        return Err(WorkerClientError::Rejected { code, message });
+                    }
+                    Ok(Ok(ServerFrame::Cancelled { job_id: id, .. })) if id == job_id => {
+                        return Err(WorkerClientError::Cancelled);
+                    }
+                    Ok(Ok(_)) | Err(mpsc::RecvTimeoutError::Timeout) => {}
+                    Ok(Err(message)) => {
+                        self.kill();
+                        if allow_crash_retry {
+                            allow_crash_retry = false;
+                            self.force_restart();
+                            break;
+                        }
+                        return Err(WorkerClientError::Protocol(message));
+                    }
+                    Err(mpsc::RecvTimeoutError::Disconnected) => {
+                        self.kill();
+                        if allow_crash_retry {
+                            allow_crash_retry = false;
+                            self.force_restart();
+                            break;
+                        }
+                        return Err(WorkerClientError::Disconnected);
+                    }
+                }
+            }
+        }
+    }
+
+    fn write_frame(&mut self, frame: &ClientFrame) -> Result<(), WorkerClientError> {
+        serde_json::to_writer(&mut self.stdin, frame)
+            .map_err(|error| WorkerClientError::Protocol(error.to_string()))?;
+        self.stdin.write_all(b"\n")?;
+        self.stdin.flush()?;
+        Ok(())
+    }
+
+    fn ensure_alive(&mut self) -> Result<(), WorkerClientError> {
+        let exited = self
+            .child
+            .lock()
+            .map_err(|_| WorkerClientError::Disconnected)?
+            .try_wait()?
+            .is_some();
+        if exited { self.restart() } else { Ok(()) }
+    }
+
+    fn force_restart(&mut self) {
+        self.kill();
+        let _ = self.restart();
+    }
+
+    fn restart(&mut self) -> Result<(), WorkerClientError> {
+        let program = self.program.clone();
+        let replacement = Self::spawn(program)?;
+        *self = replacement;
+        Ok(())
+    }
+
+    fn kill(&self) {
+        if let Ok(mut child) = self.child.lock() {
+            let _ = child.kill();
+            let _ = child.wait();
+        }
+    }
+}
+
+impl Drop for WorkerClient {
+    fn drop(&mut self) {
+        self.kill();
+    }
+}
+
+fn spawn_reader(stdout: impl std::io::Read + Send + 'static) -> mpsc::Receiver<StreamEvent> {
+    let (sender, receiver) = mpsc::channel();
+    thread::spawn(move || {
+        let reader = BufReader::new(stdout);
+        for line in reader.lines() {
+            let event = match line {
+                Ok(line) if !line.trim().is_empty() => {
+                    serde_json::from_str::<ServerFrame>(&line).map_err(|error| error.to_string())
+                }
+                Ok(_) => continue,
+                Err(error) => Err(error.to_string()),
+            };
+            if sender.send(event).is_err() {
+                break;
+            }
+        }
+    });
+    receiver
+}
+
+fn recv_until(
+    receiver: &mpsc::Receiver<StreamEvent>,
+    deadline: Instant,
+) -> Result<ServerFrame, WorkerClientError> {
+    let now = Instant::now();
+    if now >= deadline {
+        return Err(WorkerClientError::Disconnected);
+    }
+    match receiver.recv_timeout(deadline - now) {
+        Ok(Ok(frame)) => Ok(frame),
+        Ok(Err(message)) => Err(WorkerClientError::Protocol(message)),
+        Err(mpsc::RecvTimeoutError::Timeout | mpsc::RecvTimeoutError::Disconnected) => {
+            Err(WorkerClientError::Disconnected)
+        }
+    }
+}
+
+fn resolve_worker_program() -> PathBuf {
+    if let Some(value) = std::env::var_os("LAWKB_WORKER_BIN") {
+        return PathBuf::from(value);
+    }
+    if let Ok(current) = std::env::current_exe()
+        && let Some(parent) = current.parent()
+    {
+        let adjacent = parent.join(worker_executable_name());
+        if adjacent.is_file() {
+            return adjacent;
+        }
+    }
+    PathBuf::from(worker_executable_name())
+}
+
+fn worker_executable_name() -> OsString {
+    if cfg!(windows) {
+        OsString::from("lawkb-worker.exe")
+    } else {
+        OsString::from("lawkb-worker")
+    }
+}

@@ -8,6 +8,7 @@ rust-version.workspace = true
 [dependencies]
 lawkb-engine = { path = "../lawkb-engine" }
 lawkb-llm = { path = "../lawkb-llm" }
+lawkb-worker = { path = "../lawkb-worker" }
 serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true

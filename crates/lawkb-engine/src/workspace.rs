@@ -9,8 +9,8 @@ use uuid::Uuid;
 
 use crate::model::{
     BlockRevisionId, GenerationId, GenerationInfo, GenerationStatus, ImportOutcome, KbError,
-    LegalUnitId, LegalVersionId, NewDocument, RepresentationId, Result, RetrievalMode, SearchHit,
-    SearchOutcome, SearchRequest, SourceKind, StoredBlock, WorkId,
+    LegalUnitId, LegalVersionId, NewDocument, ParsedBlockInput, RepresentationId, Result,
+    RetrievalMode, SearchHit, SearchOutcome, SearchRequest, SourceKind, StoredBlock, WorkId,
 };
 use crate::object_store;
 use crate::retrieval::{EmbeddingModel, build_table, hybrid_search};
@@ -76,6 +76,15 @@ impl Workspace {
     }
 
     pub fn import_document(&mut self, document: &NewDocument) -> Result<ImportOutcome> {
+        let parsed = split_blocks(&document.text);
+        self.import_parsed_document(document, &parsed)
+    }
+
+    pub fn import_parsed_document(
+        &mut self,
+        document: &NewDocument,
+        parsed_blocks: &[ParsedBlockInput],
+    ) -> Result<ImportOutcome> {
         if document.title.trim().is_empty() || document.text.trim().is_empty() {
             return Err(KbError::InvalidInput(
                 "title and text must not be empty".into(),
@@ -84,6 +93,11 @@ impl Workspace {
         if document.source_id.trim().is_empty() || document.format.trim().is_empty() {
             return Err(KbError::InvalidInput(
                 "source_id and format must not be empty".into(),
+            ));
+        }
+        if parsed_blocks.is_empty() {
+            return Err(KbError::InvalidInput(
+                "parsed_blocks must contain at least one block".into(),
             ));
         }
 
@@ -206,7 +220,7 @@ impl Workspace {
                     .map_err(storage)?;
             }
 
-            insert_blocks(&transaction, version_id, document, &stored_object.hash, now)?;
+            insert_blocks(&transaction, version_id, document, parsed_blocks, now)?;
             set_revision(&transaction, next_revision)?;
         }
 
@@ -525,14 +539,15 @@ fn insert_blocks(
     transaction: &rusqlite::Transaction<'_>,
     version_id: LegalVersionId,
     document: &NewDocument,
-    object_hash: &str,
+    parsed_blocks: &[ParsedBlockInput],
     now: i64,
 ) -> Result<()> {
-    for (ordinal, block) in split_blocks(&document.text).into_iter().enumerate() {
-        let ordinal = i64::try_from(ordinal)
+    for block in parsed_blocks {
+        let ordinal = i64::try_from(block.ordinal)
             .map_err(|_| KbError::InvalidInput("too many blocks for one document".into()))?;
         let unit_key = block
             .unit_key
+            .clone()
             .unwrap_or_else(|| format!("paragraph:{ordinal}"));
         let unit_id = LegalUnitId::from_uuid(stable_uuid(
             "legal-unit",
@@ -548,13 +563,13 @@ fn insert_blocks(
                     version_id.to_string(),
                     unit_key,
                     ordinal,
-                    block.title
+                    block.title.clone()
                 ],
             )
             .map_err(storage)?;
         let block_key = format!(
-            "{version_id}:{unit_key}:{ordinal}:{}:{}",
-            document.parser_version, block.text
+            "{version_id}:{unit_key}:{}:{}:{}",
+            block.ordinal, document.parser_version, block.text
         );
         let block_id = BlockRevisionId::from_uuid(stable_uuid("block-revision", &block_key));
         transaction
@@ -568,8 +583,8 @@ fn insert_blocks(
                     version_id.to_string(),
                     unit_id.to_string(),
                     ordinal,
-                    block.title,
-                    block.text,
+                    block.title.clone(),
+                    block.text.clone(),
                     document.source_kind.as_str(),
                     document.parser_version,
                     now
@@ -577,18 +592,10 @@ fn insert_blocks(
             )
             .map_err(storage)?;
     }
-    let _ = object_hash;
     Ok(())
 }
 
-#[derive(Debug)]
-struct ParsedBlock {
-    unit_key: Option<String>,
-    title: String,
-    text: String,
-}
-
-fn split_blocks(text: &str) -> Vec<ParsedBlock> {
+fn split_blocks(text: &str) -> Vec<ParsedBlockInput> {
     let normalized = text.replace("\r\n", "\n").replace('\r', "\n");
     let mut blocks = Vec::new();
     let mut current = String::new();
@@ -609,7 +616,7 @@ fn split_blocks(text: &str) -> Vec<ParsedBlock> {
     blocks
 }
 
-fn push_block(blocks: &mut Vec<ParsedBlock>, text: &str) {
+fn push_block(blocks: &mut Vec<ParsedBlockInput>, text: &str) {
     let text = text.trim();
     if text.is_empty() {
         return;
@@ -617,7 +624,8 @@ fn push_block(blocks: &mut Vec<ParsedBlock>, text: &str) {
     let first_line = text.lines().next().unwrap_or(text);
     let unit_key = detect_article_key(first_line);
     let title: String = first_line.chars().take(48).collect();
-    blocks.push(ParsedBlock {
+    blocks.push(ParsedBlockInput {
+        ordinal: blocks.len(),
         unit_key,
         title,
         text: text.to_owned(),
@@ -826,6 +834,37 @@ mod tests {
         assert!(second.duplicate);
         assert_eq!(second.version_id, first.version_id);
         assert_eq!(reopened.library_revision().unwrap(), 1);
+    }
+
+    #[test]
+    fn import_accepts_preparsed_worker_blocks_and_preserves_their_structure() {
+        let directory = tempdir().unwrap();
+        let mut workspace = Workspace::open(directory.path()).unwrap();
+        let mut input = document("worker text is the authoritative representation");
+        input.parser_version = "worker-parser-v9".into();
+        let parsed = vec![
+            ParsedBlockInput {
+                ordinal: 0,
+                title: "# 第一章 总则".into(),
+                text: "# 第一章 总则\n第一条 内容".into(),
+                unit_key: Some("markdown:1:第一章-总则".into()),
+            },
+            ParsedBlockInput {
+                ordinal: 1,
+                title: "第一条 特别规定".into(),
+                text: "第一条 特别规定\n正文".into(),
+                unit_key: Some("第一条".into()),
+            },
+        ];
+        let outcome = workspace.import_parsed_document(&input, &parsed).unwrap();
+        let blocks = workspace.blocks_for_version(outcome.version_id).unwrap();
+        assert_eq!(blocks.len(), 2);
+        assert_eq!(
+            blocks[0].unit_key.as_deref(),
+            Some("markdown:1:第一章-总则")
+        );
+        assert_eq!(blocks[0].parser_version, "worker-parser-v9");
+        assert_eq!(blocks[1].unit_key.as_deref(), Some("第一条"));
     }
 
     #[test]

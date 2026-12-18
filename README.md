@@ -24,7 +24,7 @@ Important limits:
 ## Quick Start
 
 ```powershell
-cargo build -p lawkb-cli
+cargo build -p lawkb-worker -p lawkb-cli
 
 lawkb --workspace .tmp/demo init
 lawkb --workspace .tmp/demo import .tmp/smoke-labor.md `
@@ -35,6 +35,12 @@ lawkb --workspace .tmp/demo index rebuild
 lawkb --workspace .tmp/demo search "劳动合同解除 经济补偿" --explain
 lawkb --workspace .tmp/demo search "劳动合同解除 经济补偿" --json
 ```
+
+`import` uses the managed `lawkb-worker` process by default. It looks for
+`LAWKB_WORKER_BIN`, an adjacent `lawkb-worker` executable, then `PATH`. A
+missing or crashed worker fails visibly without partially modifying the
+library. For diagnostics, `--inline-parser` explicitly selects the small
+built-in parser; there is no automatic silent fallback.
 
 The first LanceDB build is large. The repository sets `debug = 0` for dev/test profiles to avoid multi-gigabyte Windows debug executables.
 

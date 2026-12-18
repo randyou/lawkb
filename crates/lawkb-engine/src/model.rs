@@ -216,6 +216,14 @@ pub struct NewDocument {
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+pub struct ParsedBlockInput {
+    pub ordinal: usize,
+    pub title: String,
+    pub text: String,
+    pub unit_key: Option<String>,
+}
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 pub struct GenerationInfo {
     pub id: GenerationId,
     pub status: GenerationStatus,
