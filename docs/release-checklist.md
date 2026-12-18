@@ -58,6 +58,12 @@ Git. They must be versioned and checksummed as release inputs.
   packaged `verify-package.ps1`; see
   [offline-packaging.md](offline-packaging.md). The generated package and
   manifest are deliberately unsigned/fail-closed for release mode.
+- Cross-platform portable package: on Linux/macOS run
+  `scripts/package-unix.sh --profile release` (or
+  `python3 tools/package_release.py --platform ...` with explicit binaries),
+  then run the packaged `python3 verify-package.py .`. Production wrappers must
+  pass `--sign-command` (and macOS `--notarize-command`) and are expected to
+  use `--require-signed` / `--require-notarized`.
 - Windows shaders: expose FXC-compatible DXC as `GPUI_FXC_PATH`; an ordinary
   `PATH` entry alone is insufficient because the upstream build script does not
   search `PATH`.
@@ -69,9 +75,9 @@ Git. They must be versioned and checksummed as release inputs.
 - Scan licenses, produce an SBOM, and sign binaries and the installer.
 
 The repository currently has no MSI/NSIS installer, auto-updater, signing key,
-or notarization pipeline. The Windows packaging script produces only an
-unsigned portable directory/ZIP with optional, hash-declared model/runtime
-resources.
+or provisioned notarization credentials. Both packaging frontends produce
+unsigned portable artifacts by default; external wrapper hooks record signed
+or notarized status without placing secrets in package files.
 
 ## 4. Offline Acceptance
 
@@ -98,8 +104,9 @@ that either option meets final semantic/refusal quality gates.
 - Embedded GGUF packs follow `docs/embedded-model.md`.
 - `embedded-llama` remains default-off. Windows GNU native build/tests and a
   real GGUF smoke passed; macOS/Linux and signed packaging remain open.
-- `scripts/package-windows.ps1` rejects embedding/ONNX/GGUF files without
-  matching manifests, hashes, licenses, and required runtime declarations.
+- `scripts/package-windows.ps1` and `tools/package_release.py` reject
+  embedding/ONNX/GGUF files without matching manifests, hashes, licenses, and
+  required runtime declarations.
 - Keys are stored in the OS credential store or environment variables, not in
   workspace backup/manifests.
 

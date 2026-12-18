@@ -135,7 +135,7 @@ lawkb --workspace .tmp/demo ask "劳动合同解除后是否应当支付经济�
 
 The profile file contains only the endpoint, model, timeout and credential reference. It never contains the API key. `models credential set <ref> --stdin` can read the secret from standard input when an environment variable is less convenient.
 
-## Offline Windows Package
+## Offline Packages
 
 `scripts/package-windows.ps1` assembles an unsigned portable Windows package
 with CLI, managed worker, desktop binary, license/notices, and a hash-verified
@@ -152,6 +152,18 @@ powershell -NoProfile -ExecutionPolicy Bypass `
 
 See [docs/offline-packaging.md](docs/offline-packaging.md) for the package
 layout, optional resource rules, tamper checks, and remaining signing work.
+
+Linux and macOS can use the cross-platform packager:
+
+```sh
+./scripts/package-unix.sh --profile release
+python3 dist/lawkb-v0.1.0-linux-x86_64/verify-package.py \
+  dist/lawkb-v0.1.0-linux-x86_64
+```
+
+`tools/package_release.py` supports explicit binaries, optional verified model
+resources, and external signing/notarization hooks. Default artifacts are
+unsigned development packages.
 
 ## Verification
 
