@@ -16,9 +16,9 @@ use crate::exact::{
 };
 use crate::model::{
     AuthorityStatus, BlockRevisionId, EvidenceStatus, GenerationId, GenerationInfo,
-    GenerationStatus, ImportOutcome, KbError, LegalUnitId, LegalVersionId, NewDocument,
-    ParsedBlockInput, RepresentationId, Result, RetrievalMode, RetrievalStrategy, SearchHit,
-    SearchOutcome, SearchRequest, SourceKind, StoredBlock, WorkId,
+    GenerationInventoryItem, GenerationStatus, ImportOutcome, IndexInventory, KbError, LegalUnitId,
+    LegalVersionId, NewDocument, ParsedBlockInput, RepresentationId, Result, RetrievalMode,
+    RetrievalStrategy, SearchHit, SearchOutcome, SearchRequest, SourceKind, StoredBlock, WorkId,
 };
 use crate::object_store;
 use crate::retrieval::{EmbeddingModel, hybrid_search, lexical_search};
@@ -40,6 +40,19 @@ type ActiveGenerationRow = (
     i64,
     i64,
     Option<String>,
+    i64,
+);
+type GenerationInventoryRow = (
+    String,
+    String,
+    i64,
+    String,
+    String,
+    String,
+    Option<i64>,
+    i64,
+    Option<String>,
+    i64,
     i64,
 );
 
@@ -404,6 +417,67 @@ impl Workspace {
             },
         )
         .transpose()
+    }
+
+    pub fn index_inventory(&self) -> Result<IndexInventory> {
+        let now = unix_timestamp();
+        let mut statement = self
+            .connection
+            .prepare(
+                "SELECT g.id, g.status, g.library_revision, g.embedding_fingerprint,
+                        g.tokenizer_fingerprint, g.lance_table, g.lance_version,
+                        g.expected_items, g.last_error, g.updated_at,
+                        (SELECT COUNT(*) FROM generation_leases l
+                         WHERE l.generation_id = g.id AND l.expires_at > ?1)
+                 FROM index_generations g
+                 ORDER BY g.updated_at DESC, g.id",
+            )
+            .map_err(storage)?;
+        let rows = statement
+            .query_map([now], |row| {
+                Ok((
+                    row.get(0)?,
+                    row.get(1)?,
+                    row.get(2)?,
+                    row.get(3)?,
+                    row.get(4)?,
+                    row.get(5)?,
+                    row.get(6)?,
+                    row.get(7)?,
+                    row.get(8)?,
+                    row.get(9)?,
+                    row.get(10)?,
+                ))
+            })
+            .map_err(storage)?
+            .collect::<std::result::Result<Vec<GenerationInventoryRow>, _>>()
+            .map_err(storage)?;
+        let generations = rows
+            .into_iter()
+            .map(decode_generation_inventory)
+            .collect::<Result<Vec<_>>>()?;
+        let visible_blocks: i64 = self
+            .connection
+            .query_row(
+                "SELECT COUNT(*)
+                 FROM block_revisions b
+                 JOIN legal_versions v ON v.id = b.version_id
+                 JOIN works w ON w.id = v.work_id
+                 WHERE v.deleted_at IS NULL AND w.deleted_at IS NULL",
+                [],
+                |row| row.get(0),
+            )
+            .map_err(storage)?;
+        let visible_blocks = u64::try_from(visible_blocks)
+            .map_err(|_| KbError::Storage("negative visible block count".into()))?;
+        let active_items = generations
+            .iter()
+            .find(|entry| entry.info.status == GenerationStatus::Active)
+            .map_or(0, |entry| entry.info.expected_items);
+        Ok(IndexInventory {
+            generations,
+            pending_items: visible_blocks.saturating_sub(active_items),
+        })
     }
 
     pub async fn rebuild_hybrid_index(
@@ -1136,6 +1210,48 @@ impl_id_from_text!(
     GenerationId
 );
 
+fn decode_generation_inventory(row: GenerationInventoryRow) -> Result<GenerationInventoryItem> {
+    let (
+        id,
+        status,
+        revision,
+        embedding_fingerprint,
+        tokenizer_fingerprint,
+        lance_table,
+        lance_version,
+        expected_items,
+        last_error,
+        updated_at,
+        active_leases,
+    ) = row;
+    Ok(GenerationInventoryItem {
+        info: GenerationInfo {
+            id: GenerationId::from_str_checked(&id).map_err(storage)?,
+            status: parse_generation_status(&status).map_err(storage)?,
+            library_revision: u64::try_from(revision).map_err(|_| {
+                KbError::Storage("negative library revision in index generation".into())
+            })?,
+            embedding_fingerprint,
+            tokenizer_fingerprint,
+            lance_table,
+            lance_version: match lance_version {
+                Some(version) => u64::try_from(version).map_err(|_| {
+                    KbError::Storage("negative LanceDB version in index generation".into())
+                })?,
+                None => 0,
+            },
+            expected_items: u64::try_from(expected_items).map_err(|_| {
+                KbError::Storage("negative expected item count in index generation".into())
+            })?,
+            last_error,
+            updated_at: u64::try_from(updated_at)
+                .map_err(|_| KbError::Storage("negative generation timestamp".into()))?,
+        },
+        active_leases: u64::try_from(active_leases)
+            .map_err(|_| KbError::Storage("negative generation lease count".into()))?,
+    })
+}
+
 fn unix_timestamp() -> i64 {
     OffsetDateTime::now_utc().unix_timestamp()
 }
@@ -1423,6 +1539,12 @@ mod tests {
 
         let model = LocalHashEmbedding::default();
         let first_generation = workspace.rebuild_hybrid_index(&model).await.unwrap();
+        let inventory = workspace.index_inventory().unwrap();
+        assert_eq!(
+            inventory.active().map(|generation| generation.id),
+            Some(first_generation)
+        );
+        assert_eq!(inventory.pending_items, 0);
         let as_of = time::Date::from_calendar_date(2026, time::Month::December, 18).unwrap();
         let result = workspace
             .search_hybrid(

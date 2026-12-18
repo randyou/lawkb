@@ -288,6 +288,28 @@ pub struct GenerationInfo {
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+pub struct GenerationInventoryItem {
+    pub info: GenerationInfo,
+    pub active_leases: u64,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
+pub struct IndexInventory {
+    pub generations: Vec<GenerationInventoryItem>,
+    pub pending_items: u64,
+}
+
+impl IndexInventory {
+    #[must_use]
+    pub fn active(&self) -> Option<&GenerationInfo> {
+        self.generations
+            .iter()
+            .map(|entry| &entry.info)
+            .find(|info| info.status == GenerationStatus::Active)
+    }
+}
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 pub struct GenerationLease {
     pub id: GenerationLeaseId,
     pub generation_id: GenerationId,

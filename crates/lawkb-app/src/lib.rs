@@ -3,6 +3,8 @@
 use std::path::Path;
 use std::time::Duration;
 
+use serde::{Deserialize, Serialize};
+
 mod answer;
 
 pub use answer::{
@@ -11,10 +13,11 @@ pub use answer::{
 pub use lawkb_engine::notes::{AnchorStatus, Note, NoteTarget};
 use lawkb_engine::retrieval::LocalHashEmbedding;
 pub use lawkb_engine::{
-    AuthorityFilter, AuthorityStatus, BackupOutcome, BlockRevisionId, EvidenceStatus, GenerationId,
-    GenerationInfo, ImportOutcome, KbError, LegalVersionId, NewDocument, NoteId, NoteRevisionId,
-    ParsedBlockInput, RestoreOutcome, Result, RetrievalMode, RetrievalStrategy, SearchOutcome,
-    SearchRequest, SourceKind, StoredBlock, Workspace,
+    AuthorityFilter, AuthorityStatus, BackupOutcome, BlockRevisionId, CleanupReport,
+    EvidenceStatus, GenerationId, GenerationInfo, GenerationInventoryItem, GenerationStatus,
+    ImportOutcome, IndexInventory, KbError, LegalVersionId, NewDocument, NoteId, NoteRevisionId,
+    ParsedBlockInput, RecoveryReport, RestoreOutcome, Result, RetrievalMode, RetrievalStrategy,
+    SearchOutcome, SearchRequest, SourceKind, StoredBlock, Workspace,
 };
 pub use lawkb_llm::{
     ChatBackend, ChatCompletionClient, CredentialError, CredentialRef, CredentialStore,
@@ -31,6 +34,12 @@ pub struct KbApp {
     workspace: Workspace,
     embedding: LocalHashEmbedding,
     worker: Option<WorkerClient>,
+}
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+pub struct MaintenanceSnapshot {
+    pub index: IndexInventory,
+    pub notes_needing_review: usize,
 }
 
 impl KbApp {
@@ -106,6 +115,21 @@ impl KbApp {
 
     pub fn index_status(&self) -> Result<Option<GenerationInfo>> {
         self.workspace.active_generation()
+    }
+
+    pub fn maintenance_snapshot(&self) -> Result<MaintenanceSnapshot> {
+        Ok(MaintenanceSnapshot {
+            index: self.workspace.index_inventory()?,
+            notes_needing_review: self.review_notes()?.len(),
+        })
+    }
+
+    pub async fn recover_generations(&mut self) -> Result<RecoveryReport> {
+        self.workspace.recover_generations().await
+    }
+
+    pub async fn cleanup_retired_generations(&self) -> Result<CleanupReport> {
+        self.workspace.sweep_retired_generations().await
     }
 
     pub fn notes_for_block(&self, block_id: BlockRevisionId) -> Result<Vec<Note>> {
