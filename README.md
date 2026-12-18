@@ -15,13 +15,14 @@ Working on `main`:
 - Managed `lawkb-worker` subprocess parsing with timeout, cancellation, crash recovery, and no partial SQLite imports on failure.
 - Exact legal-name/article lookup with numeric normalization, ambiguity reporting, `as_of`, and authority/effective-date filtering. Missing dates and unknown/conflicting status never count as effective.
 - Synthetic legal evaluation fixtures and a standard-library Python evaluator in `tests/fixtures` and `tools/eval.py`.
+- Opt-in GPUI desktop shell (`--features gpui-ui`) with a local managed task service, workspace/import/index/search/read screens, presenter tests, and a Windows DXC helper script.
 
 Important limits:
 
 - `LocalHashEmbedding` is a deterministic offline character-n-gram baseline. It exercises the real hybrid pipeline but is not the final semantic embedding model.
 - CLI import accepts UTF-8 `.md` and `.txt` only.
 - There is no source sync, credential UI, persistent Q&A, PDF/OCR pipeline, or production model pack yet.
-- The GPUI desktop shell is committed on `feature/desktop-gpui`. Its headless presenter tests pass, but the `gpui-ui` build could not be verified on this machine because the Windows SDK shader compiler is unavailable; the branch is intentionally not merged into `main` yet.
+- GPUI is opt-in because it is a large native build. Windows shader compilation needs an FXC-compatible compiler; DXC works when exposed through `GPUI_FXC_PATH`. Other platforms use their native GPUI prerequisites.
 
 ## Quick Start
 
@@ -51,6 +52,22 @@ library. For diagnostics, `--inline-parser` explicitly selects the small
 built-in parser; there is no automatic silent fallback.
 
 The first LanceDB build is large. The repository sets `debug = 0` for dev/test profiles to avoid multi-gigabyte Windows debug executables.
+
+On Windows with DXC on `PATH`:
+
+```powershell
+$env:GPUI_FXC_PATH = (Get-Command dxc.exe).Source
+cargo run -p lawkb-desktop --features gpui-ui
+```
+
+Or use the helper, which discovers `dxc.exe` on `PATH`:
+
+```powershell
+.\scripts\build-desktop.ps1
+.\target\debug\lawkb-desktop.exe
+```
+
+The desktop feature performed a real five-second startup smoke test after a successful DXC-backed build.
 
 Optional generation requires a real OpenAI-compatible endpoint/model, an API key in `LAWKB_API_KEY` when the endpoint needs one, and explicit consent. No paid call is made by the test suite:
 
