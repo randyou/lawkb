@@ -7,7 +7,7 @@ Spec: [最小个人法律知识库架构设计 v0.2](../docs/architecture/minima
 
 ## Audit Snapshot — 2026-12-19
 
-审计基线：`main` / `7562138`（包含第十三波跨平台打包、证据覆盖与最终真实 holdout 集成）。  
+审计基线：`main` / `e6a7459`（包含第十三波及跨平台打包/冻结校验修复）。  
 状态图例：`[x]` 当前 v0.1 基线完成；`[~]` 部分完成；`[ ]` 尚未开始。  
 此矩阵是任务总体状态；下面卡片中原始验收复选框用于记录完整验收细节，不替代本审计结论。
 
@@ -24,7 +24,7 @@ Spec: [最小个人法律知识库架构设计 v0.2](../docs/architecture/minima
 - **真实法规开发评测**：新增 `tools/run_real_corpus_eval.py` 与 12 条不复制法规正文的查询清单；4 部国家法律、1834 块烟测中，BGE MRR `0.939`（hash `0.818`）、Hit@3/5 `1.0`，过滤违规 `0`，但无答案成功 `0`、BGE 冷启动 P95 `4.19s`，仍不是发布验收集；见 `docs/real-corpus-evaluation.md`。
 - **桌面嵌入与过滤**：GPUI 桌面支持本地 embedding pack 路径、模型指纹不匹配重建提示、jurisdiction/source/tag include-exclude 过滤；错误 pack 不破坏原会话；桌面 11 项测试与 GPUI check/clippy 通过。
 - **离线发行打包**：Windows 便携包脚本生成 `release-manifest.json`、SHA-256 列表、许可/第三方声明与独立校验脚本；默认包不含模型/ORT，合成测试覆盖篡改、未声明模型、BGE/ONNX 与 GGUF/runtime 可选包。仍为 unsigned development package。
-- **原生桌面 CI**：新增 `desktop-native-ci` 三平台 GPUI build matrix 和独立 Windows package smoke workflow；`ca0022c` 的 Ubuntu/macOS/Windows `core-ci`、三平台原生 GPUI build 与 Windows `package-smoke` 已全部成功。
+- **原生桌面 CI**：新增 `desktop-native-ci` 三平台 GPUI build matrix 和跨平台 package smoke workflow；`e6a7459` 的 Ubuntu/macOS/Windows `core-ci`、三平台原生 GPUI build 与 Windows/Linux/macOS `package-smoke` 已全部成功。
 - **证据门槛与拒答校准**：BGE 阈值仅用 tuning/development 数据冻结为 cosine `0.605`；19/19 answerable sufficient、4/4 无答案安全拒绝。一次性冻结 synthetic acceptance 为 MRR `0.889`、top-5 违规 `0`、安全拒绝 `2/2`，但 answerable sufficient 仅 `2/6`，因此门槛仍未关闭；见 `reports/eval/evidence-calibration-summary.md`。
 - **证据覆盖扩展与最终真实 holdout**：exact 匹配容忍版次括号尾注，BGE calibrated hybrid 增加确定性强文本重叠回退（过滤泛词/虚词）；tuning/development 保持 19/19 answerable sufficient、4/4 安全拒绝。synthetic acceptance 首次 2/6 后因规则扩展，后续 6/6 重跑标为 post-hoc exploratory，不作为干净 holdout。独立五法 16 查询真实 frozen holdout 在最终规则下仅运行一次：BGE MRR `0.958333`、Hit@5 `1.0`、answerable sufficient `12/12`、safe refusal `4/4`；hash MRR `0.875`、safe refusal `3/4`；strict empty 仍 `0/4`，冷启动 P95 BGE `3.91s` / hash `0.25s`；见 `reports/eval/china-laws-acceptance-finalrule-summary.md`。冻结查询 checksum 已规范为 LF canonical，Windows CRLF 检出不再误报篡改。
 - **跨平台离线打包**：新增 Python 打包/校验器，支持 Windows ZIP、Linux/macOS tar.gz、三平台 ONNX Runtime 文件名、可选 BGE/GGUF 资源、路径/哈希/symlink 校验、`--require-signed/notarized` fail-closed 与外部签名/公证 hook；三平台 package fixture 测试通过，未使用真实证书。见 `docs/offline-packaging.md`。
@@ -76,7 +76,7 @@ Spec: [最小个人法律知识库架构设计 v0.2](../docs/architecture/minima
 | ING-02 | plain text/Markdown 层级解析；worker 内 DOCX/HTML/PDF 文本层提取、表格文本、原字节保留与解压安全边界已验证 | OCR/复杂 PDF 布局、完整父子结构、桌面文件选择、人工修正 UI |
 | ING-03 | 256 维 hashing fallback；真实 BGE worker 批量嵌入、模型指纹、取消/失败处理、不匹配降级与小规模真实 frozen holdout 增益已验证 | 代表性验收规模、三平台 runtime 打包与桌面常驻 P95 性能验收 |
 | EMB-01 | 默认关闭的 feature、generate 协议/manifest、取消与 16 个 worker 测试；Windows GNU 特性编译/clippy/真实 GGUF 流式烟测已通过 | MSVC/macOS/Linux 原生验证、通用 chat template、发布包体与取消/崩溃跨平台矩阵；默认发行仍不启用 |
-| REL-01 | 三平台核心 CI/原生 GPUI build/Windows package smoke 已通过；Windows/macOS/Linux 统一打包与校验器、sign/notarize hook 已落地并通过合成 fixture | 真实 macOS/Linux release 二进制与安装包、真实证书签名/公证、安装器/自动更新与最终资源许可清单 |
+| REL-01 | 三平台核心 CI/原生 GPUI build/跨平台 package smoke 全部通过（e6a7459）；Windows/macOS/Linux 统一打包与校验器、sign/notarize hook 已落地并通过三平台 fixture | 真实 macOS/Linux release 二进制与安装包、真实证书签名/公证、安装器/自动更新与最终资源许可清单 |
 | REL-02 | 单元/协议/备份/隐私/故障测试通过；BGE `.605` + 强文本回退在独立五法 16 查询真实 frozen holdout 达到 answerable `12/12`、safe refusal `4/4`、过滤违规 `0` | 更大代表性 frozen 法律集与更多对抗负例、桌面常驻 P95、断电/文件系统故障与三平台最终结果归档；strict empty 仍为 `0/4` |
 | REL-03 | 用户指南、限制与回退手册、发行检查清单已落地 | 最终模型/三平台证据填入后的正式 v0.1 Release Notes 与签名发行 |
 
