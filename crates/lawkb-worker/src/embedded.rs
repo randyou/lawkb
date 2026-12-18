@@ -216,7 +216,7 @@ mod backend {
                 "prompt plus requested output exceeds manifest context_size".into(),
             ));
         }
-        let mut batch_size = tokens.len();
+        let batch_size = tokens.len();
         let mut batch = LlamaBatch::new(batch_size.max(1), 1);
         let last = tokens.len() - 1;
         for (position, token) in tokens.iter().enumerate() {

@@ -11,6 +11,33 @@ Building the native dependency requires CMake, a C++ toolchain, and `libclang`
 for bindgen (`LIBCLANG_PATH` when it is not auto-discovered). Model weights are
 never downloaded by this crate and are not stored in Git.
 
+On Windows with the GNU Rust toolchain, `llama.cpp`'s vendored C++ sources also
+need the MinGW C headers and a Windows 10 API-level compile definition. The
+repository helper configures those values for the current process and keeps the
+native feature opt-in:
+
+```powershell
+.\scripts\check-embedded-llama.ps1 -Command check
+.\scripts\check-embedded-llama.ps1 -Command test
+.\scripts\check-embedded-llama.ps1 -Command clippy
+```
+
+The helper expects `gcc.exe` (WinLibs/MinGW-w64) on `PATH` and finds LLVM under
+`C:\Program Files\LLVM\bin` unless `LIBCLANG_PATH` is already set. It does not
+download model files or enable the feature in the default build. On Windows
+GNU it uses `llama.cpp`'s shared-library mode to avoid the crate's static
+archive ordering issue; a distributable build must keep the generated
+`ggml*.dll` / `llama*.dll` runtime files beside the executable. The helper
+publishes those DLLs into `target\debug` or `target\release` after a build.
+
+The native feature was compile-checked, linted, tested, built, and exercised
+with a real GGUF model on Windows GNU on 2026-12-19. The reproducible evidence
+and the exact pinned test model/hash are recorded in
+[the embedded smoke report](../reports/acceptance/embedded-llama-smoke.md).
+That smoke result proves native integration only; it does not establish
+Chinese legal-answer quality, and it does not add the feature or any model
+weights to the default distribution.
+
 ## Model package
 
 Place a GGUF file and a sidecar named `<model-file>.manifest.json` in the same
