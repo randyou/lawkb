@@ -26,7 +26,7 @@ Important limits:
 - `LocalHashEmbedding` is a deterministic offline character-n-gram baseline. It exercises the real hybrid pipeline but is not the final semantic embedding model.
 - CLI import accepts UTF-8 `.md`/`.txt`, `.docx`, `.html`/`.htm`, and text-layer `.pdf`. DOCX/HTML/PDF extraction runs in the isolated worker with bounded input/decompression resources and preserves the original bytes as the authority object; see [the parsing guide](docs/document-parsing.md). The optional `import-corpus` adapter reads a locally prepared `china-laws` checkout without downloading or redistributing it.
 - There is no source sync, credential UI, persistent Q&A, scanned-PDF/OCR pipeline, or bundled production model pack yet; the verified BGE pack remains an opt-in local resource.
-- The frozen real-corpus acceptance sample is only five laws and sixteen queries; both hash and BGE currently misclassify one plausible-looking nonexistent law as sufficient evidence, so the refusal gate is not release-ready.
+- The frozen real-corpus acceptance sample is only five laws and sixteen queries. Under the final BGE evidence rule, answerable sufficient is `12/12` and safe refusal is `4/4`; the hash baseline still misclassifies one nonexistent-law probe, so neither the small sample nor the fallback gate is release-ready.
 - GPUI is opt-in because it is a large native build. Windows shader compilation needs an FXC-compatible compiler; DXC works when exposed through `GPUI_FXC_PATH`. Other platforms use their native GPUI prerequisites.
 
 ## Quick Start
