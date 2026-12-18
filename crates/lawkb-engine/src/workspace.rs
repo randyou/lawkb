@@ -512,9 +512,7 @@ impl Workspace {
             )
             .optional()
             .map_err(storage)?;
-        value
-            .and_then(|text| text.parse().ok())
-            .map_or(Ok(0), Ok)
+        value.and_then(|text| text.parse().ok()).map_or(Ok(0), Ok)
     }
 
     pub async fn search_hybrid(
