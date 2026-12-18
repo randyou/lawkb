@@ -1,4 +1,4 @@
-# Real-Corpus Evaluation Smoke
+# Real-Corpus Development and Frozen Acceptance Evaluation
 
 `tools/run_real_corpus_eval.py` exercises the real CLI, managed worker, and
 LanceDB generation against a local Markdown checkout of
@@ -15,6 +15,19 @@ The included fixture is a **development smoke**, not release acceptance:
   unanswerable);
 - expected file sizes and SHA-256 values are recorded in
   `tests/fixtures/china-laws-eval-v1/README.md`.
+
+A separate fixture, `tests/fixtures/china-laws-acceptance-v1/`, is reserved for
+explicit frozen holdout execution:
+
+- five different national laws, all marked `有效` at the pinned revision;
+- 16 queries: 12 answerable and four no-answer probes;
+- query split `acceptance`, with no tuning rows mixed in;
+- frozen query file SHA-256
+  `169ac091b2620240da1efbf8fd5089a725bdbf1e34cfaabe6b25ac1c570a4acd`;
+- expected file sizes/hashes and the freeze note are in `manifest.json`.
+
+The labels for this holdout were frozen before any retrieval run. They must
+not be changed after observing rankings or metrics.
 
 ## Prepare the external corpus
 
@@ -74,6 +87,41 @@ python tools/run_real_corpus_eval.py `
 Imports stay model-independent, and one generation is published for the whole
 batch.
 
+## Run frozen acceptance
+
+Prepare a corpus root containing only the five files declared by
+`tests/fixtures/china-laws-acceptance-v1/manifest.json`, then run each system
+with a distinct results path:
+
+```powershell
+python tools/run_real_corpus_eval.py `
+  --cli target/debug/lawkb-cli.exe `
+  --worker target/debug/lawkb-worker.exe `
+  --corpus-root D:\LegalData\china-laws-acceptance `
+  --queries tests/fixtures/china-laws-acceptance-v1/queries.jsonl `
+  --system-name hybrid_hash `
+  --results reports/eval/china-laws-acceptance-frozen-hash.jsonl `
+  --run-frozen-acceptance `
+  --generated-date 2026-12-19
+```
+
+For the BGE run, pass `--embedding-pack`, `--ort-dylib`, and the opt-in worker
+as in the development example, with a second `--results` path. Acceptance
+execution is fail-closed:
+
+1. the runner locates the sibling `manifest.json`, verifies
+   `query_file_sha256`, `query_count`, `query_split`, and revision;
+2. every declared law file must match its exact size and SHA-256, and the
+   imported path set must exactly match the manifest;
+3. omitting `--run-frozen-acceptance` fails before any retrieval;
+4. existing results/report/summary paths are never overwritten;
+5. an exclusive `<results>.acceptance.lock` is created and retained as
+   evidence, so the same result path cannot be run twice.
+
+The lock files are local operational evidence and are ignored by Git;
+committed result/report files carry the frozen query checksum and index/model
+fingerprints instead.
+
 ## Result and metric rules
 
 The runner maps each hit's `version_id` back to its imported relative Markdown
@@ -98,10 +146,25 @@ therefore includes process startup and, for BGE, cold model/runtime loading.
 Do not compare it to an in-process desktop p50/p95 or call it steady-state
 release performance.
 
-## Current smoke evidence
+## Current evidence
 
 The 2026-12-19 hash vs BGE comparison is recorded in
 `reports/eval/china-laws-development-smoke-summary.md`. It passed the smoke
 mechanics and showed improved answerable-query ranking for BGE, while the
 unanswerable query still returned hits. Those results are development evidence,
 not a release quality gate.
+
+The first frozen acceptance evaluation used five laws and 465 blocks. Its
+combined report is `reports/eval/china-laws-acceptance-frozen-summary.md`:
+
+- hash baseline: MRR `0.875000`, Hit@5 `0.916667`, answerable sufficient
+  `12/12`, safe refusal `3/4`, filter violations `0`;
+- BGE: MRR `0.958333`, Hit@5 `1.000000`, answerable sufficient `12/12`, safe
+  refusal `3/4`, filter violations `0`;
+- both systems incorrectly accepted the plausible-looking nonexistent
+  `中华人民共和国星际航行税法第3条` probe as sufficient;
+- cold CLI latency p95 was about `0.30s` for hash and `4.37s` for BGE.
+
+The acceptance run therefore demonstrates a real BGE ranking benefit without
+filter regressions, but it does not close the refusal/release gate because of
+the nonexistent-law false positive and the small sample size.

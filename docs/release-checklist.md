@@ -91,6 +91,13 @@ The no-download default uses `local-hash-char-ngram-v1`. A verified BGE
 Chinese pack can be enabled explicitly; passing smoke tests does not establish
 that either option meets final semantic/refusal quality gates.
 
+Run the checksum-frozen real-law holdout exactly once for each candidate
+system using `tools/run_real_corpus_eval.py ... --run-frozen-acceptance` as
+documented in [real-corpus-evaluation.md](real-corpus-evaluation.md). The
+2026-12-19 five-law run showed improved BGE ranking but both systems still
+marked one plausible-looking nonexistent law as sufficient; do not clear this
+gate by editing acceptance labels.
+
 ## 5. Optional Model Resources
 
 - Embedding packs follow `docs/embedding-model.md`; file hashes, license,

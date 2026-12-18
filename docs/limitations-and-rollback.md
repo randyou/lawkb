@@ -13,8 +13,9 @@ Verified development baseline:
 Not production-complete:
 
 - `local-hash-char-ngram-v1` remains the no-download default; the verified
-  BGE Chinese pack is opt-in and still has no frozen real-corpus acceptance
-  comparison;
+  BGE Chinese pack is opt-in. Its first small frozen real-corpus acceptance
+  run improved ranking, but both systems still accept one nonexistent-law
+  probe as sufficient evidence;
 - embedded `llama.cpp` was compiled and exercised with a real GGUF model on
   Windows GNU, but MSVC/macOS/Linux, general chat templates, and release
   packaging remain open;

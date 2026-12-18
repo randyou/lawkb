@@ -85,8 +85,10 @@ be present); otherwise search returns `evidence_status=insufficient` and
 generation fails closed. Lexical-only fallback and uncalibrated models keep
 the exact/lexical gate. See
 [evidence-calibration.md](evidence-calibration.md) for the tuning-only
-calibration and frozen acceptance result; the latter still exposes low
-answerable coverage, so this is not a release-quality claim.
+calibration and both frozen acceptance results: the synthetic holdout exposes
+low answerable coverage, while the small real-law holdout reached 12/12
+answerable sufficient but still misclassified one plausible-looking
+nonexistent-law probe as sufficient. This is not a release-quality claim.
 
 ## Build and runtime boundary
 
