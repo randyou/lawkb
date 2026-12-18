@@ -173,3 +173,71 @@ fn generate_rejects_missing_model_with_structured_error() {
         } if id == "g-missing"
     )));
 }
+
+#[test]
+fn embedding_frames_are_versioned_and_machine_readable() {
+    let request: ClientFrame = serde_json::from_value(json!({
+        "type":"embed_texts",
+        "protocol_version":1,
+        "job_id":"e1",
+        "model_root":"embedding-pack",
+        "texts":["劳动合同", "数据保护"],
+        "batch_size":2
+    }))
+    .unwrap();
+    assert_eq!(
+        request,
+        ClientFrame::EmbedTexts {
+            protocol_version: 1,
+            job_id: "e1".into(),
+            model_root: "embedding-pack".into(),
+            texts: vec!["劳动合同".into(), "数据保护".into()],
+            batch_size: Some(2),
+        }
+    );
+    for frame in [
+        ServerFrame::EmbeddingStarted {
+            protocol_version: 1,
+            job_id: "e1".into(),
+            model_id: "bge-small-zh-v1.5".into(),
+            dimension: 512,
+        },
+        ServerFrame::EmbeddingCompleted {
+            protocol_version: 1,
+            job_id: "e1".into(),
+            model_id: "bge-small-zh-v1.5".into(),
+            embedding_fingerprint: "fixture@1:512:cls".into(),
+            pack_fingerprint: "ab".repeat(32),
+            dimension: 512,
+            vectors: vec![vec![0.1; 512], vec![0.2; 512]],
+        },
+    ] {
+        let encoded = serde_json::to_string(&frame).unwrap();
+        assert_eq!(
+            serde_json::from_str::<ServerFrame>(&encoded).unwrap(),
+            frame
+        );
+    }
+}
+
+#[test]
+fn embed_texts_rejects_missing_pack_with_structured_error() {
+    let input = json!({
+        "type":"embed_texts",
+        "protocol_version":1,
+        "job_id":"embed-missing",
+        "model_root":"definitely-missing-pack",
+        "texts":["hello"],
+        "batch_size":1
+    })
+    .to_string();
+    let frames = run_lines(&input);
+    assert!(frames.iter().any(|frame| matches!(
+        frame,
+        ServerFrame::Error {
+            job_id: Some(id),
+            code: ErrorCode::InvalidModel,
+            ..
+        } if id == "embed-missing"
+    )));
+}

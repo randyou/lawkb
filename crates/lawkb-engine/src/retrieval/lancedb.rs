@@ -146,18 +146,27 @@ pub(crate) async fn build_table(
     let tags = StringArray::from_iter_values(tag_columns.iter().map(String::as_str));
     let titles = StringArray::from_iter_values(blocks.iter().map(|block| block.title.as_str()));
     let texts = StringArray::from_iter_values(blocks.iter().map(|block| block.text.as_str()));
-    let mut embedding_vectors = Vec::with_capacity(blocks.len());
-    for block in blocks {
-        let vector = model
-            .try_embed(&format!("{}\n{}", block.title, block.text))
-            .map_err(|error| KbError::EmbeddingUnavailable(error.to_string()))?;
+    let embedding_inputs = blocks
+        .iter()
+        .map(|block| format!("{}\n{}", block.title, block.text))
+        .collect::<Vec<_>>();
+    let embedding_vectors = model
+        .try_embed_batch(&embedding_inputs)
+        .map_err(|error| KbError::EmbeddingUnavailable(error.to_string()))?;
+    if embedding_vectors.len() != blocks.len() {
+        return Err(KbError::EmbeddingUnavailable(format!(
+            "model returned {} vectors for {} passages",
+            embedding_vectors.len(),
+            blocks.len()
+        )));
+    }
+    for vector in &embedding_vectors {
         if vector.len() != dimension {
             return Err(KbError::EmbeddingUnavailable(format!(
                 "model returned {} dimensions, expected {dimension}",
                 vector.len()
             )));
         }
-        embedding_vectors.push(vector);
     }
     let vectors = FixedSizeListArray::from_iter_primitive::<Float32Type, _, _>(
         embedding_vectors

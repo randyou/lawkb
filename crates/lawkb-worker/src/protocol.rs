@@ -24,6 +24,14 @@ pub enum ClientFrame {
         prompt: String,
         max_tokens: u32,
     },
+    EmbedTexts {
+        protocol_version: u32,
+        job_id: String,
+        model_root: String,
+        texts: Vec<String>,
+        #[serde(default)]
+        batch_size: Option<usize>,
+    },
     Cancel {
         protocol_version: u32,
         job_id: String,
@@ -79,6 +87,21 @@ pub enum ServerFrame {
         job_id: String,
         generated_tokens: u32,
         finish_reason: String,
+    },
+    EmbeddingStarted {
+        protocol_version: u32,
+        job_id: String,
+        model_id: String,
+        dimension: usize,
+    },
+    EmbeddingCompleted {
+        protocol_version: u32,
+        job_id: String,
+        model_id: String,
+        embedding_fingerprint: String,
+        pack_fingerprint: String,
+        dimension: usize,
+        vectors: Vec<Vec<f32>>,
     },
     Cancelled {
         protocol_version: u32,

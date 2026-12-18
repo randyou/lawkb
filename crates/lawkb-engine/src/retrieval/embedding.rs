@@ -16,6 +16,19 @@ pub trait EmbeddingModel {
     fn try_embed(&self, text: &str) -> Result<Vec<f32>, EmbeddingError> {
         Ok(self.embed(text))
     }
+
+    /// Embeds index passages in the same order as the input.
+    ///
+    /// Production worker-backed models override this to send one batch across
+    /// the worker boundary. Deterministic models keep this ordered fallback.
+    fn try_embed_batch(&self, texts: &[String]) -> Result<Vec<Vec<f32>>, EmbeddingError> {
+        texts.iter().map(|text| self.try_embed(text)).collect()
+    }
+
+    /// Identifies the tokenizer or normalization policy used by the model.
+    fn tokenizer_fingerprint(&self) -> String {
+        "ngram-v1".into()
+    }
 }
 
 #[derive(Clone, Debug, Error, Eq, PartialEq)]
@@ -135,5 +148,16 @@ mod tests {
             .map(|(left, right)| left * right)
             .sum::<f32>();
         assert!(similarity > 0.25, "similarity was {similarity}");
+    }
+
+    #[test]
+    fn batch_embedding_preserves_input_order() {
+        let model = LocalHashEmbedding::default();
+        let texts = vec!["劳动合同".to_owned(), "数据保护".to_owned()];
+        let batch = model.try_embed_batch(&texts).unwrap();
+        assert_eq!(batch.len(), texts.len());
+        assert_eq!(batch[0], model.try_embed(&texts[0]).unwrap());
+        assert_eq!(batch[1], model.try_embed(&texts[1]).unwrap());
+        assert_eq!(model.tokenizer_fingerprint(), "ngram-v1");
     }
 }

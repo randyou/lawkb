@@ -38,6 +38,7 @@ url = "2"
 gpui-kit = "1.0.0"
 keyring = "4.2.0"
 llama-cpp-2 = { version = "0.1.161", default-features = false }
+fastembed = { version = "8.0.0", default-features = false, features = ["onnx", "ort-load-dynamic"] }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"
