@@ -39,8 +39,8 @@ lawkb --workspace .tmp/demo index rebuild
 lawkb --workspace .tmp/demo search "劳动合同解除 经济补偿" --authority effective --as-of 2026-12-18 --explain
 lawkb --workspace .tmp/demo search "劳动合同解除 经济补偿" --authority all --json
 
-lawkb --workspace .tmp/demo backup create --output .tmp/demo-backup
-lawkb --workspace .tmp/demo-restored backup restore --backup .tmp/demo-backup
+lawkb --workspace .tmp/demo backup create .tmp/demo-backup
+lawkb --workspace .tmp/demo-restored backup restore .tmp/demo-backup
 lawkb --workspace .tmp/demo-restored index rebuild
 ```
 
