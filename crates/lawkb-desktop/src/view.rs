@@ -6,7 +6,8 @@ use gpui_kit::component::{
     input::{Input, InputState},
     label::Label,
 };
-use gpui_kit::*;
+use gpui_kit::prelude::FluentBuilder as _;
+use gpui_kit::{InteractiveElement as _, StatefulInteractiveElement as _, *};
 
 use crate::presenter::{Phase, Presenter};
 use crate::service::{Command, DesktopService, WorkerEvent};
@@ -303,6 +304,7 @@ impl Render for DesktopView {
                             .gap_2()
                             .flex_1()
                             .min_w_0()
+                            .id("search-results-scroll")
                             .overflow_y_scroll()
                             .child(Label::new("检索结果").font_weight(FontWeight::SEMIBOLD))
                             .child(results),
@@ -314,6 +316,7 @@ impl Render for DesktopView {
                             .gap_2()
                             .flex_1()
                             .min_w_0()
+                            .id("reader-scroll")
                             .overflow_y_scroll()
                             .child(Label::new("权威原文").font_weight(FontWeight::SEMIBOLD))
                             .child(reader),
