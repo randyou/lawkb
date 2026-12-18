@@ -11,6 +11,7 @@ Working on `main`:
 - Rust CLI for `init`, `import`, `index rebuild|status|verify`, hybrid `search --explain`, and `show`.
 - Consent-gated `ask` flow in `lawkb-app`/`lawkb-cli`, backed by the safe OpenAI-compatible HTTP/SSE adapter in `lawkb-llm`. Calls require an explicit `--consent-remote`; evidence is sent as untrusted quoted material; only retrieved evidence IDs are retained in final citations.
 - Immutable note revisions, stable legal-unit anchors, quote disambiguation, tombstones, restore, and object-GC protection in `lawkb-engine`.
+- Authority-only backup directories with SQLite snapshot, referenced object hashes, strict restore validation, and forced post-restore index rebuild.
 - Isolated worker protocol and offline plain-text/Markdown parser in `lawkb-worker`. Import still uses the engine's simple text parser; worker integration is pending.
 - Synthetic legal evaluation fixtures and a standard-library Python evaluator in `tests/fixtures` and `tools/eval.py`.
 
@@ -34,6 +35,10 @@ lawkb --workspace .tmp/demo import .tmp/smoke-labor.md `
 lawkb --workspace .tmp/demo index rebuild
 lawkb --workspace .tmp/demo search "劳动合同解除 经济补偿" --explain
 lawkb --workspace .tmp/demo search "劳动合同解除 经济补偿" --json
+
+lawkb --workspace .tmp/demo backup create --output .tmp/demo-backup
+lawkb --workspace .tmp/demo-restored backup restore --backup .tmp/demo-backup
+lawkb --workspace .tmp/demo-restored index rebuild
 ```
 
 `import` uses the managed `lawkb-worker` process by default. It looks for
