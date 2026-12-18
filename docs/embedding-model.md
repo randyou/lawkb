@@ -1,50 +1,146 @@
 # Offline embedding model packs
 
-`lawkb` keeps the deterministic hashing embedder as a no-download baseline. A production multilingual embedding model must be shipped as a verified model pack; model weights are never downloaded implicitly during import or search.
+`lawkb` keeps the deterministic `local-hash-char-ngram-v1` embedder as a
+no-download, no-native-library baseline. A production semantic embedder is
+opt-in and uses a verified local model pack; model weights are never downloaded
+implicitly during import, indexing, or search.
 
-## Pack layout
+## Selected Chinese embedding baseline
+
+The first production candidate is:
+
+- Base model: `BAAI/bge-small-zh-v1.5`, MIT licensed by BAAI.
+- Pinned ONNX conversion: `Qdrant/bge-small-zh-v1.5`, MIT licensed, revision
+  `46fbe35fd4374a00fee7de77dfddaeb6dd6a2c59`.
+- Output: 512-dimensional sentence vector, CLS pooling, L2 normalized.
+- Input limit: 512 tokens.
+- Rust runtime: `fastembed 8.0.0` with `ort 2.0.0-rc.15` dynamic loading and
+  ONNX Runtime 1.31.0, CPU execution provider.
+
+The model and conversion are not stored in this repository. A pack prepared
+from that pinned conversion uses this local layout:
 
 ```text
 model-pack/
   embedding-pack.json
   model.onnx
+  config.json
+  special_tokens_map.json
   tokenizer.json
+  tokenizer_config.json
 ```
+
+The 2026-12-19 real-worker smoke, timings, hashes, and remaining limits are in
+[the local embedding smoke report](../reports/acceptance/real-embedding-smoke.md).
 
 `embedding-pack.json` records:
 
-- manifest format version
-- stable model ID and model version
-- vector dimension and maximum input tokens
-- preprocessing and runtime identifiers
-- license
-- every artifact's relative path, byte size, and SHA-256
+- manifest format version;
+- stable model ID and version;
+- vector dimension and maximum input tokens;
+- preprocessing and runtime identifiers;
+- license;
+- every artifact's relative path, byte size, and SHA-256.
 
-`VerifiedEmbeddingPack::load` rejects missing files, symlinks, path traversal, wrong sizes, wrong hashes, duplicate paths, zero dimensions, and incomplete metadata. It derives both a pack-file fingerprint and an embedding identity used in index-generation metadata.
+The manifest reader rejects missing or symlinked manifest files, missing or
+symlinked artifacts, path traversal, wrong sizes or hashes, duplicate paths,
+incomplete metadata, zero dimensions, and any pack missing one of the five
+required model/tokenizer files.
 
-Example:
+Example identity for the selected baseline:
 
 ```json
 {
   "format_version": 1,
-  "id": "replace-with-selected-model",
-  "version": "pinned-version",
-  "dimension": 384,
+  "id": "BAAI/bge-small-zh-v1.5",
+  "version": "1.0.0-qdrant-46fbe35f",
+  "dimension": 512,
   "max_input_tokens": 512,
-  "preprocessing": "declared-preprocessor-v1",
-  "runtime": "onnx-cpu",
-  "license": "declared-model-license",
+  "preprocessing": "cls-normalized-v1",
+  "query_prefix": "为这个句子生成表示以用于检索相关文章：",
+  "runtime": "fastembed-8.0.0-ort-dynamic-cpu",
+  "license": "MIT",
   "files": [
     {
       "path": "model.onnx",
-      "sha256": "<64 lowercase hex characters>",
-      "size": 1
+      "sha256": "<sha256 of the pinned ONNX bytes>",
+      "size": 94781076
     }
   ]
 }
 ```
 
-## Remaining integration gate
+The actual manifest must list all five files. For the pinned revision above,
+the ONNX file SHA-256 is
+`1294ea4b6331115a353d81f96b85e8c8d7fdcc284453d5b2fab5b016230aad38`.
+The optional `query_prefix` is applied only to query embeddings, not passage
+embeddings; it is covered by the manifest hash and pack fingerprint.
 
-The default workspace does not add an ONNX runtime dependency merely to compile. The next implementation step must select and pin one multilingual model, run the model in the worker, and compare its acceptance-split results with the synthetic hashing baseline. Until that is built and measured, `VAL-03` and `ING-03` remain partial.
+## Build and runtime boundary
+
+The ONNX model executes only inside `lawkb-worker`. The default workspace and
+release do not compile `fastembed` or link ONNX Runtime into the CLI/desktop
+process. Build the opt-in worker:
+
+```powershell
+cargo build -p lawkb-worker --features fastembed-embeddings
+```
+
+Because this build uses ORT dynamic loading, install the official Microsoft
+ONNX Runtime 1.31.0 runtime library separately. Put `onnxruntime.dll` beside
+`lawkb-worker.exe` (or set `ORT_DYLIB_PATH` to its absolute path) before
+starting the worker.
+
+Build the normal worker and CLI too:
+
+```powershell
+cargo build -p lawkb-worker -p lawkb-cli
+```
+
+Enable the verified pack explicitly:
+
+```powershell
+lawkb-cli.exe --workspace .\data `
+  --embedding-pack D:\LegalModels\bge-small-zh-v1.5 `
+  index rebuild
+
+lawkb-cli.exe --workspace .\data index status
+lawkb-cli.exe --workspace .\data search "劳动合同解除通知期" --json
+```
+
+The equivalent environment-only setting for CLI or desktop is:
+
+```powershell
+$env:LAWKB_EMBEDDING_PACK = "D:\LegalModels\bge-small-zh-v1.5"
+```
+
+`--embedding-pack` takes precedence over the environment variable.
+
+## Worker behavior and limits
+
+- The app sends at most 32 input texts per worker job and batches them for
+  `fastembed`; the worker protocol accepts at most 512 texts, 8 MiB of input,
+  and a batch size of 1–128.
+- The worker verifies the pack once when it first loads that model root, then
+  keeps the loaded ONNX session in memory for later batches and queries. Keep a
+  pack directory immutable while a worker process is using it.
+- Vector count, dimension, finiteness, model identity, embedding fingerprint,
+  and pack fingerprint are checked before vectors enter an index generation.
+- Generation identity includes the model identity, dimension, runtime, pack
+  hash prefix, and tokenizer fingerprint. Switching model packs therefore
+  plans a different generation instead of silently mixing vector spaces.
+- If no pack is configured, `local-hash-char-ngram-v1` remains the default. If
+  a configured model is unavailable during search, or its identity/tokenizer
+  differs from the active generation, search never sends a mismatched vector
+  to LanceDB: it degrades explicitly to lexical-only with a notice. A failed
+  index build stays `pending` instead of publishing a partial or mixed
+  generation.
+
+## Remaining validation gates
+
+The selected pack still needs full acceptance-split quality measurements and
+P95 latency/disk/RAM measurements on the three target platforms. GPU execution
+providers, model download automation, model redistribution notices, and
+release packaging remain separate work; no model weights are bundled by this
+repository.
 

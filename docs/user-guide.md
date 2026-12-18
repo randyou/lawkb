@@ -78,6 +78,28 @@ lawkb --workspace .tmp/demo search "提示 合同 解除" `
 The output reports `Hybrid`, `ExactOnly`, or `LexicalOnly`. Dense-only
 neighbours are insufficient evidence and cannot pass the model-answer gate.
 
+### Optional semantic embedding pack
+
+The default build uses the local hashing embedder. To use the verified
+512-dimensional BGE Chinese model, build the optional worker feature and place
+the official ONNX Runtime 1.31.0 `onnxruntime.dll` beside `lawkb-worker.exe`
+(or set `ORT_DYLIB_PATH`):
+
+```powershell
+cargo build -p lawkb-worker --features fastembed-embeddings
+cargo build -p lawkb-cli
+
+lawkb-cli.exe --workspace .tmp\demo `
+  --embedding-pack D:\LegalModels\bge-small-zh-v1.5 index rebuild
+lawkb-cli.exe --workspace .tmp\demo `
+  --embedding-pack D:\LegalModels\bge-small-zh-v1.5 index status
+```
+
+`LAWKB_EMBEDDING_PACK` provides the same configuration for the CLI or desktop.
+Model weights are never committed or downloaded by `lawkb`. See
+[`embedding-model.md`](embedding-model.md) for the pinned model revision,
+manifest, license, and packaging boundary.
+
 ## Notes and Maintenance in Desktop
 
 Build on Windows with DXC:
