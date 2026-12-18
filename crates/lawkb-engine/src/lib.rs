@@ -1,6 +1,8 @@
 //! Deterministic, local-first knowledge engine.
 
 mod exact;
+#[cfg(test)]
+mod fault_acceptance;
 mod generations;
 pub mod model;
 pub mod notes;
