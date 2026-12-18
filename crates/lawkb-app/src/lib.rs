@@ -85,6 +85,15 @@ impl KbApp {
         self.search(&SearchRequest::new(query, limit, as_of)).await
     }
 
+    pub async fn search_now_all(&self, query: &str, limit: usize) -> Result<SearchOutcome> {
+        let as_of = time::OffsetDateTime::now_utc().date();
+        self.search(
+            &SearchRequest::new(query, limit, as_of)
+                .with_authority_filter(AuthorityFilter::IncludeAll),
+        )
+        .await
+    }
+
     pub fn show(&self, block_id: BlockRevisionId) -> Result<Option<StoredBlock>> {
         self.workspace.block(block_id)
     }

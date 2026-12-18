@@ -7,6 +7,12 @@ rust-version.workspace = true
 
 [dependencies]
 lawkb-app = { path = "../lawkb-app" }
+gpui-kit = { workspace = true, optional = true }
+tokio.workspace = true
+
+[features]
+default = []
+gpui-ui = ["dep:gpui-kit"]
 
 [lints]
 workspace = true
