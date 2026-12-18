@@ -151,7 +151,7 @@ fn markdown_heading(line: &str) -> Option<(usize, &str)> {
     (!title.is_empty()).then_some((level, title))
 }
 
-fn legal_heading(line: &str) -> Option<String> {
+pub(crate) fn legal_heading(line: &str) -> Option<String> {
     if !line.starts_with('第') {
         return None;
     }

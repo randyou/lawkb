@@ -1,4 +1,5 @@
 use serde::{Deserialize, Serialize};
+use std::path::Path;
 
 use crate::{GenerationId, ImportOutcome, KbApp, NewDocument, Result, TaskKind, TaskStatus};
 
@@ -37,6 +38,20 @@ impl KbApp {
         } else {
             self.import(document)?
         };
+        Ok(ImportIndexOutcome {
+            import,
+            index: self.resume_index().await?,
+        })
+    }
+
+    /// Imports a supported binary/markup file through the managed worker and
+    /// publishes or resumes the corresponding retrieval generation.
+    pub async fn import_file_and_index(
+        &mut self,
+        document: &NewDocument,
+        source_path: &Path,
+    ) -> Result<ImportIndexOutcome> {
+        let import = self.import_file_with_worker(document, source_path)?;
         Ok(ImportIndexOutcome {
             import,
             index: self.resume_index().await?,

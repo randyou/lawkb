@@ -21,8 +21,8 @@ Working on `main`:
 Important limits:
 
 - `LocalHashEmbedding` is a deterministic offline character-n-gram baseline. It exercises the real hybrid pipeline but is not the final semantic embedding model.
-- CLI import accepts UTF-8 `.md` and `.txt` only. The optional `import-corpus` adapter reads a locally prepared `china-laws` checkout without downloading or redistributing it.
-- There is no source sync, credential UI, persistent Q&A, PDF/OCR pipeline, or production model pack yet.
+- CLI import accepts UTF-8 `.md`/`.txt`, `.docx`, and `.html`/`.htm`. DOCX/HTML extraction runs in the isolated worker with bounded ZIP/input resources and preserves the original bytes as the authority object; see [the parsing guide](docs/document-parsing.md). The optional `import-corpus` adapter reads a locally prepared `china-laws` checkout without downloading or redistributing it.
+- There is no source sync, credential UI, persistent Q&A, PDF text-layer/OCR pipeline, or production model pack yet.
 - GPUI is opt-in because it is a large native build. Windows shader compilation needs an FXC-compatible compiler; DXC works when exposed through `GPUI_FXC_PATH`. Other platforms use their native GPUI prerequisites.
 
 ## Quick Start

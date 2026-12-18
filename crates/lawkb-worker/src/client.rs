@@ -1,6 +1,6 @@
 use std::ffi::OsString;
 use std::io::{BufRead, BufReader, Write};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, Command, Stdio};
 use std::sync::{Arc, Mutex, mpsc};
 use std::thread;
@@ -8,6 +8,7 @@ use std::time::{Duration, Instant};
 
 use thiserror::Error;
 
+use crate::document::ParsedFile;
 use crate::embedded::GenerationResult;
 use crate::embedding::EmbeddingResult;
 use crate::parser::ParsedDocument;
@@ -164,6 +165,109 @@ impl WorkerClient {
                     Ok(Ok(ServerFrame::Success {
                         job_id: id, result, ..
                     })) if id == job_id => return Ok(result),
+                    Ok(Ok(ServerFrame::Error {
+                        job_id: id,
+                        code,
+                        message,
+                        ..
+                    })) if id.as_deref() == Some(job_id.as_str()) || id.is_none() => {
+                        return Err(WorkerClientError::Rejected { code, message });
+                    }
+                    Ok(Ok(ServerFrame::Cancelled { job_id: id, .. })) if id == job_id => {
+                        return Err(WorkerClientError::Cancelled);
+                    }
+                    Ok(Ok(_)) | Err(mpsc::RecvTimeoutError::Timeout) => {}
+                    Ok(Err(message)) => {
+                        self.kill();
+                        if allow_crash_retry {
+                            allow_crash_retry = false;
+                            self.force_restart();
+                            break;
+                        }
+                        return Err(WorkerClientError::Protocol(message));
+                    }
+                    Err(mpsc::RecvTimeoutError::Disconnected) => {
+                        self.kill();
+                        if allow_crash_retry {
+                            allow_crash_retry = false;
+                            self.force_restart();
+                            break;
+                        }
+                        return Err(WorkerClientError::Disconnected);
+                    }
+                }
+            }
+        }
+    }
+
+    /// Extracts and parses a supported local file inside the worker, retrying
+    /// once if the worker dies before returning a result.
+    pub fn parse_file<F>(
+        &mut self,
+        path: &Path,
+        timeout: Duration,
+        mut cancelled: F,
+    ) -> Result<ParsedFile, WorkerClientError>
+    where
+        F: FnMut() -> bool,
+    {
+        let mut allow_crash_retry = true;
+        loop {
+            self.ensure_alive()?;
+            let job_id = self.next_job_id.to_string();
+            self.next_job_id = self.next_job_id.saturating_add(1);
+            let frame = ClientFrame::ParseFile {
+                protocol_version: PROTOCOL_VERSION,
+                job_id: job_id.clone(),
+                path: path.to_string_lossy().into_owned(),
+            };
+            if let Err(error) = self.write_frame(&frame) {
+                if allow_crash_retry {
+                    allow_crash_retry = false;
+                    self.force_restart();
+                    continue;
+                }
+                return Err(error);
+            }
+            let deadline = Instant::now() + timeout;
+            loop {
+                if cancelled() {
+                    let _ = self.write_frame(&ClientFrame::Cancel {
+                        protocol_version: PROTOCOL_VERSION,
+                        job_id: job_id.clone(),
+                    });
+                    let cancel_deadline = Instant::now() + Duration::from_secs(2);
+                    loop {
+                        match recv_until(&self.receiver, cancel_deadline) {
+                            Ok(ServerFrame::Cancelled { job_id: id, .. }) if id == job_id => {
+                                return Err(WorkerClientError::Cancelled);
+                            }
+                            Ok(_) => {}
+                            Err(_) => {
+                                self.kill();
+                                return Err(WorkerClientError::Cancelled);
+                            }
+                        }
+                    }
+                }
+                let now = Instant::now();
+                if now >= deadline {
+                    self.kill();
+                    return Err(WorkerClientError::Timeout(timeout));
+                }
+                let wait = (deadline - now).min(Duration::from_millis(25));
+                match self.receiver.recv_timeout(wait) {
+                    Ok(Ok(ServerFrame::FileSuccess {
+                        job_id: id,
+                        result,
+                        source_sha256,
+                        ..
+                    })) if id == job_id => {
+                        return Ok(ParsedFile {
+                            document: result,
+                            source_sha256,
+                        });
+                    }
                     Ok(Ok(ServerFrame::Error {
                         job_id: id,
                         code,

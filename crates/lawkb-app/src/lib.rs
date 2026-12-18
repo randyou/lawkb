@@ -4,6 +4,7 @@ use std::path::Path;
 use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
 
 mod answer;
 mod embedding;
@@ -33,6 +34,7 @@ use lawkb_worker::{ErrorCode, WorkerClient, WorkerClientError};
 pub use pipeline::{ImportIndexOutcome, IndexDisposition};
 
 const WORKER_TIMEOUT: Duration = Duration::from_secs(30);
+const DOCUMENT_WORKER_TIMEOUT: Duration = Duration::from_secs(120);
 
 /// Stable facade used by both GPUI and CLI.
 pub struct KbApp {
@@ -126,6 +128,59 @@ impl KbApp {
         let mut normalized = document.clone();
         normalized.parser_version = parsed.parser_version;
         self.workspace.import_parsed_document(&normalized, &blocks)
+    }
+
+    /// Extracts and parses a supported local document through the managed
+    /// worker while preserving the original file bytes as the authority object.
+    pub fn import_file_with_worker(
+        &mut self,
+        document: &NewDocument,
+        source_path: &Path,
+    ) -> Result<ImportOutcome> {
+        if self.worker.is_none() {
+            self.worker = Some(WorkerClient::spawn_default().map_err(worker_error)?);
+        }
+        let worker = self
+            .worker
+            .as_mut()
+            .ok_or_else(|| KbError::WorkerFailed("worker client was not initialized".into()))?;
+        let canonical_path = source_path.canonicalize().map_err(|error| {
+            KbError::InvalidInput(format!("cannot resolve source file: {error}"))
+        })?;
+        let parsed = worker
+            .parse_file(&canonical_path, DOCUMENT_WORKER_TIMEOUT, || false)
+            .map_err(worker_error)?;
+        let source_bytes = std::fs::read(&canonical_path).map_err(|error| {
+            KbError::WorkerFailed(format!(
+                "source file could not be re-read after extraction: {error}"
+            ))
+        })?;
+        let actual_sha256 = hex::encode(Sha256::digest(&source_bytes));
+        if actual_sha256 != parsed.source_sha256 {
+            return Err(KbError::InvalidInput(
+                "source file changed during extraction; retry import".into(),
+            ));
+        }
+        let blocks = parsed
+            .document
+            .blocks
+            .into_iter()
+            .map(|block| ParsedBlockInput {
+                ordinal: block.ordinal,
+                title: block.title,
+                text: block.text,
+                unit_key: block.unit_key,
+            })
+            .collect::<Vec<_>>();
+        let mut normalized = document.clone();
+        normalized.text = blocks
+            .iter()
+            .map(|block| block.text.as_str())
+            .collect::<Vec<_>>()
+            .join("\n\n");
+        normalized.parser_version = parsed.document.parser_version;
+        self.workspace
+            .import_parsed_document_bytes(&normalized, &source_bytes, &blocks)
     }
 
     pub async fn rebuild_index(&mut self) -> Result<GenerationId> {

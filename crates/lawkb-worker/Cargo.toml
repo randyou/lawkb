@@ -13,6 +13,9 @@ sha2.workspace = true
 hex.workspace = true
 llama-cpp-2 = { workspace = true, optional = true }
 fastembed = { workspace = true, optional = true }
+zip = { version = "=9.10.0", default-features = false, features = ["deflate"] }
+roxmltree = "0.20"
+html2text = "0.17.4"
 
 [features]
 default = []
