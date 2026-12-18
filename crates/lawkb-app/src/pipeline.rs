@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 
-use crate::{GenerationId, ImportOutcome, KbApp, NewDocument, Result};
+use crate::{GenerationId, ImportOutcome, KbApp, NewDocument, Result, TaskKind, TaskStatus};
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 pub struct ImportIndexOutcome {
@@ -60,19 +60,43 @@ impl KbApp {
             });
         }
 
+        let task_key = format!("index_build:{planned}");
+        let mut task = self
+            .workspace
+            .enqueue_task(TaskKind::IndexBuild, &task_key)?;
+        if matches!(task.status, TaskStatus::Failed | TaskStatus::Cancelled) {
+            task = self.workspace.retry_task(task.id)?;
+        }
+        if task.status == TaskStatus::Succeeded {
+            return Ok(IndexDisposition::Pending {
+                generation_id: planned,
+                reason: "index task is already succeeded but no matching active generation exists"
+                    .into(),
+            });
+        }
+        if task.status == TaskStatus::Queued {
+            task = self.workspace.start_task(task.id)?;
+        }
+
         match self
             .workspace
             .rebuild_hybrid_generation(planned, self.embedding.as_ref())
             .await
         {
-            Ok(generation_id) => Ok(IndexDisposition::Published {
-                generation_id,
-                reused_existing: false,
-            }),
-            Err(error) => Ok(IndexDisposition::Pending {
-                generation_id: planned,
-                reason: error.to_string(),
-            }),
+            Ok(generation_id) => {
+                self.workspace.succeed_task(task.id)?;
+                Ok(IndexDisposition::Published {
+                    generation_id,
+                    reused_existing: false,
+                })
+            }
+            Err(error) => {
+                self.workspace.fail_task(task.id, &error.to_string())?;
+                Ok(IndexDisposition::Pending {
+                    generation_id: planned,
+                    reason: error.to_string(),
+                })
+            }
         }
     }
 }
@@ -164,6 +188,10 @@ mod tests {
                 reused_existing: true,
             }
         );
+        let tasks = app.tasks().unwrap();
+        assert_eq!(tasks.len(), 1);
+        assert_eq!(tasks[0].kind, TaskKind::IndexBuild);
+        assert_eq!(tasks[0].status, TaskStatus::Succeeded);
     }
 
     #[tokio::test]
@@ -192,6 +220,14 @@ mod tests {
             IndexDisposition::Published { .. } => panic!("failure injection unexpectedly indexed"),
         };
         assert!(failing.index_status().unwrap().is_none());
+        let failed_task = failing.tasks().unwrap().remove(0);
+        assert_eq!(failed_task.status, TaskStatus::Failed);
+        assert!(
+            failed_task
+                .error
+                .unwrap()
+                .contains("injected model failure")
+        );
         drop(failing);
 
         fail.store(false, Ordering::SeqCst);
@@ -211,5 +247,10 @@ mod tests {
             }
         );
         assert_eq!(recovered.index_status().unwrap().unwrap().id, planned);
+        let recovered_tasks = recovered.tasks().unwrap();
+        assert_eq!(recovered_tasks.len(), 1);
+        assert_eq!(recovered_tasks[0].id, failed_task.id);
+        assert_eq!(recovered_tasks[0].status, TaskStatus::Succeeded);
+        assert!(recovered_tasks[0].error.is_none());
     }
 }
