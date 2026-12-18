@@ -11,8 +11,8 @@ pub use answer::{
 use lawkb_engine::retrieval::LocalHashEmbedding;
 pub use lawkb_engine::{
     AuthorityFilter, AuthorityStatus, BackupOutcome, BlockRevisionId, GenerationId, GenerationInfo,
-    ImportOutcome, KbError, NewDocument, ParsedBlockInput, RestoreOutcome, Result, RetrievalMode,
-    SearchOutcome, SearchRequest, SourceKind, StoredBlock, Workspace,
+    ImportOutcome, KbError, LegalVersionId, NewDocument, ParsedBlockInput, RestoreOutcome, Result,
+    RetrievalMode, SearchOutcome, SearchRequest, SourceKind, StoredBlock, Workspace,
 };
 pub use lawkb_llm::{ChatBackend, ChatCompletionClient, ModelProfile, OutboundDataClass};
 pub use lawkb_llm::{StreamEvent, Usage};

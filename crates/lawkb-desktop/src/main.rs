@@ -6,7 +6,9 @@ mod service;
 mod view;
 
 #[cfg(feature = "gpui-ui")]
-use gpui_kit::*;
+use gpui_kit::{
+    AppContext as _, TaskExt as _, WindowOptions, application, assets, init, open_window,
+};
 #[cfg(feature = "gpui-ui")]
 use view::DesktopView;
 
