@@ -7,7 +7,7 @@ Spec: [最小个人法律知识库架构设计 v0.2](../docs/architecture/minima
 
 ## Audit Snapshot — 2026-12-19
 
-审计基线：`main` / `76ccdbc`（包含第十波真实嵌入与文档解析集成）。  
+审计基线：`main` / `ff3f91a`（包含第十一波 PDF 文本层与真实语料评测集成）。  
 状态图例：`[x]` 当前 v0.1 基线完成；`[~]` 部分完成；`[ ]` 尚未开始。  
 此矩阵是任务总体状态；下面卡片中原始验收复选框用于记录完整验收细节，不替代本审计结论。
 
@@ -20,6 +20,8 @@ Spec: [最小个人法律知识库架构设计 v0.2](../docs/architecture/minima
 - **检索硬过滤**：SQLite v4 与 LanceDB generation 同步保存并过滤 `source_kind/source_id/jurisdiction/tags`，CLI 支持 include/exclude；合成验收 top-5 过滤违规 `7 → 0`，acceptance MRR `0.625 → 0.708`，见 `reports/eval/synthetic-filtered-baseline-summary.md`。
 - **真实中文语义嵌入**：`BAAI/bge-small-zh-v1.5` / Qdrant MIT ONNX 包（固定 revision 与 SHA-256）已通过 worker 批量嵌入、512 维 generation 指纹和两条口语改写烟测；默认构建不链接 ONNX，模型缺失/指纹不一致时显式降级为 BM25；见 `reports/acceptance/real-embedding-smoke.md`。
 - **离线 DOCX/HTML 解析**：managed worker 安全提取段落、标题、换行和表格文本，原文件字节继续作为 SHA-256 权威对象；拒绝损坏包、压缩炸弹、路径穿越和超限输入。`docling.rs` 因依赖膨胀被本轮最小方案否决，PDF/OCR 仍明确未完成；见 `reports/acceptance/document-parsing-smoke.md`。
+- **PDF 文本层**：worker 内纯 Rust `pdf-extract` 解析文本层/ToUnicode，保留原 PDF 为权威对象，限制对象/页/流解压/字符数并捕获解析 panic；加密、损坏、无文本层与不支持 filter 均明确失败，未实现 OCR；见 `reports/acceptance/pdf-text-smoke.md`。
+- **真实法规开发评测**：新增 `tools/run_real_corpus_eval.py` 与 12 条不复制法规正文的查询清单；4 部国家法律、1834 块烟测中，BGE MRR `0.939`（hash `0.818`）、Hit@3/5 `1.0`，过滤违规 `0`，但无答案成功 `0`、BGE 冷启动 P95 `4.19s`，仍不是发布验收集；见 `docs/real-corpus-evaluation.md`。
 
 本波没有把任何部分完成节点整体上调为完成：正式语义模型、文档解析、真实法律语料质量/性能、跨平台原生发行和签名仍未闭合。
 
@@ -63,21 +65,21 @@ Spec: [最小个人法律知识库架构设计 v0.2](../docs/architecture/minima
 
 | ID | 已有 | 尚缺 |
 |---|---|---|
-| VAL-03 | hashing baseline、BGE 中文 MIT 模型包哈希/许可校验、fastembed/ORT 适配和真实 worker 烟测已验证 | PDF/OCR、三平台离线资源包、真实法律验收集对比与发行许可清单 |
-| ING-02 | plain text/Markdown 层级解析；worker 内 DOCX/HTML 提取、表格文本、原字节保留与解压安全边界已验证 | PDF 文本层/OCR、完整父子结构、桌面文件选择、人工修正 UI |
+| VAL-03 | hashing baseline、BGE 中文 MIT 模型包哈希/许可校验、fastembed/ORT 适配、真实 worker 烟测与真实法规开发对照已验证 | 冻结真实法律验收集、布局/OCR、三平台离线资源包与发行许可清单 |
+| ING-02 | plain text/Markdown 层级解析；worker 内 DOCX/HTML/PDF 文本层提取、表格文本、原字节保留与解压安全边界已验证 | OCR/复杂 PDF 布局、完整父子结构、桌面文件选择、人工修正 UI |
 | ING-03 | 256 维 hashing fallback；真实 BGE worker 批量嵌入、模型指纹、取消/失败处理与不匹配降级已验证 | 真实法律验收集质量增益、三平台 runtime 打包与 P95 性能验收 |
 | EMB-01 | 默认关闭的 feature、generate 协议/manifest、取消与 16 个 worker 测试；Windows GNU 特性编译/clippy/真实 GGUF 流式烟测已通过 | MSVC/macOS/Linux 原生验证、通用 chat template、发布包体与取消/崩溃跨平台矩阵；默认发行仍不启用 |
 | REL-01 | 三平台核心 CI 全通过；Windows GPUI+DXC 构建/启动；release manifest fail-closed 校验；Windows 本地已验证真实内嵌 GGUF 与 BGE/ORT 资源路径 | macOS/Linux 原生 GPUI 实机验证、正式模型/OCR 资源包、签名/离线安装器与 DLL/许可分发清单 |
-| REL-02 | 单元、协议、备份、隐私、合成评测已通过；新增 6 个跨进程故障/租约场景、DeepSeek 同意/流式烟测、元数据硬过滤零违规基线、BGE 口语召回与 DOCX/HTML 烟测 | 真实法律语料质量与无答案/拒绝回答基准、真实语料性能 p50/p95、断电/文件系统故障与三平台结果归档 |
+| REL-02 | 单元、协议、备份、隐私、合成评测已通过；新增 6 个跨进程故障/租约场景、DeepSeek 同意/流式烟测、元数据硬过滤零违规、DOCX/HTML/PDF 烟测与真实法规开发评测 | 冻结真实法律验收集与无答案/拒绝回答校准、桌面常驻 P95、断电/文件系统故障与三平台结果归档 |
 | REL-03 | 用户指南、限制与回退手册、发行检查清单已落地 | 最终模型/三平台证据填入后的正式 v0.1 Release Notes 与签名发行 |
 
 ### 尚未开始：0 / 38
 
-当前清单中已无完全未开始的节点。下一阶段不再是打开新节点，而是关闭 15 个部分完成节点的缺口，优先处理真实语料/语义模型、检索过滤和跨平台发行。
+当前清单中已无完全未开始的节点。下一阶段不再是打开新节点，而是关闭 7 个部分完成节点的缺口，优先处理无答案校准、冻结真实法律验收集、跨平台原生发行和签名/离线包。
 
 ### 已运行但未通过产品门槛的指标
 
-原始基线见 `reports/eval/synthetic-baseline-summary.md`；硬过滤后见 `reports/eval/synthetic-filtered-baseline-summary.md`：acceptance MRR `0.708333`、Hit@1 `0.666667`、Hit@5 `0.833333`、过滤违规 `0`、空查询成功率 `0`。过滤缺口已闭合，但检索质量仍未达到发布门槛；EVA-02 的“完成”只表示评测及结论已归档。
+原始基线见 `reports/eval/synthetic-baseline-summary.md`；硬过滤后见 `reports/eval/synthetic-filtered-baseline-summary.md`：acceptance MRR `0.708333`、Hit@1 `0.666667`、Hit@5 `0.833333`、过滤违规 `0`、空查询成功率 `0`。真实法规开发烟测见 `reports/eval/china-laws-development-smoke-summary.md`：hash → BGE 的 MRR 为 `0.818 → 0.939`、Hit@5 `0.818 → 1.0`、过滤违规均 `0`，但无答案成功仍 `0`。过滤缺口已闭合；检索质量与拒绝回答仍未达到发布门槛，EVA-02 的“完成”只表示评测及结论已归档。
 
 ## Ordered Index
 
