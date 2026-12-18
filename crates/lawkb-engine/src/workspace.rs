@@ -1789,6 +1789,9 @@ mod tests {
             )
             .await;
         assert!(matches!(invalid, Err(KbError::InvalidInput(_))));
+    }
+
+    #[tokio::test]
     async fn mismatched_embedding_model_degrades_without_querying_vector_column() {
         let directory = tempdir().unwrap();
         let mut workspace = Workspace::open(directory.path()).unwrap();
