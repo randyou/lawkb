@@ -199,7 +199,7 @@ mod backend {
         let mut context = model
             .new_context(&backend, context_params)
             .map_err(|error| EmbeddedError::Backend(error.to_string()))?;
-        let mut tokens = model
+        let tokens = model
             .vocab()
             .tokenize(request.prompt.as_bytes(), true, true);
         if tokens.is_empty() {
@@ -264,7 +264,6 @@ mod backend {
                 .map_err(|error| EmbeddedError::Backend(error.to_string()))?;
             position = position.saturating_add(1);
         }
-        tokens.clear();
         Ok(GenerationResult {
             model_id: manifest.model_id.clone(),
             text: generated,
