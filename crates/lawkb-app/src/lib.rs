@@ -56,7 +56,8 @@ impl KbApp {
         })
     }
 
-    pub fn open_with_embedding(
+    #[cfg(test)]
+    pub(crate) fn open_with_embedding(
         root: impl AsRef<Path>,
         embedding: Box<dyn EmbeddingModel + Send + Sync>,
     ) -> Result<Self> {

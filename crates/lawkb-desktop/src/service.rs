@@ -6,10 +6,9 @@ use std::sync::mpsc::{self, Sender};
 use std::thread;
 
 use lawkb_app::{
-    AnswerError, AnswerEvent, AnswerRequest, AuthorityStatus, BlockRevisionId, ChatBackend,
-    ChatCompletionClient, CleanupReport, ConsentGrant, GenerationId, ImportOutcome, KbApp,
-    MaintenanceSnapshot, ModelProfile, NewDocument, Note, NoteId, RecoveryReport, SearchOutcome,
-    SourceKind, StoredBlock,
+    AnswerError, AnswerEvent, AnswerRequest, AuthorityStatus, BlockRevisionId, CleanupReport,
+    ConsentGrant, GenerationId, ImportOutcome, KbApp, MaintenanceSnapshot, ModelProfile,
+    NewDocument, Note, NoteId, RecoveryReport, SearchOutcome, SourceKind, StoredBlock,
 };
 use tokio::sync::mpsc::{UnboundedReceiver, unbounded_channel};
 
@@ -381,13 +380,6 @@ fn stream_answer(
         }
     };
     let consent = ConsentGrant::grant(&profile);
-    let backend = match ChatCompletionClient::new(profile) {
-        Ok(backend) => backend,
-        Err(error) => {
-            send_failed(error.to_string());
-            return;
-        }
-    };
     let request = AnswerRequest::new(command.question, command.evidence_limit);
     let (answer_tx, mut answer_rx) = unbounded_channel::<AnswerEvent>();
     let forward = async {
@@ -400,7 +392,7 @@ fn stream_answer(
             }
         }
     };
-    let answer = app.answer(request, &consent, &backend as &dyn ChatBackend, answer_tx);
+    let answer = app.answer_with_profile(request, &consent, profile, answer_tx);
     let (result, ()) = runtime.block_on(async { tokio::join!(answer, forward) });
     if let Err(error) = result {
         let message = match error {

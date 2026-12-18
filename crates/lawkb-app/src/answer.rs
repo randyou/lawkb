@@ -121,6 +121,19 @@ pub enum AnswerError {
 }
 
 impl KbApp {
+    /// Runs the consent-gated answer flow with a normalized profile while
+    /// keeping HTTP/provider construction inside the application facade.
+    pub async fn answer_with_profile(
+        &self,
+        request: AnswerRequest,
+        consent: &ConsentGrant,
+        profile: ModelProfile,
+        events: mpsc::UnboundedSender<AnswerEvent>,
+    ) -> Result<AnswerOutcome, AnswerError> {
+        let backend = lawkb_llm::ChatCompletionClient::new(profile)?;
+        self.answer(request, consent, &backend, events).await
+    }
+
     /// Streams a model draft grounded only in evidence from this application's
     /// current hybrid index. No network client is called unless consent matches
     /// the supplied profile exactly.
