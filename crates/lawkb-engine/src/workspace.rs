@@ -1,6 +1,7 @@
 use std::collections::HashSet;
 use std::fs::{self, File, OpenOptions};
 use std::path::{Path, PathBuf};
+use std::sync::{Mutex, OnceLock};
 
 use fs2::FileExt;
 use rusqlite::{Connection, OptionalExtension, params};
@@ -25,6 +26,7 @@ use crate::store;
 
 const DEFAULT_DB_NAME: &str = "library.sqlite3";
 const LOCK_NAME: &str = "library.lock";
+static PROCESS_WRITERS: OnceLock<Mutex<HashSet<PathBuf>>> = OnceLock::new();
 
 type ActiveGenerationRow = (
     String,
@@ -45,6 +47,15 @@ pub struct Workspace {
     _writer_lock: File,
 }
 
+impl Drop for Workspace {
+    fn drop(&mut self) {
+        if let Ok(mut writers) = process_writers().lock() {
+            writers.remove(&self.root);
+        }
+        let _ = FileExt::unlock(&self._writer_lock);
+    }
+}
+
 impl Workspace {
     pub fn open(root: impl AsRef<Path>) -> Result<Self> {
         let root = root.as_ref().to_path_buf();
@@ -52,6 +63,7 @@ impl Workspace {
         for directory in ["objects", "index", "cache", "models"] {
             fs::create_dir_all(root.join(directory)).map_err(io)?;
         }
+        let root = fs::canonicalize(&root).map_err(io)?;
 
         let lock_path = root.join(LOCK_NAME);
         let lock = OpenOptions::new()
@@ -62,14 +74,34 @@ impl Workspace {
             .open(&lock_path)
             .map_err(io)?;
         lock.try_lock_exclusive().map_err(|error| {
-            if error.kind() == std::io::ErrorKind::WouldBlock {
+            if error.kind() == std::io::ErrorKind::WouldBlock || error.raw_os_error() == Some(33) {
                 KbError::WorkspaceBusy(format!("another writer owns {}", root.display()))
             } else {
                 io(error)
             }
         })?;
+        let registered = process_writers()
+            .lock()
+            .map_err(|_| KbError::Storage("writer registry lock is poisoned".into()))?
+            .insert(root.clone());
+        if !registered {
+            let _ = FileExt::unlock(&lock);
+            return Err(KbError::WorkspaceBusy(format!(
+                "another writer in this process owns {}",
+                root.display()
+            )));
+        }
 
-        let connection = store::open_database(&root.join(DEFAULT_DB_NAME))?;
+        let connection = match store::open_database(&root.join(DEFAULT_DB_NAME)) {
+            Ok(connection) => connection,
+            Err(error) => {
+                if let Ok(mut writers) = process_writers().lock() {
+                    writers.remove(&root);
+                }
+                let _ = FileExt::unlock(&lock);
+                return Err(error);
+            }
+        };
         Ok(Self {
             root,
             connection,
@@ -741,6 +773,10 @@ impl Workspace {
     }
 }
 
+fn process_writers() -> &'static Mutex<HashSet<PathBuf>> {
+    PROCESS_WRITERS.get_or_init(|| Mutex::new(HashSet::new()))
+}
+
 fn row_to_stored_block(row: &rusqlite::Row<'_>) -> rusqlite::Result<StoredBlock> {
     Ok(StoredBlock {
         block_id: BlockRevisionId::from_str_checked(&row.get::<_, String>(0)?)?,
@@ -1104,6 +1140,23 @@ mod tests {
         assert!(second.duplicate);
         assert_eq!(second.version_id, first.version_id);
         assert_eq!(reopened.library_revision().unwrap(), 1);
+    }
+
+    #[test]
+    fn second_writer_is_rejected_and_lock_is_released_on_drop() {
+        let directory = tempdir().unwrap();
+        let first = Workspace::open(directory.path()).unwrap();
+
+        let second = Workspace::open(directory.path());
+        match second {
+            Err(KbError::WorkspaceBusy(_)) => {}
+            Err(other) => panic!("expected WorkspaceBusy, got {other}"),
+            Ok(_) => panic!("second writer unexpectedly opened the same workspace"),
+        }
+
+        drop(first);
+        let reopened = Workspace::open(directory.path()).unwrap();
+        assert_eq!(reopened.library_revision().unwrap(), 0);
     }
 
     #[test]
