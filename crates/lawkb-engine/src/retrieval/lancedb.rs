@@ -4,6 +4,7 @@ use std::sync::Arc;
 
 use futures::TryStreamExt;
 use lance_index::scalar::FullTextSearchQuery;
+use lancedb::DistanceType;
 use lancedb::arrow::arrow_array::types::Float32Type;
 use lancedb::arrow::arrow_array::{FixedSizeListArray, Float32Array, RecordBatch, StringArray};
 use lancedb::arrow::arrow_schema::{DataType, Field, Schema};
@@ -26,7 +27,18 @@ pub(crate) struct RawHit {
     pub block_id: BlockRevisionId,
     pub lexical_rank: Option<usize>,
     pub dense_rank: Option<usize>,
+    pub dense_similarity: Option<f64>,
     pub fused_score: Option<f64>,
+}
+
+pub(crate) struct HybridHits {
+    pub hits: Vec<RawHit>,
+    pub dense_anchor_similarity: Option<f64>,
+}
+
+struct DenseCandidate {
+    rank: usize,
+    similarity: Option<f64>,
 }
 
 pub(crate) struct TableProbe {
@@ -219,7 +231,7 @@ pub(crate) async fn hybrid_search(
     limit: usize,
     model: &dyn EmbeddingModel,
     filter: Option<&str>,
-) -> Result<Vec<RawHit>> {
+) -> Result<HybridHits> {
     let db = connect_index(index_root).await?;
     let table = db
         .open_table(table_name)
@@ -256,6 +268,7 @@ pub(crate) async fn hybrid_search(
     let vector_batches = vector_query
         .nearest_to(query_vector.as_slice())
         .map_err(retrieval)?
+        .distance_type(DistanceType::Cosine)
         .limit(candidate_limit)
         .execute()
         .await
@@ -263,7 +276,11 @@ pub(crate) async fn hybrid_search(
         .try_collect::<Vec<_>>()
         .await
         .map_err(retrieval)?;
-    let dense_map = ids_to_ranks(&vector_batches)?;
+    let dense_map = dense_candidates(&vector_batches)?;
+    let dense_anchor_similarity = dense_map
+        .values()
+        .find(|candidate| candidate.rank == 1)
+        .and_then(|candidate| candidate.similarity);
 
     let mut hybrid_query = table.query();
     if let Some(filter) = filter {
@@ -273,6 +290,7 @@ pub(crate) async fn hybrid_search(
         .full_text_search(full_text)
         .nearest_to(query_vector.as_slice())
         .map_err(retrieval)?
+        .distance_type(DistanceType::Cosine)
         .rerank(Arc::new(RRFReranker::default()))
         .limit(candidate_limit)
         .execute_hybrid(QueryExecutionOptions::default())
@@ -296,10 +314,12 @@ pub(crate) async fn hybrid_search(
             if !seen.insert(block_id) {
                 continue;
             }
+            let dense = dense_map.get(&block_id);
             hits.push(RawHit {
                 block_id,
                 lexical_rank: lexical_map.get(&block_id).copied(),
-                dense_rank: dense_map.get(&block_id).copied(),
+                dense_rank: dense.map(|candidate| candidate.rank),
+                dense_similarity: dense.and_then(|candidate| candidate.similarity),
                 fused_score: Some(scores.map_or_else(
                     || {
                         let rank = u32::try_from(position).map_or(f64::from(u32::MAX), f64::from);
@@ -324,7 +344,10 @@ pub(crate) async fn hybrid_search(
             .then_with(|| left.block_id.cmp(&right.block_id))
     });
     hits.truncate(limit);
-    Ok(hits)
+    Ok(HybridHits {
+        hits,
+        dense_anchor_similarity,
+    })
 }
 
 pub(crate) async fn lexical_search(
@@ -369,6 +392,7 @@ pub(crate) async fn lexical_search(
                     block_id,
                     lexical_rank: Some(hits.len() + 1),
                     dense_rank: None,
+                    dense_similarity: None,
                     fused_score: None,
                 });
                 if hits.len() >= limit {
@@ -397,6 +421,36 @@ fn ids_to_ranks(batches: &[RecordBatch]) -> Result<HashMap<BlockRevisionId, usiz
         }
     }
     Ok(ranks)
+}
+
+fn dense_candidates(batches: &[RecordBatch]) -> Result<HashMap<BlockRevisionId, DenseCandidate>> {
+    let mut candidates = HashMap::new();
+    let mut next_rank = 1;
+    for batch in batches {
+        let ids = string_column(batch, "id")?;
+        let distances = batch
+            .column_by_name("_distance")
+            .and_then(|column| column.as_any().downcast_ref::<Float32Array>());
+        for row in 0..batch.num_rows() {
+            let block_id = ids.value(row).parse::<BlockRevisionId>().map_err(|error| {
+                KbError::RetrievalUnavailable(format!("invalid block id in index: {error}"))
+            })?;
+            let similarity = distances.and_then(|values| {
+                let distance = f64::from(values.value(row));
+                distance
+                    .is_finite()
+                    .then(|| (1.0 - distance).clamp(-1.0, 1.0))
+            });
+            candidates
+                .entry(block_id)
+                .or_insert_with(|| DenseCandidate {
+                    rank: next_rank,
+                    similarity,
+                });
+            next_rank += 1;
+        }
+    }
+    Ok(candidates)
 }
 
 fn string_column<'a>(batch: &'a RecordBatch, name: &str) -> Result<&'a StringArray> {

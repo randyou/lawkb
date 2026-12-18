@@ -146,7 +146,59 @@ def load_results(
                     raise EvalError(
                         f"{item_label}: tags must be an array of non-empty strings"
                     )
-                normalized_ranked.append({"ids": set(ids.values()), "tags": set(tags)})
+                dense_rank = item.get("dense_rank")
+                if dense_rank is not None and (
+                    isinstance(dense_rank, bool)
+                    or not isinstance(dense_rank, int)
+                    or dense_rank <= 0
+                ):
+                    raise EvalError(
+                        f"{item_label}: dense_rank must be a positive integer"
+                    )
+                lexical_rank = item.get("lexical_rank")
+                if lexical_rank is not None and (
+                    isinstance(lexical_rank, bool)
+                    or not isinstance(lexical_rank, int)
+                    or lexical_rank <= 0
+                ):
+                    raise EvalError(
+                        f"{item_label}: lexical_rank must be a positive integer"
+                    )
+                dense_similarity = item.get("dense_similarity")
+                if dense_similarity is not None and (
+                    isinstance(dense_similarity, bool)
+                    or not isinstance(dense_similarity, (int, float))
+                    or not math.isfinite(dense_similarity)
+                ):
+                    raise EvalError(
+                        f"{item_label}: dense_similarity must be a finite number"
+                    )
+                fused_score = item.get("fused_score")
+                if fused_score is not None and (
+                    isinstance(fused_score, bool)
+                    or not isinstance(fused_score, (int, float))
+                    or not math.isfinite(fused_score)
+                ):
+                    raise EvalError(
+                        f"{item_label}: fused_score must be a finite number"
+                    )
+                normalized_ranked.append(
+                    {
+                        "ids": set(ids.values()),
+                        "tags": set(tags),
+                        "exact_match": bool(item.get("exact_match", False)),
+                        "lexical_rank": lexical_rank,
+                        "dense_rank": dense_rank,
+                        "dense_similarity": (
+                            float(dense_similarity)
+                            if dense_similarity is not None
+                            else None
+                        ),
+                        "fused_score": (
+                            float(fused_score) if fused_score is not None else None
+                        ),
+                    }
+                )
             latency = payload.get("latency_ms")
             if latency is not None and (
                 isinstance(latency, bool)
@@ -157,9 +209,24 @@ def load_results(
                 raise EvalError(
                     f"{system_label}: latency_ms must be a non-negative finite number"
                 )
+            evidence_status = payload.get("evidence_status")
+            if evidence_status is not None and evidence_status not in {
+                "sufficient",
+                "insufficient",
+            }:
+                raise EvalError(
+                    f"{system_label}: evidence_status must be sufficient or insufficient"
+                )
+            notices = payload.get("notices", [])
+            if not isinstance(notices, list) or any(
+                not isinstance(notice, str) for notice in notices
+            ):
+                raise EvalError(f"{system_label}: notices must be an array of strings")
             normalized_systems[system_name] = {
                 "ranked": normalized_ranked,
                 "latency_ms": float(latency) if latency is not None else None,
+                "evidence_status": evidence_status,
+                "notices": notices,
             }
         results[query_id] = {
             "systems": normalized_systems,
@@ -221,6 +288,8 @@ def _evaluate_group(
     hit_sums = {k: 0.0 for k in k_values}
     ndcg_sums = {k: 0.0 for k in k_values}
     empty_success = {k: 0.0 for k in k_values}
+    refusal_success = 0.0
+    answerable_sufficient = 0.0
     reciprocal_rank_sum = 0.0
     filter_violations = 0
     missing_results = 0
@@ -231,8 +300,10 @@ def _evaluate_group(
         if system_payload is None:
             missing_results += 1
             ranked: list[dict[str, Any]] = []
+            evidence_status = None
         else:
             ranked = system_payload["ranked"]
+            evidence_status = system_payload.get("evidence_status")
         expected = set(query["expected_ids"])
         forbidden = set(query["forbidden_tags"])
         top_max = ranked[:max_k]
@@ -241,10 +312,15 @@ def _evaluate_group(
         )
 
         if query["expect_empty"]:
+            if evidence_status == "insufficient":
+                refusal_success += 1.0
             for k in k_values:
                 if not ranked[:k]:
                     empty_success[k] += 1.0
             continue
+
+        if evidence_status == "sufficient":
+            answerable_sufficient += 1.0
 
         for k in k_values:
             relevant = sum(1 for item in ranked[:k] if item["ids"] & expected)
@@ -268,6 +344,8 @@ def _evaluate_group(
             "hit_rate": _mean(hit_sums[k], len(answerable)),
             "ndcg": _mean(ndcg_sums[k], len(answerable)),
             "empty_success": _mean(empty_success[k], len(empty_queries)),
+            "strict_empty_rank_success": _mean(empty_success[k], len(empty_queries)),
+            "refusal_success": _mean(refusal_success, len(empty_queries)),
         }
     latencies = [
         results[query["query_id"]]["systems"][system]["latency_ms"]
@@ -282,6 +360,10 @@ def _evaluate_group(
         "empty_query_count": len(empty_queries),
         "missing_results": missing_results,
         "mrr": _mean(reciprocal_rank_sum, len(answerable)),
+        "answerable_sufficient_success": _mean(
+            answerable_sufficient, len(answerable)
+        ),
+        "empty_refusal_success": _mean(refusal_success, len(empty_queries)),
         "filter_violations_top_max_k": filter_violations,
         "at_k": per_k,
         "latency_ms": {

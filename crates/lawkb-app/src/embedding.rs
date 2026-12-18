@@ -9,6 +9,10 @@ use crate::KbError;
 
 const EMBEDDING_TIMEOUT: Duration = Duration::from_secs(120);
 const EMBEDDING_BATCH_SIZE: usize = 32;
+const BGE_SMALL_ZH_ID: &str = "BAAI/bge-small-zh-v1.5";
+const BGE_SMALL_ZH_PREPROCESSING: &str = "cls-normalized-v1";
+// Calibrated on tuning/development queries only; see docs/embedding-model.md.
+const BGE_SMALL_ZH_DENSE_EVIDENCE_THRESHOLD: f64 = 0.605;
 
 /// Worker-backed embedding model adapter.
 ///
@@ -143,6 +147,16 @@ impl EmbeddingModel for WorkerEmbedding {
     fn tokenizer_fingerprint(&self) -> String {
         self.tokenizer.clone()
     }
+
+    fn dense_evidence_threshold(&self) -> Option<f64> {
+        let manifest = self.pack.manifest();
+        dense_evidence_threshold_for(&manifest.id, &manifest.preprocessing)
+    }
+}
+
+fn dense_evidence_threshold_for(id: &str, preprocessing: &str) -> Option<f64> {
+    (id == BGE_SMALL_ZH_ID && preprocessing == BGE_SMALL_ZH_PREPROCESSING)
+        .then_some(BGE_SMALL_ZH_DENSE_EVIDENCE_THRESHOLD)
 }
 
 fn prefixed_query(prefix: Option<&str>, text: &str) -> String {
@@ -162,7 +176,7 @@ fn worker_embedding_error(error: WorkerClientError) -> EmbeddingError {
 
 #[cfg(test)]
 mod tests {
-    use super::prefixed_query;
+    use super::{dense_evidence_threshold_for, prefixed_query};
 
     #[test]
     fn query_prefix_is_optional_and_prepended() {
@@ -170,6 +184,22 @@ mod tests {
         assert_eq!(
             prefixed_query(Some("为检索生成表示："), "劳动合同"),
             "为检索生成表示：劳动合同"
+        );
+    }
+
+    #[test]
+    fn only_the_calibrated_bge_pack_exposes_a_dense_threshold() {
+        assert_eq!(
+            dense_evidence_threshold_for("BAAI/bge-small-zh-v1.5", "cls-normalized-v1"),
+            Some(0.605)
+        );
+        assert_eq!(
+            dense_evidence_threshold_for("other/model", "cls-normalized-v1"),
+            None
+        );
+        assert_eq!(
+            dense_evidence_threshold_for("BAAI/bge-small-zh-v1.5", "other"),
+            None
         );
     }
 }

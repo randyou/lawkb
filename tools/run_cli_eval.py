@@ -64,11 +64,12 @@ def search_command(
     query: dict[str, Any],
     limit: int,
     as_of: str,
+    embedding_pack: Path | None = None,
 ) -> list[str]:
-    command = [
-        str(cli),
-        "--workspace",
-        str(workspace),
+    command = [str(cli), "--workspace", str(workspace)]
+    if embedding_pack is not None:
+        command.extend(["--embedding-pack", str(embedding_pack)])
+    command.extend([
         "search",
         query["query"],
         "--limit",
@@ -78,7 +79,7 @@ def search_command(
         "--as-of",
         as_of,
         "--json",
-    ]
+    ])
     for tag in query["forbidden_tags"]:
         command.extend(["--exclude-tag", tag])
     return command
@@ -96,6 +97,10 @@ def main() -> int:
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--limit", type=int, default=5)
     parser.add_argument("--as-of", default="2026-12-18")
+    parser.add_argument("--embedding-pack", type=Path)
+    parser.add_argument(
+        "--split", choices=("all", "tuning", "acceptance"), default="all"
+    )
     args = parser.parse_args()
 
     cli = args.cli.resolve()
@@ -105,8 +110,13 @@ def main() -> int:
         else cli.with_name("lawkb-worker.exe" if os.name == "nt" else "lawkb-worker")
     )
     fixtures = args.fixtures.resolve()
+    embedding_pack = args.embedding_pack.resolve() if args.embedding_pack else None
     documents = read_jsonl(fixtures / "documents.jsonl")
     queries = read_jsonl(fixtures / "queries.jsonl")
+    if args.split != "all":
+        queries = [query for query in queries if query["split"] == args.split]
+        if not queries:
+            raise RuntimeError(f"no queries found for split {args.split!r}")
 
     env = os.environ.copy()
     env["LAWKB_WORKER_BIN"] = str(worker)
@@ -167,11 +177,18 @@ def main() -> int:
             version_to_work[imported["version_id"]] = blocks[0]["work_id"]
             fixture_blocks[imported["version_id"]] = blocks
 
-        generation_id = run(
-            [str(cli), "--workspace", str(workspace), "index", "rebuild"],
-            env,
-            temp,
-        ).strip()
+        index_command = [str(cli), "--workspace", str(workspace)]
+        if embedding_pack is not None:
+            index_command.extend(["--embedding-pack", str(embedding_pack)])
+        index_command.extend(["index", "rebuild"])
+        generation_id = run(index_command, env, temp).strip()
+        index_status = json.loads(
+            run(
+                [str(cli), "--workspace", str(workspace), "index", "status"],
+                env,
+                temp,
+            )
+        )
 
         for query in queries:
             started = time.perf_counter()
@@ -183,6 +200,7 @@ def main() -> int:
                         query,
                         args.limit,
                         args.as_of,
+                        embedding_pack,
                     ),
                     env,
                     temp,
@@ -217,6 +235,11 @@ def main() -> int:
                         ),
                         "block_id": matched.get("block_id") if matched else None,
                         "tags": matched.get("tags", []) if matched else [],
+                        "exact_match": hit.get("exact_match", False),
+                        "lexical_rank": hit.get("lexical_rank"),
+                        "dense_rank": hit.get("dense_rank"),
+                        "dense_similarity": hit.get("dense_similarity"),
+                        "fused_score": hit.get("fused_score"),
                     }
                 )
             records.append(
@@ -225,13 +248,15 @@ def main() -> int:
                     "query_id": query["query_id"],
                     "fingerprint": {
                         "index_generation_id": generation_id,
-                        "embedding_model": "local-hash-char-ngram-v1",
+                        "embedding_model": index_status["embedding_fingerprint"],
                         "runner": "cli-filtered-v2",
                     },
                     "systems": {
                         "hybrid_baseline": {
                             "latency_ms": latency_ms,
                             "ranked": ranked,
+                            "evidence_status": outcome.get("evidence_status"),
+                            "notices": outcome.get("notices", []),
                         }
                     },
                 }

@@ -29,6 +29,15 @@ pub trait EmbeddingModel {
     fn tokenizer_fingerprint(&self) -> String {
         "ngram-v1".into()
     }
+
+    /// Returns the calibrated cosine-similarity threshold at which a dense-only
+    /// hit is strong enough to count as answerable evidence.
+    ///
+    /// The default is fail-closed: models that have not been calibrated cannot
+    /// turn a dense neighbour into answerable evidence on their own.
+    fn dense_evidence_threshold(&self) -> Option<f64> {
+        None
+    }
 }
 
 #[derive(Clone, Debug, Error, Eq, PartialEq)]
