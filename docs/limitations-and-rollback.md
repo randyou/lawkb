@@ -7,8 +7,8 @@ Verified development baseline:
 - Windows workspace tests, CLI smoke, SQLite/LanceDB authority/index flows,
   worker subprocess parsing, backups, credentials/profile logic, and
   DXC-backed GPUI check/build/startup.
-- Linux/macOS workflows are defined in CI/docs but are not yet recorded as
-  verified release platforms.
+- Core CI passes on Linux/macOS/Windows, but native desktop installers,
+  signing/notarization, and platform release acceptance remain pending.
 
 Not production-complete:
 
@@ -24,6 +24,9 @@ Not production-complete:
   [document-parsing.md](document-parsing.md);
 - no source synchronization, multi-user service, phone/web UI, auto-update,
   signed installer, macOS notarization, or completed Linux/macOS release;
+- Windows packaging produces only an unsigned portable directory/ZIP; it
+  rejects mismatched or undeclared model/runtime files but does not replace
+  code signing or installer validation;
 - synthetic acceptance results do not meet release-quality retrieval gates.
 
 ## Safe Failure Modes
