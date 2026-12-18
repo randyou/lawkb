@@ -125,7 +125,7 @@ pub(crate) async fn run_import_corpus(
 
     for path in files {
         let relative = relative_display_path(&scan_root, &path);
-        match parse_corpus_file(&path, &options.source_id) {
+        match parse_corpus_file(&path, &relative, &options.source_id) {
             Err(message) => {
                 report.failed += 1;
                 report.files.push(CorpusFileReport {
@@ -303,7 +303,11 @@ fn relative_display_path(root: &Path, path: &Path) -> String {
     parts.join("/")
 }
 
-fn parse_corpus_file(path: &Path, source_id: &str) -> Result<ParsedCorpusDocument, String> {
+fn parse_corpus_file(
+    path: &Path,
+    relative_path: &str,
+    source_id: &str,
+) -> Result<ParsedCorpusDocument, String> {
     let raw = fs::read_to_string(path)
         .map_err(|error| format!("cannot read {}: {error}", path.display()))?;
     let (fields, body) = split_frontmatter(&raw)?;
@@ -371,6 +375,7 @@ fn parse_corpus_file(path: &Path, source_id: &str) -> Result<ParsedCorpusDocumen
         .get("url")
         .map(|value| value.trim().to_owned())
         .filter(|value| !value.is_empty());
+    let (jurisdiction, tags) = corpus_metadata(relative_path, document_type);
     let document = NewDocument {
         source_kind,
         title: title.clone(),
@@ -383,12 +388,35 @@ fn parse_corpus_file(path: &Path, source_id: &str) -> Result<ParsedCorpusDocumen
         authority_status,
         effective_from,
         effective_to,
+        jurisdiction,
+        tags,
     };
     Ok(ParsedCorpusDocument {
         title,
         document,
         warnings,
     })
+}
+
+fn corpus_metadata(relative_path: &str, document_type: &str) -> (Option<String>, Vec<String>) {
+    let mut tags = vec!["cn".into()];
+    let segments = relative_path.split('/').collect::<Vec<_>>();
+    if segments.first().copied() == Some("地方性法规") {
+        tags.push("local".into());
+        if let Some(province) = segments
+            .get(1)
+            .map(|value| value.trim())
+            .filter(|value| !value.is_empty())
+        {
+            tags.push(format!("province:{province}"));
+        }
+    } else {
+        tags.push("national".into());
+    }
+    if !document_type.trim().is_empty() {
+        tags.push(format!("type:{document_type}"));
+    }
+    (Some("cn".into()), tags)
 }
 
 fn required_field(fields: &BTreeMap<String, String>, key: &str) -> Result<String, String> {
@@ -602,7 +630,7 @@ mod tests {
         let directory = tempfile::tempdir().unwrap();
         let path = directory.path().join("law.md");
         fs::write(&path, text).unwrap();
-        let parsed = parse_corpus_file(&path, "china-laws").unwrap();
+        let parsed = parse_corpus_file(&path, "法律/测试法规.md", "china-laws").unwrap();
         assert_eq!(parsed.document.source_kind, SourceKind::Regulation);
         assert_eq!(parsed.document.authority_status, AuthorityStatus::Effective);
         assert_eq!(
@@ -618,6 +646,15 @@ mod tests {
             Date::from_calendar_date(2025, time::Month::January, 1).ok()
         );
         assert_eq!(parsed.document.effective_to, None);
+        assert_eq!(parsed.document.jurisdiction.as_deref(), Some("cn"));
+        assert_eq!(
+            parsed.document.tags,
+            vec![
+                "cn".to_owned(),
+                "national".to_owned(),
+                "type:法律".to_owned()
+            ]
+        );
         assert_eq!(parsed.warnings, Vec::<String>::new());
     }
 
@@ -627,7 +664,7 @@ mod tests {
         let path = directory.path().join("repealed.md");
         let text = "---\nid: \"old-001\"\ntitle: \"旧规则\"\neffective_date: \"2020-01-01\"\nstatus: \"已废止\"\nrepealed_date: \"2025-03-01 00:00:00\"\nrepealed_by: \"new-001\"\ntype: \"部门规章\"\n---\n# 旧规则\n\n第一条 旧规则\n";
         fs::write(&path, text).unwrap();
-        let parsed = parse_corpus_file(&path, "china-laws").unwrap();
+        let parsed = parse_corpus_file(&path, "部门规章/旧规则.md", "china-laws").unwrap();
         assert_eq!(
             parsed.document.authority_status,
             AuthorityStatus::RepealedOrAmended
@@ -636,6 +673,9 @@ mod tests {
             parsed.document.effective_to,
             Date::from_calendar_date(2025, time::Month::February, 28).ok()
         );
+        assert_eq!(parsed.document.jurisdiction.as_deref(), Some("cn"));
+        assert!(parsed.document.tags.contains(&"national".into()));
+        assert!(parsed.document.tags.contains(&"type:部门规章".into()));
         assert!(
             parsed
                 .warnings
@@ -653,6 +693,22 @@ mod tests {
         let (status, warning) = authority_status_for("未知状态");
         assert_eq!(status, AuthorityStatus::Unknown);
         assert!(warning.unwrap().contains("stored as unknown"));
+    }
+
+    #[test]
+    fn local_regulation_metadata_records_province_and_type_tags() {
+        let (jurisdiction, tags) =
+            corpus_metadata("地方性法规/北京市/北京市测试条例.md", "地方性法规");
+        assert_eq!(jurisdiction.as_deref(), Some("cn"));
+        assert_eq!(
+            tags,
+            vec![
+                "cn".to_owned(),
+                "local".to_owned(),
+                "province:北京市".to_owned(),
+                "type:地方性法规".to_owned(),
+            ]
+        );
     }
 
     #[test]

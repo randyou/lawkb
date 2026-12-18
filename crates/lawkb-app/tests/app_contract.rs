@@ -24,6 +24,8 @@ fn document(title: &str, text: &str, version: &str) -> NewDocument {
         authority_status: AuthorityStatus::Effective,
         effective_from: Some(Date::from_calendar_date(2020, time::Month::January, 1).unwrap()),
         effective_to: None,
+        jurisdiction: None,
+        tags: Vec::new(),
     }
 }
 

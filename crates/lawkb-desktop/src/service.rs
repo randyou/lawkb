@@ -443,6 +443,8 @@ fn import_markdown(
                 .expect("1970-01-01 is a valid date"),
         ),
         effective_to: None,
+        jurisdiction: None,
+        tags: Vec::new(),
     };
     let outcome = app.import(&document).map_err(|error| error.to_string())?;
     let generation = runtime

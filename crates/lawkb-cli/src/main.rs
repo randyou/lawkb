@@ -7,7 +7,7 @@ use clap::{Parser, Subcommand, ValueEnum};
 use lawkb_app::{
     AnswerEvent, AnswerRequest, AuthorityFilter, AuthorityStatus, ConsentGrant, CredentialRef,
     CredentialStore, KbApp, ModelProfile, ModelProfileConfig, NewDocument, OsCredentialStore,
-    RetrievalStrategy, SearchRequest, SourceKind,
+    RetrievalStrategy, SearchFilters, SearchRequest, SourceKind,
 };
 use serde::{Deserialize, Serialize};
 use time::Date;
@@ -56,6 +56,12 @@ enum Command {
         /// Last date on which this version applies, in YYYY-MM-DD form.
         #[arg(long)]
         effective_to: Option<String>,
+        /// Normalized jurisdiction label such as cn, us, or us-ca.
+        #[arg(long)]
+        jurisdiction: Option<String>,
+        /// Structured source tag; repeat for multiple tags.
+        #[arg(long = "tag")]
+        tags: Vec<String>,
     },
     /// Batch-import a local china-laws Markdown checkout with frontmatter metadata.
     ///
@@ -103,6 +109,21 @@ enum Command {
         /// Retrieval strategy: automatic hybrid with fallback, or explicit BM25-only.
         #[arg(long, value_enum, default_value = "auto")]
         retrieval: RetrievalStrategyArg,
+        /// Restrict results to a normalized jurisdiction such as cn or us.
+        #[arg(long)]
+        jurisdiction: Option<String>,
+        /// Restrict results to a source id.
+        #[arg(long)]
+        source_id: Option<String>,
+        /// Restrict results to one source kind.
+        #[arg(long, value_enum)]
+        kind: Option<SourceKindArg>,
+        /// Require a structured source tag; repeat to require all tags.
+        #[arg(long = "tag")]
+        include_tags: Vec<String>,
+        /// Exclude a structured source tag; repeat to exclude any listed tag.
+        #[arg(long = "exclude-tag")]
+        exclude_tags: Vec<String>,
     },
     /// Show one authoritative block.
     Show {
@@ -329,6 +350,8 @@ async fn run(cli: Cli) -> Result<(), Box<dyn Error>> {
             index,
             effective_from,
             effective_to,
+            jurisdiction,
+            tags,
         } => {
             let format = format_for(&file)?;
             let text = fs::read_to_string(&file)?;
@@ -345,6 +368,8 @@ async fn run(cli: Cli) -> Result<(), Box<dyn Error>> {
                 authority_status: status.into(),
                 effective_from: effective_from.as_deref().map(parse_cli_date).transpose()?,
                 effective_to: effective_to.as_deref().map(parse_cli_date).transpose()?,
+                jurisdiction,
+                tags,
             };
             if index {
                 let result = app.import_and_index(&document, !inline_parser).await?;
@@ -383,15 +408,37 @@ async fn run(cli: Cli) -> Result<(), Box<dyn Error>> {
             authority,
             as_of,
             retrieval,
+            jurisdiction,
+            source_id,
+            kind,
+            include_tags,
+            exclude_tags,
         } => {
             let as_of = as_of
                 .as_deref()
                 .map(parse_cli_date)
                 .transpose()?
                 .unwrap_or_else(|| time::OffsetDateTime::now_utc().date());
+            let mut filters = SearchFilters::default();
+            if let Some(jurisdiction) = jurisdiction {
+                filters = filters.with_jurisdiction(jurisdiction);
+            }
+            if let Some(source_id) = source_id {
+                filters = filters.with_source_id(source_id);
+            }
+            if let Some(kind) = kind {
+                filters = filters.with_source_kind(kind.into());
+            }
+            for tag in include_tags {
+                filters = filters.include_tag(tag);
+            }
+            for tag in exclude_tags {
+                filters = filters.exclude_tag(tag);
+            }
             let request = SearchRequest::new(query, limit, as_of)
                 .with_authority_filter(authority.into())
-                .with_retrieval_strategy(retrieval.into());
+                .with_retrieval_strategy(retrieval.into())
+                .with_filters(filters);
             let outcome = app.search(&request).await?;
             if json {
                 println!("{}", serde_json::to_string_pretty(&outcome)?);
@@ -709,5 +756,46 @@ mod tests {
         assert!(!stored.contains("api_key"));
         let loaded = load_profiles(&path).unwrap();
         assert_eq!(loaded.profiles, catalog.profiles);
+    }
+
+    #[test]
+    fn search_accepts_repeatable_metadata_filters() {
+        let cli = Cli::try_parse_from([
+            "lawkb",
+            "search",
+            "notice period",
+            "--jurisdiction",
+            "CN",
+            "--source-id",
+            "china-laws",
+            "--kind",
+            "regulation",
+            "--tag",
+            "cn",
+            "--tag",
+            "national",
+            "--exclude-tag",
+            "us",
+            "--exclude-tag",
+            "california",
+        ])
+        .unwrap();
+        match cli.command {
+            Command::Search {
+                jurisdiction,
+                source_id,
+                kind,
+                include_tags,
+                exclude_tags,
+                ..
+            } => {
+                assert_eq!(jurisdiction.as_deref(), Some("CN"));
+                assert_eq!(source_id.as_deref(), Some("china-laws"));
+                assert!(matches!(kind, Some(SourceKindArg::Regulation)));
+                assert_eq!(include_tags, vec!["cn".to_owned(), "national".to_owned()]);
+                assert_eq!(exclude_tags, vec!["us".to_owned(), "california".to_owned()]);
+            }
+            _ => panic!("expected search command"),
+        }
     }
 }

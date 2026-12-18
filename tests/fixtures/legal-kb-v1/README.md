@@ -22,7 +22,7 @@ and must never be presented as legal authority.
 | `category` | Metric grouping such as exact article, temporal, or no-answer. |
 | `query` | Query sent to each retrieval system. |
 | `expected_ids` | Any matching work, version, or block ID counts as relevant. |
-| `forbidden_tags` | A returned item carrying one of these tags is a filter violation. |
+| `forbidden_tags` | Tags that must be excluded during retrieval; `run_cli_eval.py` maps them to repeated `--exclude-tag` flags, and `eval.py` still counts any returned item carrying one as a violation. |
 | `expect_empty` | True for unanswerable or explicitly unindexed queries. |
 | `risk_tags` | Failure modes this query is intended to probe. |
 | `notes` | Human-readable intent; never used for scoring. |

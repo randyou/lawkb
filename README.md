@@ -8,6 +8,7 @@ Working on `main`:
 
 - SQLite authority store with versioned identities, immutable object storage, deterministic IDs, import idempotency, and source-conflict preservation.
 - LanceDB Embedded hybrid retrieval with BM25 (`ngram` tokenizer), vector retrieval, built-in RRF fusion, deterministic tie-breaking, explicit/automatic lexical-only degradation, and evidence sufficiency gating.
+- Hard source metadata filters for `source_id`, `source_kind`, normalized jurisdiction, required tags, and excluded tags, applied during candidate recall and wired into synthetic evaluation.
 - Rust CLI for `init`, managed-worker `import`, frontmatter-aware batch `import-corpus` for a local `china-laws` checkout, `index rebuild|resume|status|verify`, hybrid or effective-only `search --explain`, `show`, `ask`, and verified `backup create|restore`.
 - Consent-gated `ask` flow in `lawkb-app`/`lawkb-cli`, backed by the safe OpenAI-compatible HTTP/SSE adapter in `lawkb-llm`. Calls require an explicit `--consent-remote`; evidence is sent as untrusted quoted material; only retrieved evidence IDs are retained in final citations.
 - Immutable note revisions, stable legal-unit anchors, quote disambiguation, tombstones, restore, and object-GC protection in `lawkb-engine`.
@@ -39,6 +40,7 @@ lawkb --workspace .tmp/demo import .tmp/smoke-labor.md `
 lawkb --workspace .tmp/demo index rebuild
 lawkb --workspace .tmp/demo search "劳动合同解除 经济补偿" --authority effective --as-of 2026-12-18 --explain
 lawkb --workspace .tmp/demo search "劳动合同解除 经济补偿" --authority all --json
+lawkb --workspace .tmp/demo search "劳动合同解除 经济补偿" --jurisdiction cn --exclude-tag foreign --json
 lawkb --workspace .tmp/demo search "劳动合同解除 经济补偿" --retrieval lexical-only --explain
 
 lawkb --workspace .tmp/demo backup create .tmp/demo-backup
