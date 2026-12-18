@@ -16,8 +16,8 @@ cargo clippy --workspace --all-targets --offline -- -D warnings
 python -m unittest discover -s tools -p "test_*.py" -v
 ```
 
-The core CI workflow performs these checks on Linux. A green local Windows run
-does not replace observing that workflow result.
+The core CI workflow performs these checks on Ubuntu, macOS, and Windows. A
+green local Windows run does not replace observing the matrix result.
 
 ## 2. Release Inventory
 
@@ -54,6 +54,10 @@ Git. They must be versioned and checksummed as release inputs.
 
 - CLI: build `lawkb-cli` and `lawkb-worker` for the target.
 - Desktop: build `lawkb-desktop --features gpui-ui`.
+- Windows portable package: run `scripts/package-windows.ps1` and then the
+  packaged `verify-package.ps1`; see
+  [offline-packaging.md](offline-packaging.md). The generated package and
+  manifest are deliberately unsigned/fail-closed for release mode.
 - Windows shaders: expose FXC-compatible DXC as `GPUI_FXC_PATH`; an ordinary
   `PATH` entry alone is insufficient because the upstream build script does not
   search `PATH`.
@@ -64,8 +68,10 @@ Git. They must be versioned and checksummed as release inputs.
   binary or `LAWKB_WORKER_BIN`.
 - Scan licenses, produce an SBOM, and sign binaries and the installer.
 
-The repository currently has no production installer, auto-updater, signing
-key, or notarization pipeline.
+The repository currently has no MSI/NSIS installer, auto-updater, signing key,
+or notarization pipeline. The Windows packaging script produces only an
+unsigned portable directory/ZIP with optional, hash-declared model/runtime
+resources.
 
 ## 4. Offline Acceptance
 
@@ -81,17 +87,19 @@ On each claimed platform, disconnect networking and verify:
 8. start the desktop app and exercise import/search/read/backup;
 9. verify no implicit model download occurs.
 
-The current default hybrid uses `local-hash-char-ngram-v1`. Passing pipeline
-tests does not establish that this baseline has adequate semantic retrieval
-quality.
+The no-download default uses `local-hash-char-ngram-v1`. A verified BGE
+Chinese pack can be enabled explicitly; passing smoke tests does not establish
+that either option meets final semantic/refusal quality gates.
 
 ## 5. Optional Model Resources
 
 - Embedding packs follow `docs/embedding-model.md`; file hashes, license,
   dimension, preprocessing, and runtime must be fixed.
 - Embedded GGUF packs follow `docs/embedded-model.md`.
-- `embedded-llama` is default-off and has not yet been built with
-  `libclang.dll`/a real model in the current environment.
+- `embedded-llama` remains default-off. Windows GNU native build/tests and a
+  real GGUF smoke passed; macOS/Linux and signed packaging remain open.
+- `scripts/package-windows.ps1` rejects embedding/ONNX/GGUF files without
+  matching manifests, hashes, licenses, and required runtime declarations.
 - Keys are stored in the OS credential store or environment variables, not in
   workspace backup/manifests.
 

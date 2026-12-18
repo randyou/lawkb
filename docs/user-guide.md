@@ -183,6 +183,30 @@ lawkb --workspace .tmp/restored backup restore .tmp/demo-backup
 lawkb --workspace .tmp/restored index rebuild
 ```
 
+## Offline Windows Package
+
+Create an unsigned portable package from the workspace:
+
+```powershell
+.\scripts\package-windows.ps1 -Profile release
+```
+
+The package declares every binary and optional resource by size and SHA-256.
+Verify it before running:
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass `
+  -File .\dist\lawkb-v0.1.0-windows-x64\verify-package.ps1 `
+  -PackageDir .\dist\lawkb-v0.1.0-windows-x64
+```
+
+The default package contains no model weights or ONNX Runtime DLL. Pass
+`-EmbeddingPack` and `-OnnxRuntimeDll` together to include the verified Chinese
+embedding resources, or `-EmbeddedModelPath` with an embedded-enabled worker
+and runtime directory for optional GGUF generation. See
+[offline-packaging.md](offline-packaging.md) for the full layout, boundaries,
+and remaining signing/installer work.
+
 Restore always targets a new directory. The restored authority is readable,
 but no old derived index is trusted.
 

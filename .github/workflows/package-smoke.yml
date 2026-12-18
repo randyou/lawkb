@@ -1,0 +1,27 @@
+name: package-smoke
+
+on:
+  push:
+    branches: [main, "feature/**"]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  windows-package-smoke:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Run offline packaging and tamper checks
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          & powershell.exe -NoProfile -ExecutionPolicy Bypass `
+            -File scripts/test-package-windows.ps1
+          if ($LASTEXITCODE -ne 0) {
+            throw "offline packaging tests failed"
+          }
