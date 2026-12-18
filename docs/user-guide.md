@@ -100,6 +100,9 @@ lawkb --workspace .tmp/demo ask "问题" `
 
 The profile file never contains the key. Remote use is fail-closed without
 explicit consent and is never switched to another provider automatically.
+The consent, streaming, evidence boundary, and DeepSeek-compatible path have a
+recorded real-provider smoke result in
+[the DeepSeek smoke report](../reports/acceptance/deepseek-http-smoke.md).
 
 ## Backup and Restore
 
