@@ -12,14 +12,16 @@ Verified development baseline:
 
 Not production-complete:
 
-- `local-hash-char-ngram-v1` is a deterministic plumbing baseline, not a
-  semantic multilingual embedding model;
-- no pinned semantic embedding pack/runtime or real acceptance comparison;
-- embedded `llama.cpp` protocol exists, but the native feature is unverified
-  without `libclang.dll` and a real GGUF pack;
-- no PDF text-layer or OCR pipeline; import accepts UTF-8 `.md`/`.txt` and
-  worker-extracted `.docx`/`.html`/`.htm`, with the scope and limits documented
-  in [document-parsing.md](document-parsing.md);
+- `local-hash-char-ngram-v1` remains the no-download default; the verified
+  BGE Chinese pack is opt-in and still has no frozen real-corpus acceptance
+  comparison;
+- embedded `llama.cpp` was compiled and exercised with a real GGUF model on
+  Windows GNU, but MSVC/macOS/Linux, general chat templates, and release
+  packaging remain open;
+- no OCR pipeline and no layout-aware/encrypted PDF support; import accepts
+  UTF-8 `.md`/`.txt`, worker-extracted `.docx`/`.html`/`.htm`, and text-layer
+  `.pdf`, with the scope and limits documented in
+  [document-parsing.md](document-parsing.md);
 - no source synchronization, multi-user service, phone/web UI, auto-update,
   signed installer, macOS notarization, or completed Linux/macOS release;
 - synthetic acceptance results do not meet release-quality retrieval gates.

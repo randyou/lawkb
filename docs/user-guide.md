@@ -42,7 +42,8 @@ lawkb --workspace .tmp/demo import .\rule.md `
   --index
 ```
 
-The same `import` command accepts `.docx`, `.html`, and `.htm` through the
+The same `import` command accepts `.docx`, `.html`, `.htm`, and text-layer
+`.pdf` through the
 managed worker. The original bytes remain the immutable source object while
 the extracted paragraphs, legal headings, and table text are indexed. The
 inline parser option applies only to `.md` and `.txt`. See
