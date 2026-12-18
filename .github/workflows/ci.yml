@@ -1,0 +1,30 @@
+name: core-ci
+
+on:
+  push:
+    branches: [main, "feature/**"]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  core:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+      - name: Format
+        run: cargo fmt --all -- --check
+      - name: Dependency directions
+        run: python3 tools/check_dependency_directions.py
+      - name: Workspace tests
+        run: cargo test --workspace
+      - name: Workspace clippy
+        run: cargo clippy --workspace --all-targets -- -D warnings
+      - name: Evaluator tests
+        run: python3 -m unittest discover -s tools -p 'test_*.py' -v
+
