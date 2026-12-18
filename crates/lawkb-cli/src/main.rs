@@ -13,6 +13,8 @@ use serde::{Deserialize, Serialize};
 use time::Date;
 use time::format_description::well_known::Iso8601;
 
+mod corpus;
+
 #[derive(Debug, Parser)]
 #[command(name = "lawkb", version, about = "Offline legal knowledge base")]
 struct Cli {
@@ -54,6 +56,29 @@ enum Command {
         /// Last date on which this version applies, in YYYY-MM-DD form.
         #[arg(long)]
         effective_to: Option<String>,
+    },
+    /// Batch-import a local china-laws Markdown checkout with frontmatter metadata.
+    ///
+    /// The source repository is never downloaded or copied into this project.
+    /// See docs/china-laws-corpus-import.md for the expected layout and license boundary.
+    ImportCorpus {
+        /// Corpus checkout root (contains markdown/) or its markdown/ directory.
+        root: PathBuf,
+        /// Stable source identifier stored with imported authority records.
+        #[arg(long, default_value = "china-laws")]
+        source_id: String,
+        /// Parse and validate all files without creating or modifying a workspace.
+        #[arg(long, conflicts_with = "index")]
+        dry_run: bool,
+        /// Build and publish the retrieval index once after the batch import.
+        #[arg(long, conflicts_with = "dry_run")]
+        index: bool,
+        /// Use the small built-in parser instead of the managed worker (diagnostics only).
+        #[arg(long)]
+        inline_parser: bool,
+        /// Emit the complete per-file audit report as JSON.
+        #[arg(long)]
+        json: bool,
     },
     /// Build, inspect, or verify the local hybrid index.
     Index {
@@ -255,6 +280,38 @@ async fn run(cli: Cli) -> Result<(), Box<dyn Error>> {
         println!("{}", serde_json::to_string_pretty(&outcome)?);
         return Ok(());
     }
+    if let Command::ImportCorpus {
+        root,
+        source_id,
+        dry_run,
+        index,
+        inline_parser,
+        json,
+    } = &cli.command
+    {
+        let report = corpus::run_import_corpus(corpus::CorpusImportOptions {
+            workspace: cli.workspace.clone(),
+            root: root.clone(),
+            source_id: source_id.clone(),
+            dry_run: *dry_run,
+            index: *index,
+            inline_parser: *inline_parser,
+        })
+        .await?;
+        if *json {
+            println!("{}", serde_json::to_string_pretty(&report)?);
+        } else {
+            corpus::print_import_report(&report);
+        }
+        if report.failed > 0 {
+            return Err(format!(
+                "corpus import completed with {} failed file(s); see report above",
+                report.failed
+            )
+            .into());
+        }
+        return Ok(());
+    }
     let mut app = KbApp::open(&cli.workspace)?;
     match cli.command {
         Command::Init => {
@@ -300,6 +357,9 @@ async fn run(cli: Cli) -> Result<(), Box<dyn Error>> {
                 };
                 println!("{}", serde_json::to_string_pretty(&result)?);
             }
+        }
+        Command::ImportCorpus { .. } => {
+            unreachable!("import-corpus is handled before opening the workspace")
         }
         Command::Index { command } => match command {
             IndexCommand::Rebuild => {
