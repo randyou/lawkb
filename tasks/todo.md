@@ -5,11 +5,20 @@ Spec: [最小个人法律知识库架构设计 v0.2](../docs/architecture/minima
 
 > 约定：路径是实施时的建议位置，不是已存在代码。每个任务由一个 owner 在独立 worktree 完成；共享清单、公共枚举和 migration registry 由 Integrator 合并。任务关闭前必须勾选验收与验证项。
 
-## Audit Snapshot — 2026-12-18
+## Audit Snapshot — 2026-12-19
 
-审计基线：`main` / `70198da`（远程同步）。  
+审计基线：`main` / `939e521`（包含第八波集成）。  
 状态图例：`[x]` 当前 v0.1 基线完成；`[~]` 部分完成；`[ ]` 尚未开始。  
 此矩阵是任务总体状态；下面卡片中原始验收复选框用于记录完整验收细节，不替代本审计结论。
+
+### 第八波新增证据（2026-12-19）
+
+- **故障验收**：新增 6 个真实子进程/崩溃/租约场景，`lawkb-engine` 39 个测试通过；见 `reports/acceptance/fault-acceptance.md`。
+- **语料导入**：新增 `lawkb import-corpus`，可选导入用户本地 `china-laws` Markdown/frontmatter 树并整批只发布一次索引；未打包上游法规全文，并记录上游两层授权边界；见 `docs/china-laws-corpus-import.md`。
+- **内嵌模型**：Windows GNU 下开启 `embedded-llama` 已通过编译、clippy、16 个 worker 测试，并用 Apache-2.0 的 SmolLM2-135M Q4_K_M GGUF 完成真实流式生成烟测；见 `reports/acceptance/embedded-llama-smoke.md`。
+- **远端模型**：真实 DeepSeek OpenAI-compatible 请求在显式同意后完成流式中文草稿和来源清单；无同意路径以非零退出拒绝；见 `reports/acceptance/deepseek-http-smoke.md`。
+
+本波没有把任何部分完成节点整体上调为完成：正式语义模型、文档解析、真实法律语料质量/性能、跨平台原生发行和签名仍未闭合。
 
 ### 已完成：31 / 38
 
@@ -54,9 +63,9 @@ Spec: [最小个人法律知识库架构设计 v0.2](../docs/architecture/minima
 | VAL-03 | hashing baseline、离线模型包 manifest/哈希/许可校验已验证 | 正式多语种权重下载/固定、ONNX/fastembed 适配、Docling/PDF/OCR 和离线包 |
 | ING-02 | plain text/Markdown 标题与条/章节解析 | Docling 适配、PDF/表格、完整父子块与人工修正 UI |
 | ING-03 | 256 维 hashing embedding、模型指纹、VerifiedEmbeddingPack 校验 | 正式模型执行器、worker 内批量嵌入任务、真实资源许可与验收集对比 |
-| EMB-01 | 默认关闭的 feature、generate 协议/manifest、取消与 16 个 worker 默认测试 | 本机缺 libclang.dll，feature 开启后的原生后端未编译/未真实模型运行验证 |
+| EMB-01 | 默认关闭的 feature、generate 协议/manifest、取消与 16 个 worker 测试；Windows GNU 特性编译/clippy/真实 GGUF 流式烟测已通过 | MSVC/macOS/Linux 原生验证、通用 chat template、发布包体与取消/崩溃跨平台矩阵；默认发行仍不启用 |
 | REL-01 | 三平台核心 CI 全通过；Windows GPUI+DXC 构建/启动；release manifest fail-closed 校验与平台证据表 | macOS/Linux 原生 GPUI 实机验证、正式模型包、签名/离线安装器 |
-| REL-02 | 单元、协议、备份、隐私、合成评测已通过 | 跨进程/崩溃/租约故障注入、真实语料性能与总验收 |
+| REL-02 | 单元、协议、备份、隐私、合成评测已通过；新增 6 个跨进程故障/租约场景与真实 DeepSeek 同意/流式烟测 | 真实法律语料质量与拒绝回答基准、过滤修复后的指标、性能 p50/p95、断电/文件系统故障与三平台结果归档 |
 | REL-03 | 用户指南、限制与回退手册、发行检查清单已落地 | 最终模型/三平台证据填入后的正式 v0.1 Release Notes 与签名发行 |
 
 ### 尚未开始：0 / 38
