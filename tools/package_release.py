@@ -95,18 +95,20 @@ def contained(root: Path, relative: str, label: str) -> Path:
 
 def regular_file(value: str | Path, label: str) -> Path:
     path = Path(value).expanduser()
-    if path.is_symlink() or not path.is_file():
+    if path.is_symlink():
+        fail(f"{label} must not be a symlink: {path}")
+    if not path.is_file():
         fail(f"{label} is missing or not a regular file: {path}")
     return path.resolve()
-    return path
 
 
 def regular_directory(value: str | Path, label: str) -> Path:
     path = Path(value).expanduser()
-    if path.is_symlink() or not path.is_dir():
+    if path.is_symlink():
+        fail(f"{label} must not be a symlink: {path}")
+    if not path.is_dir():
         fail(f"{label} is missing or not a directory: {path}")
     return path.resolve()
-    return path
 
 
 def write_text(path: Path, text: str) -> None:

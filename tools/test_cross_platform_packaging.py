@@ -13,6 +13,7 @@ import sys
 import tarfile
 import tempfile
 import unittest
+from unittest import mock
 import zipfile
 
 
@@ -22,6 +23,7 @@ VERIFY_TOOL = REPO / "tools" / "verify_release_package.py"
 sys.path.insert(0, str(REPO / "tools"))
 
 from check_release_manifest import validate_manifest
+import package_release
 
 
 def sha256(path: Path) -> str:
@@ -426,8 +428,8 @@ class CrossPlatformPackagingTests(unittest.TestCase):
             self.assertEqual(payload["status"], "hook-succeeded")
             self.assertEqual(payload["archive_sha256"], sha256(archive))
             self.assertEqual(
-                notary_log.read_text(encoding="utf-8").strip(),
-                str(archive),
+                Path(notary_log.read_text(encoding="utf-8").strip()).resolve(),
+                archive.resolve(),
             )
             checked = verify(package_dir, "--require-signed")
             self.assertEqual(checked.returncode, 0, msg=checked.stderr)
@@ -541,6 +543,16 @@ class CrossPlatformPackagingTests(unittest.TestCase):
             )
             self.assertNotEqual(completed.returncode, 0)
             self.assertIn("symlink", completed.stderr.lower())
+
+    def test_symlink_file_error_is_explicit_without_host_privilege(self) -> None:
+        with tempfile.TemporaryDirectory() as raw:
+            path = Path(raw) / "binary"
+            path.write_bytes(b"fixture")
+            with mock.patch.object(Path, "is_symlink", return_value=True):
+                with self.assertRaisesRegex(
+                    package_release.PackagingError, "symlink"
+                ):
+                    package_release.regular_file(path, "cli binary")
 
     def test_unix_wrapper_has_valid_shell_syntax(self) -> None:
         candidates = [
