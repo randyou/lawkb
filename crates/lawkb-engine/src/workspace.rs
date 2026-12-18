@@ -15,18 +15,20 @@ use crate::exact::{
     title_matches,
 };
 use crate::model::{
-    AuthorityStatus, BlockRevisionId, GenerationId, GenerationInfo, GenerationStatus,
-    ImportOutcome, KbError, LegalUnitId, LegalVersionId, NewDocument, ParsedBlockInput,
-    RepresentationId, Result, RetrievalMode, SearchHit, SearchOutcome, SearchRequest, SourceKind,
-    StoredBlock, WorkId,
+    AuthorityStatus, BlockRevisionId, EvidenceStatus, GenerationId, GenerationInfo,
+    GenerationStatus, ImportOutcome, KbError, LegalUnitId, LegalVersionId, NewDocument,
+    ParsedBlockInput, RepresentationId, Result, RetrievalMode, RetrievalStrategy, SearchHit,
+    SearchOutcome, SearchRequest, SourceKind, StoredBlock, WorkId,
 };
 use crate::object_store;
-use crate::retrieval::{EmbeddingModel, hybrid_search};
+use crate::retrieval::{EmbeddingModel, hybrid_search, lexical_search};
 use crate::store;
 
 const DEFAULT_DB_NAME: &str = "library.sqlite3";
 const LOCK_NAME: &str = "library.lock";
 static PROCESS_WRITERS: OnceLock<Mutex<HashSet<PathBuf>>> = OnceLock::new();
+const INSUFFICIENT_EVIDENCE_NOTICE: &str =
+    "insufficient evidence: no exact or lexical match; dense similarity alone is not sufficient";
 
 type ActiveGenerationRow = (
     String,
@@ -44,7 +46,7 @@ type ActiveGenerationRow = (
 pub struct Workspace {
     pub(crate) root: PathBuf,
     pub(crate) connection: Connection,
-    _writer_lock: File,
+    writer_lock: File,
 }
 
 impl Drop for Workspace {
@@ -52,7 +54,7 @@ impl Drop for Workspace {
         if let Ok(mut writers) = process_writers().lock() {
             writers.remove(&self.root);
         }
-        let _ = FileExt::unlock(&self._writer_lock);
+        let _ = FileExt::unlock(&self.writer_lock);
     }
 }
 
@@ -105,7 +107,7 @@ impl Workspace {
         Ok(Self {
             root,
             connection,
-            _writer_lock: lock,
+            writer_lock: lock,
         })
     }
 
@@ -439,15 +441,40 @@ impl Workspace {
         let _reader_lease = self.acquire_reader_lease(generation_id, "search", 60)?;
         let version = u64::try_from(version)
             .map_err(|_| KbError::RetrievalUnavailable("negative index version".into()))?;
-        let raw_hits = hybrid_search(
-            &self.root.join("index"),
-            &table_name,
-            version,
-            request.query.trim(),
-            request.limit.saturating_mul(4).max(20),
-            model,
-        )
-        .await?;
+        let index_root = self.root.join("index");
+        let query = request.query.trim();
+        let candidate_limit = request.limit.saturating_mul(4).max(20);
+        let mut notices = Vec::new();
+        let explicit_lexical = request.retrieval_strategy == RetrievalStrategy::LexicalOnly;
+        let (raw_hits, mode) = if explicit_lexical {
+            notices.push("lexical-only retrieval requested; dense/RRF disabled".into());
+            let hits =
+                lexical_search(&index_root, &table_name, version, query, candidate_limit).await?;
+            (hits, RetrievalMode::LexicalOnly)
+        } else {
+            match hybrid_search(
+                &index_root,
+                &table_name,
+                version,
+                query,
+                candidate_limit,
+                model,
+            )
+            .await
+            {
+                Ok(hits) => (hits, RetrievalMode::Hybrid),
+                Err(KbError::EmbeddingUnavailable(reason)) => {
+                    notices.push(format!(
+                        "embedding unavailable ({reason}); using BM25 lexical-only retrieval"
+                    ));
+                    let hits =
+                        lexical_search(&index_root, &table_name, version, query, candidate_limit)
+                            .await?;
+                    (hits, RetrievalMode::LexicalOnly)
+                }
+                Err(error) => return Err(error),
+            }
+        };
 
         let mut hits = Vec::with_capacity(raw_hits.len());
         for raw in raw_hits {
@@ -479,18 +506,23 @@ impl Workspace {
                 exact_match: false,
                 lexical_rank: raw.lexical_rank,
                 dense_rank: raw.dense_rank,
-                fused_score: Some(raw.fused_score),
+                fused_score: raw.fused_score,
             });
             if hits.len() >= request.limit {
                 break;
             }
         }
+        let evidence_status = assess_evidence(&hits);
+        if evidence_status == EvidenceStatus::Insufficient {
+            notices.push(INSUFFICIENT_EVIDENCE_NOTICE.into());
+        }
         Ok(SearchOutcome {
-            mode: RetrievalMode::Hybrid,
+            mode,
             generation_id: Some(generation_id),
             hits,
+            evidence_status,
             pending_index: 0,
-            notices: Vec::new(),
+            notices,
         })
     }
 
@@ -509,6 +541,7 @@ impl Workspace {
                 mode: RetrievalMode::ExactOnly,
                 generation_id: exact_hits.first().and_then(|hit| hit.generation_id),
                 hits: exact_hits,
+                evidence_status: EvidenceStatus::Sufficient,
                 pending_index: 0,
                 notices,
             });
@@ -520,6 +553,7 @@ impl Workspace {
             limit: remaining,
             as_of: request.as_of,
             authority_filter: request.authority_filter,
+            retrieval_strategy: request.retrieval_strategy,
         };
         let hybrid = match self.search_hybrid(&hybrid_request, model).await {
             Ok(outcome) => Some(outcome),
@@ -534,6 +568,7 @@ impl Workspace {
                 mode: RetrievalMode::ExactOnly,
                 generation_id: exact_hits.first().and_then(|hit| hit.generation_id),
                 hits: exact_hits,
+                evidence_status: EvidenceStatus::Sufficient,
                 pending_index: 0,
                 notices,
             });
@@ -545,11 +580,21 @@ impl Workspace {
                 exact_hits.push(hit);
             }
         }
-        notices.extend(hybrid.notices);
+        notices.extend(
+            hybrid
+                .notices
+                .into_iter()
+                .filter(|notice| notice != INSUFFICIENT_EVIDENCE_NOTICE),
+        );
+        let evidence_status = assess_evidence(&exact_hits);
+        if evidence_status == EvidenceStatus::Insufficient {
+            notices.push(INSUFFICIENT_EVIDENCE_NOTICE.into());
+        }
         Ok(SearchOutcome {
-            mode: RetrievalMode::Hybrid,
+            mode: hybrid.mode,
             generation_id: hybrid.generation_id,
             hits: exact_hits,
+            evidence_status,
             pending_index: hybrid.pending_index,
             notices,
         })
@@ -805,6 +850,17 @@ fn row_to_stored_block(row: &rusqlite::Row<'_>) -> rusqlite::Result<StoredBlock>
 
 fn truncate_chars(value: &str, limit: usize) -> String {
     value.chars().take(limit).collect()
+}
+
+fn assess_evidence(hits: &[SearchHit]) -> EvidenceStatus {
+    if hits
+        .iter()
+        .any(|hit| hit.exact_match || hit.lexical_rank.is_some())
+    {
+        EvidenceStatus::Sufficient
+    } else {
+        EvidenceStatus::Insufficient
+    }
 }
 
 fn insert_blocks(
@@ -1097,7 +1153,7 @@ fn io(error: std::io::Error) -> KbError {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::retrieval::LocalHashEmbedding;
+    use crate::retrieval::{EmbeddingError, LocalHashEmbedding};
     use crate::{AuthorityFilter, AuthorityStatus};
     use tempfile::tempdir;
 
@@ -1115,6 +1171,110 @@ mod tests {
             effective_from: Date::from_calendar_date(2020, time::Month::January, 1).ok(),
             effective_to: None,
         }
+    }
+
+    struct UnavailableEmbedding;
+
+    impl EmbeddingModel for UnavailableEmbedding {
+        fn id(&self) -> &'static str {
+            "unavailable-model"
+        }
+
+        fn dimension(&self) -> usize {
+            256
+        }
+
+        fn embed(&self, _text: &str) -> Vec<f32> {
+            Vec::new()
+        }
+
+        fn try_embed(&self, _text: &str) -> std::result::Result<Vec<f32>, EmbeddingError> {
+            Err(EmbeddingError::Unavailable(
+                "model pack not installed".into(),
+            ))
+        }
+    }
+
+    #[tokio::test]
+    async fn embedding_failure_and_explicit_request_use_real_lexical_only() {
+        let directory = tempdir().unwrap();
+        let mut workspace = Workspace::open(directory.path()).unwrap();
+        let mut employment =
+            document("第一条 劳动合同解除\n用人单位解除劳动合同应当支付经济补偿。");
+        employment.external_version_id = Some("employment-v1".into());
+        workspace.import_document(&employment).unwrap();
+        let model = LocalHashEmbedding::default();
+        workspace.rebuild_hybrid_index(&model).await.unwrap();
+        let as_of = Date::from_calendar_date(2026, time::Month::December, 18).unwrap();
+
+        let explicit = workspace
+            .search(
+                &SearchRequest::new("劳动合同解除", 5, as_of)
+                    .with_retrieval_strategy(RetrievalStrategy::LexicalOnly),
+                &model,
+            )
+            .await
+            .unwrap();
+        assert_eq!(explicit.mode, RetrievalMode::LexicalOnly);
+        assert_eq!(explicit.evidence_status, EvidenceStatus::Sufficient);
+        assert_ne!(explicit.hits.len(), 0);
+        assert!(
+            explicit
+                .hits
+                .iter()
+                .all(|hit| hit.dense_rank.is_none() && hit.fused_score.is_none())
+        );
+
+        let fallback = workspace
+            .search(
+                &SearchRequest::new("劳动合同解除", 5, as_of),
+                &UnavailableEmbedding,
+            )
+            .await
+            .unwrap();
+        assert_eq!(fallback.mode, RetrievalMode::LexicalOnly);
+        assert_eq!(fallback.evidence_status, EvidenceStatus::Sufficient);
+        assert!(
+            fallback
+                .notices
+                .iter()
+                .any(|notice| notice.contains("embedding unavailable"))
+        );
+        assert!(
+            fallback
+                .hits
+                .iter()
+                .all(|hit| hit.lexical_rank.is_some() && hit.dense_rank.is_none())
+        );
+    }
+
+    #[tokio::test]
+    async fn dense_only_neighbours_are_not_marked_as_sufficient_evidence() {
+        let directory = tempdir().unwrap();
+        let mut workspace = Workspace::open(directory.path()).unwrap();
+        let mut employment = document("第一条 劳动合同解除\n用人单位应当支付经济补偿。");
+        employment.external_version_id = Some("employment-v1".into());
+        workspace.import_document(&employment).unwrap();
+        let model = LocalHashEmbedding::default();
+        workspace.rebuild_hybrid_index(&model).await.unwrap();
+        let as_of = Date::from_calendar_date(2026, time::Month::December, 18).unwrap();
+
+        let outcome = workspace
+            .search(
+                &SearchRequest::new("quantum zebra satellite", 5, as_of),
+                &model,
+            )
+            .await
+            .unwrap();
+        assert_eq!(outcome.mode, RetrievalMode::Hybrid);
+        assert_eq!(outcome.evidence_status, EvidenceStatus::Insufficient);
+        assert!(
+            outcome
+                .notices
+                .iter()
+                .any(|notice| notice.contains("insufficient evidence"))
+        );
+        assert!(outcome.hits.iter().all(|hit| hit.lexical_rank.is_none()));
     }
 
     #[test]

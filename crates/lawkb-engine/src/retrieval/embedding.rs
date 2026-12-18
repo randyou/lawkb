@@ -1,3 +1,5 @@
+use thiserror::Error;
+
 /// Local embedding seam used by the hybrid `LanceDB` index.
 ///
 /// A production model pack can implement this interface later without changing
@@ -6,6 +8,20 @@ pub trait EmbeddingModel {
     fn id(&self) -> &str;
     fn dimension(&self) -> usize;
     fn embed(&self, text: &str) -> Vec<f32>;
+
+    /// Fallible query/index embedding seam.
+    ///
+    /// Simple deterministic models can keep implementing `embed`; production
+    /// model packs override this method so callers can degrade explicitly.
+    fn try_embed(&self, text: &str) -> Result<Vec<f32>, EmbeddingError> {
+        Ok(self.embed(text))
+    }
+}
+
+#[derive(Clone, Debug, Error, Eq, PartialEq)]
+pub enum EmbeddingError {
+    #[error("{0}")]
+    Unavailable(String),
 }
 
 /// Deterministic, fully offline baseline embedding.

@@ -191,8 +191,8 @@ impl Presenter {
 mod tests {
     use super::*;
     use lawkb_app::{
-        AnchorStatus, AnswerEvidence, BlockRevisionId, LegalVersionId, Note, NoteId,
-        NoteRevisionId, NoteTarget, RetrievalMode, SourceKind, StoredBlock,
+        AnchorStatus, AnswerEvidence, BlockRevisionId, EvidenceStatus, LegalVersionId, Note,
+        NoteId, NoteRevisionId, NoteTarget, RetrievalMode, SourceKind, StoredBlock,
     };
 
     #[test]
@@ -205,6 +205,7 @@ mod tests {
                 mode: RetrievalMode::Hybrid,
                 generation_id: None,
                 hits: Vec::new(),
+                evidence_status: EvidenceStatus::Insufficient,
                 pending_index: 0,
                 notices: Vec::new(),
             },
@@ -222,6 +223,7 @@ mod tests {
                 mode: RetrievalMode::Hybrid,
                 generation_id: None,
                 hits: Vec::new(),
+                evidence_status: EvidenceStatus::Insufficient,
                 pending_index: 0,
                 notices: Vec::new(),
             },
@@ -256,6 +258,7 @@ mod tests {
                 mode: RetrievalMode::Hybrid,
                 generation_id: None,
                 hits: Vec::new(),
+                evidence_status: EvidenceStatus::Insufficient,
                 pending_index: 0,
                 notices: Vec::new(),
             },
@@ -326,6 +329,7 @@ mod tests {
                 mode: RetrievalMode::Hybrid,
                 generation_id: None,
                 hits: Vec::new(),
+                evidence_status: EvidenceStatus::Insufficient,
                 pending_index: 0,
                 notices: Vec::new(),
             },

@@ -7,7 +7,7 @@ Local-first legal knowledge base for personal use. The product is being built as
 Working on `main`:
 
 - SQLite authority store with versioned identities, immutable object storage, deterministic IDs, import idempotency, and source-conflict preservation.
-- LanceDB Embedded hybrid retrieval with BM25 (`ngram` tokenizer), vector retrieval, built-in RRF fusion, deterministic tie-breaking, and generation activation/retirement.
+- LanceDB Embedded hybrid retrieval with BM25 (`ngram` tokenizer), vector retrieval, built-in RRF fusion, deterministic tie-breaking, explicit/automatic lexical-only degradation, and evidence sufficiency gating.
 - Rust CLI for `init`, managed-worker `import`, `index rebuild|status|verify`, hybrid or effective-only `search --explain`, `show`, `ask`, and verified `backup create|restore`.
 - Consent-gated `ask` flow in `lawkb-app`/`lawkb-cli`, backed by the safe OpenAI-compatible HTTP/SSE adapter in `lawkb-llm`. Calls require an explicit `--consent-remote`; evidence is sent as untrusted quoted material; only retrieved evidence IDs are retained in final citations.
 - Immutable note revisions, stable legal-unit anchors, quote disambiguation, tombstones, restore, and object-GC protection in `lawkb-engine`.
@@ -39,6 +39,7 @@ lawkb --workspace .tmp/demo import .tmp/smoke-labor.md `
 lawkb --workspace .tmp/demo index rebuild
 lawkb --workspace .tmp/demo search "劳动合同解除 经济补偿" --authority effective --as-of 2026-12-18 --explain
 lawkb --workspace .tmp/demo search "劳动合同解除 经济补偿" --authority all --json
+lawkb --workspace .tmp/demo search "劳动合同解除 经济补偿" --retrieval lexical-only --explain
 
 lawkb --workspace .tmp/demo backup create .tmp/demo-backup
 lawkb --workspace .tmp/demo-restored backup restore .tmp/demo-backup
@@ -50,6 +51,11 @@ lawkb --workspace .tmp/demo-restored index rebuild
 missing or crashed worker fails visibly without partially modifying the
 library. For diagnostics, `--inline-parser` explicitly selects the small
 built-in parser; there is no automatic silent fallback.
+
+`search` defaults to automatic hybrid retrieval. If the configured embedding
+model fails, it executes BM25-only retrieval and reports `mode=LexicalOnly`
+plus a notice; no RRF score is fabricated. Dense-only neighbours are marked
+`evidence=Insufficient` and are refused by the model-answer gate.
 
 The first LanceDB build is large. The repository sets `debug = 0` for dev/test profiles to avoid multi-gigabyte Windows debug executables.
 

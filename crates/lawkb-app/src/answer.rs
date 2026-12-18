@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 use thiserror::Error;
 use tokio::sync::mpsc;
 
-use crate::{KbApp, KbError};
+use crate::{EvidenceStatus, KbApp, KbError};
 
 const DEFAULT_EVIDENCE_LIMIT: usize = 6;
 const MAX_EVIDENCE_LIMIT: usize = 8;
@@ -110,6 +110,8 @@ pub enum AnswerError {
     EmptyQuestion,
     #[error("no evidence was retrieved; refusing to send a blind model request")]
     NoEvidence,
+    #[error("retrieved candidates are insufficient for a grounded answer")]
+    InsufficientEvidence,
     #[error("model backend failed: {0}")]
     Backend(String),
     #[error(transparent)]
@@ -143,6 +145,9 @@ impl KbApp {
             .await?;
         if search.hits.is_empty() {
             return Err(AnswerError::NoEvidence);
+        }
+        if search.evidence_status != EvidenceStatus::Sufficient {
+            return Err(AnswerError::InsufficientEvidence);
         }
 
         let evidence = search
@@ -406,6 +411,30 @@ mod tests {
             .await
             .unwrap_err();
         assert!(matches!(error, AnswerError::ConsentRequired));
+        assert!(requests.lock().unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn insufficient_evidence_stops_before_backend_call() {
+        let (app, _directory) = app_with_document().await;
+        let model_profile = profile("model-a");
+        let requests = Arc::new(Mutex::new(Vec::new()));
+        let backend = FakeBackend {
+            profile: model_profile.clone(),
+            reply: "should not be generated".into(),
+            requests: requests.clone(),
+        };
+        let (tx, _rx) = mpsc::unbounded_channel();
+        let error = app
+            .answer(
+                AnswerRequest::with_default_evidence("quantum zebra satellite"),
+                &ConsentGrant::grant(&model_profile),
+                &backend,
+                tx,
+            )
+            .await
+            .unwrap_err();
+        assert!(matches!(error, AnswerError::InsufficientEvidence));
         assert!(requests.lock().unwrap().is_empty());
     }
 

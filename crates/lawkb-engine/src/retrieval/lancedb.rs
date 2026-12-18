@@ -26,7 +26,7 @@ pub(crate) struct RawHit {
     pub block_id: BlockRevisionId,
     pub lexical_rank: Option<usize>,
     pub dense_rank: Option<usize>,
-    pub fused_score: f64,
+    pub fused_score: Option<f64>,
 }
 
 pub(crate) struct TableProbe {
@@ -112,15 +112,23 @@ pub(crate) async fn build_table(
         StringArray::from_iter_values(blocks.iter().map(|block| block.version_id.to_string()));
     let titles = StringArray::from_iter_values(blocks.iter().map(|block| block.title.as_str()));
     let texts = StringArray::from_iter_values(blocks.iter().map(|block| block.text.as_str()));
+    let mut embedding_vectors = Vec::with_capacity(blocks.len());
+    for block in blocks {
+        let vector = model
+            .try_embed(&format!("{}\n{}", block.title, block.text))
+            .map_err(|error| KbError::EmbeddingUnavailable(error.to_string()))?;
+        if vector.len() != dimension {
+            return Err(KbError::EmbeddingUnavailable(format!(
+                "model returned {} dimensions, expected {dimension}",
+                vector.len()
+            )));
+        }
+        embedding_vectors.push(vector);
+    }
     let vectors = FixedSizeListArray::from_iter_primitive::<Float32Type, _, _>(
-        blocks.iter().map(|block| {
-            Some(
-                model
-                    .embed(&format!("{}\n{}", block.title, block.text))
-                    .into_iter()
-                    .map(Some),
-            )
-        }),
+        embedding_vectors
+            .into_iter()
+            .map(|vector| Some(vector.into_iter().map(Some))),
         i32::try_from(dimension)
             .map_err(|_| KbError::InvalidInput("embedding dimension too large".into()))?,
     );
@@ -173,7 +181,9 @@ pub(crate) async fn hybrid_search(
     table.checkout(table_version).await.map_err(retrieval)?;
 
     let candidate_limit = limit.max(20);
-    let query_vector = model.embed(query);
+    let query_vector = model
+        .try_embed(query)
+        .map_err(|error| KbError::EmbeddingUnavailable(error.to_string()))?;
     let full_text = FullTextSearchQuery::new(query.to_owned());
 
     let fts_batches = table
@@ -233,13 +243,13 @@ pub(crate) async fn hybrid_search(
                 block_id,
                 lexical_rank: lexical_map.get(&block_id).copied(),
                 dense_rank: dense_map.get(&block_id).copied(),
-                fused_score: scores.map_or_else(
+                fused_score: Some(scores.map_or_else(
                     || {
                         let rank = u32::try_from(position).map_or(f64::from(u32::MAX), f64::from);
                         1.0 / (61.0 + rank)
                     },
                     |values| f64::from(values.value(row)),
-                ),
+                )),
             });
             if hits.len() >= limit {
                 break;
@@ -252,10 +262,60 @@ pub(crate) async fn hybrid_search(
     hits.sort_by(|left, right| {
         right
             .fused_score
-            .total_cmp(&left.fused_score)
+            .unwrap_or_default()
+            .total_cmp(&left.fused_score.unwrap_or_default())
             .then_with(|| left.block_id.cmp(&right.block_id))
     });
     hits.truncate(limit);
+    Ok(hits)
+}
+
+pub(crate) async fn lexical_search(
+    index_root: &Path,
+    table_name: &str,
+    table_version: u64,
+    query: &str,
+    limit: usize,
+) -> Result<Vec<RawHit>> {
+    let db = connect_index(index_root).await?;
+    let table = db
+        .open_table(table_name)
+        .execute()
+        .await
+        .map_err(retrieval)?;
+    table.checkout(table_version).await.map_err(retrieval)?;
+    let candidate_limit = limit.max(20);
+    let batches = table
+        .query()
+        .full_text_search(FullTextSearchQuery::new(query.to_owned()))
+        .limit(candidate_limit)
+        .execute()
+        .await
+        .map_err(retrieval)?
+        .try_collect::<Vec<_>>()
+        .await
+        .map_err(retrieval)?;
+    let mut hits = Vec::new();
+    let mut seen = std::collections::HashSet::new();
+    for batch in &batches {
+        let ids = string_column(batch, "id")?;
+        for row in 0..batch.num_rows() {
+            let block_id = ids.value(row).parse::<BlockRevisionId>().map_err(|error| {
+                KbError::RetrievalUnavailable(format!("invalid block id in index: {error}"))
+            })?;
+            if seen.insert(block_id) {
+                hits.push(RawHit {
+                    block_id,
+                    lexical_rank: Some(hits.len() + 1),
+                    dense_rank: None,
+                    fused_score: None,
+                });
+                if hits.len() >= limit {
+                    return Ok(hits);
+                }
+            }
+        }
+    }
     Ok(hits)
 }
 
