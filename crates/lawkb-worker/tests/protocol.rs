@@ -104,3 +104,72 @@ fn request_json_has_expected_wire_shape() {
         }
     );
 }
+
+#[test]
+fn generate_frames_are_versioned_and_machine_readable() {
+    let request: ClientFrame = serde_json::from_value(json!({
+        "type":"generate",
+        "protocol_version":1,
+        "job_id":"g1",
+        "model_path":"model.gguf",
+        "prompt":"hello",
+        "max_tokens":8
+    }))
+    .unwrap();
+    assert_eq!(
+        request,
+        ClientFrame::Generate {
+            protocol_version: 1,
+            job_id: "g1".into(),
+            model_path: "model.gguf".into(),
+            prompt: "hello".into(),
+            max_tokens: 8,
+        }
+    );
+    for frame in [
+        ServerFrame::GenerationStarted {
+            protocol_version: 1,
+            job_id: "g1".into(),
+            model_id: "tiny".into(),
+        },
+        ServerFrame::GenerationDelta {
+            protocol_version: 1,
+            job_id: "g1".into(),
+            text: "hi".into(),
+        },
+        ServerFrame::GenerationCompleted {
+            protocol_version: 1,
+            job_id: "g1".into(),
+            generated_tokens: 1,
+            finish_reason: "stop".into(),
+        },
+    ] {
+        let encoded = serde_json::to_string(&frame).unwrap();
+        assert_eq!(
+            serde_json::from_str::<ServerFrame>(&encoded).unwrap(),
+            frame
+        );
+    }
+}
+
+#[test]
+fn generate_rejects_missing_model_with_structured_error() {
+    let input = json!({
+        "type":"generate",
+        "protocol_version":1,
+        "job_id":"g-missing",
+        "model_path":"definitely-missing.gguf",
+        "prompt":"hello",
+        "max_tokens":8
+    })
+    .to_string();
+    let frames = run_lines(&input);
+    assert!(frames.iter().any(|frame| matches!(
+        frame,
+        ServerFrame::Error {
+            job_id: Some(id),
+            code: ErrorCode::InvalidModel,
+            ..
+        } if id == "g-missing"
+    )));
+}

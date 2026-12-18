@@ -36,6 +36,7 @@ reqwest = { version = "0.12", default-features = false, features = ["rustls-tls-
 tokio = { version = "1", features = ["macros", "rt", "rt-multi-thread", "sync", "time", "net", "io-util"] }
 url = "2"
 gpui-kit = "1.0.0"
+llama-cpp-2 = { version = "0.1.161", default-features = false }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"
