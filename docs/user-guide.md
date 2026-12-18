@@ -1,0 +1,117 @@
+# lawkb User Guide
+
+`lawkb` is a local-first legal knowledge base for organizing documents you are
+authorized to use. Generated text is a draft and is not a substitute for review
+by a qualified professional.
+
+## Local Workspace
+
+A workspace contains:
+
+- `library.sqlite3`: authority records, revisions, notes, tombstones, tasks,
+  index-generation metadata;
+- `objects/`: immutable SHA-256 original objects;
+- `index/`: derived LanceDB tables that may be rebuilt;
+- `cache/`, `models/`: disposable or externally managed resources;
+- `library.lock`: writer exclusion.
+
+Backups exclude credentials, caches, models, and derived indexes.
+
+## CLI Workflow
+
+Build the worker and CLI:
+
+```powershell
+cargo build -p lawkb-worker -p lawkb-cli
+```
+
+When binaries are packaged separately, set `LAWKB_WORKER_BIN` if the worker is
+not adjacent to the CLI.
+
+```powershell
+lawkb --workspace .tmp/demo init
+lawkb --workspace .tmp/demo import .\rule.md `
+  --kind regulation `
+  --external-version-id rule-v1 `
+  --status effective `
+  --effective-from 2020-01-01 `
+  --effective-to 2099-12-31 `
+  --index
+```
+
+`--index` runs import, candidate-generation build, verification, and publish.
+If indexing fails, the authority import stays pending and can be resumed:
+
+```powershell
+lawkb --workspace .tmp/demo index resume
+```
+
+Search:
+
+```powershell
+lawkb --workspace .tmp/demo search "提示 合同 解除" `
+  --authority effective --as-of 2026-12-18 --explain
+
+lawkb --workspace .tmp/demo search "提示 合同 解除" `
+  --authority all --retrieval lexical-only --json
+```
+
+The output reports `Hybrid`, `ExactOnly`, or `LexicalOnly`. Dense-only
+neighbours are insufficient evidence and cannot pass the model-answer gate.
+
+## Notes and Maintenance in Desktop
+
+Build on Windows with DXC:
+
+```powershell
+.\scripts\build-desktop.ps1
+.\target\debug\lawkb-desktop.exe
+```
+
+The desktop can open a workspace, import, search/read, create immutable note
+revisions, show anchor/review state, and recover/clean generations. The
+maintenance screen distinguishes active, pending, verified, failed, and retired
+generations and reports leases that prevent cleanup.
+
+## Optional Model Generation
+
+Direct environment-key profile:
+
+```powershell
+$env:LAWKB_API_KEY = "<approved-key>"
+lawkb --workspace .tmp/demo ask "问题" `
+  --endpoint "https://<approved-endpoint>/v1" `
+  --model "<model>" `
+  --consent-remote
+```
+
+Stored OS credential and non-secret profile:
+
+```powershell
+lawkb models credential set approved_key --from-env LAWKB_API_KEY
+lawkb models add approved `
+  --endpoint "https://<approved-endpoint>/v1" `
+  --model "<model>" `
+  --credential-ref approved_key
+lawkb --workspace .tmp/demo ask "问题" `
+  --profile approved `
+  --consent-remote
+```
+
+The profile file never contains the key. Remote use is fail-closed without
+explicit consent and is never switched to another provider automatically.
+
+## Backup and Restore
+
+```powershell
+lawkb --workspace .tmp/demo backup create .tmp/demo-backup
+lawkb --workspace .tmp/restored backup restore .tmp/demo-backup
+lawkb --workspace .tmp/restored index rebuild
+```
+
+Restore always targets a new directory. The restored authority is readable,
+but no old derived index is trusted.
+
+See [limitations and rollback](limitations-and-rollback.md) before relying on a
+release.
+

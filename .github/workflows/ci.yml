@@ -21,6 +21,8 @@ jobs:
         run: cargo fmt --all -- --check
       - name: Dependency directions
         run: python3 tools/check_dependency_directions.py
+      - name: Release inventory (development)
+        run: python3 tools/check_release_manifest.py release/manifest.dev.json --mode development
       - name: Workspace tests
         run: cargo test --workspace
       - name: Workspace clippy

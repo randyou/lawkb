@@ -1,0 +1,60 @@
+# Known Limitations and Rollback Guide
+
+## Current Release Boundary
+
+Verified development baseline:
+
+- Windows workspace tests, CLI smoke, SQLite/LanceDB authority/index flows,
+  worker subprocess parsing, backups, credentials/profile logic, and
+  DXC-backed GPUI check/build/startup.
+- Linux/macOS workflows are defined in CI/docs but are not yet recorded as
+  verified release platforms.
+
+Not production-complete:
+
+- `local-hash-char-ngram-v1` is a deterministic plumbing baseline, not a
+  semantic multilingual embedding model;
+- no pinned semantic embedding pack/runtime or real acceptance comparison;
+- embedded `llama.cpp` protocol exists, but the native feature is unverified
+  without `libclang.dll` and a real GGUF pack;
+- no PDF/OCR/Docling pipeline; import accepts UTF-8 `.md`/`.txt` only;
+- no source synchronization, multi-user service, phone/web UI, auto-update,
+  signed installer, macOS notarization, or completed Linux/macOS release;
+- synthetic acceptance results do not meet release-quality retrieval gates.
+
+## Safe Failure Modes
+
+- Worker failure: authority import is not partially written.
+- Embedding failure: automatic search falls back to real BM25-only and reports
+  `LexicalOnly`; explicit lexical-only behaves the same.
+- Dense-only result: marked insufficient evidence and blocked before model use.
+- Model failure/no consent: local search and reading remain available.
+- Index failure: authoritative import stays safe and the generation is
+  pending/failed; recovery must not activate an unverified table.
+- Active generation: cleanup code must never remove it.
+
+## Rollback Procedure
+
+1. Stop the desktop app/CLI and wait for workers to exit.
+2. Keep the current workspace unchanged for diagnosis.
+3. Restore the last known-good authority backup to a new directory.
+4. Open the restored directory with the previous release.
+5. Rebuild the index and run a known search fixture.
+6. Copy notes/exports only from the preserved workspace after inspection.
+
+Do not:
+
+- replace a newer SQLite schema with older code in place;
+- delete `objects/` to “reset” an index;
+- copy an active index generation to another machine;
+- store API keys in the workspace or backup;
+- add the raw model file without verifying its manifest/hash/license.
+
+## Recovery Commands and APIs
+
+The CLI exposes backup restore and index rebuild. Desktop maintenance exposes
+generation recovery and retired cleanup with lease/report visibility. Engine
+callers may invoke generation recovery before resuming pending import/index
+work. A cleanup warning means a lease or inconsistency prevented deletion; it
+does not authorize force deletion of an active generation.
+
