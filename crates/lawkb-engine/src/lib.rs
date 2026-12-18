@@ -8,4 +8,5 @@ pub mod store;
 pub mod workspace;
 
 pub use model::*;
+pub use store::backup::{BackupManifest, BackupObject, BackupOutcome, RestoreOutcome};
 pub use workspace::Workspace;

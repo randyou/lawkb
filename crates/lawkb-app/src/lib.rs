@@ -9,8 +9,9 @@ pub use answer::{
 };
 use lawkb_engine::retrieval::LocalHashEmbedding;
 pub use lawkb_engine::{
-    AuthorityStatus, BlockRevisionId, GenerationId, GenerationInfo, ImportOutcome, KbError,
-    NewDocument, Result, SearchOutcome, SearchRequest, SourceKind, StoredBlock, Workspace,
+    AuthorityStatus, BackupOutcome, BlockRevisionId, GenerationId, GenerationInfo, ImportOutcome,
+    KbError, NewDocument, RestoreOutcome, Result, SearchOutcome, SearchRequest, SourceKind,
+    StoredBlock, Workspace,
 };
 pub use lawkb_llm::{ChatBackend, ChatCompletionClient, ModelProfile, OutboundDataClass};
 pub use lawkb_llm::{StreamEvent, Usage};
@@ -52,5 +53,13 @@ impl KbApp {
 
     pub fn index_status(&self) -> Result<Option<GenerationInfo>> {
         self.workspace.active_generation()
+    }
+
+    pub fn create_backup(&self, destination: &Path) -> Result<BackupOutcome> {
+        self.workspace.create_backup(destination)
+    }
+
+    pub fn restore_backup(backup_dir: &Path, destination: &Path) -> Result<RestoreOutcome> {
+        Workspace::restore_backup(backup_dir, destination)
     }
 }

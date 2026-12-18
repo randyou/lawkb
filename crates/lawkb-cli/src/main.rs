@@ -77,6 +77,11 @@ enum Command {
         #[arg(long)]
         consent_remote: bool,
     },
+    /// Create or restore a consistent authority-only backup.
+    Backup {
+        #[command(subcommand)]
+        command: BackupCommand,
+    },
 }
 
 #[derive(Debug, Subcommand)]
@@ -84,6 +89,12 @@ enum IndexCommand {
     Status,
     Rebuild,
     Verify,
+}
+
+#[derive(Debug, Subcommand)]
+enum BackupCommand {
+    Create { output: PathBuf },
+    Restore { backup: PathBuf },
 }
 
 #[derive(Clone, Copy, Debug, ValueEnum)]
@@ -133,6 +144,14 @@ async fn main() {
 }
 
 async fn run(cli: Cli) -> Result<(), Box<dyn Error>> {
+    if let Command::Backup {
+        command: BackupCommand::Restore { backup },
+    } = &cli.command
+    {
+        let outcome = KbApp::restore_backup(backup, &cli.workspace)?;
+        println!("{}", serde_json::to_string_pretty(&outcome)?);
+        return Ok(());
+    }
     let mut app = KbApp::open(&cli.workspace)?;
     match cli.command {
         Command::Init => {
@@ -260,6 +279,15 @@ async fn run(cli: Cli) -> Result<(), Box<dyn Error>> {
                 );
             }
         }
+        Command::Backup {
+            command: BackupCommand::Create { output },
+        } => {
+            let outcome = app.create_backup(&output)?;
+            println!("{}", serde_json::to_string_pretty(&outcome)?);
+        }
+        Command::Backup {
+            command: BackupCommand::Restore { .. },
+        } => unreachable!("restore is handled before opening the destination workspace"),
     }
     Ok(())
 }

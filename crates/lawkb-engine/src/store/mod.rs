@@ -1,3 +1,5 @@
+pub mod backup;
+
 use std::path::Path;
 
 use rusqlite::Connection;

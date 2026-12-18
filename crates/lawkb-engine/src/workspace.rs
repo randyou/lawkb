@@ -275,6 +275,14 @@ impl Workspace {
         object_store::read_and_verify(&self.root, hash)
     }
 
+    pub fn create_backup(&self, destination: &Path) -> Result<crate::BackupOutcome> {
+        store::backup::create(self, destination)
+    }
+
+    pub fn restore_backup(backup_dir: &Path, destination: &Path) -> Result<crate::RestoreOutcome> {
+        store::backup::restore(backup_dir, destination)
+    }
+
     pub fn block(&self, block_id: BlockRevisionId) -> Result<Option<StoredBlock>> {
         self.canonical_block(block_id)
     }
