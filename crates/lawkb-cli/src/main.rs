@@ -32,7 +32,7 @@ struct Cli {
 enum Command {
     /// Initialize or open a local library.
     Init,
-    /// Import a text/Markdown, DOCX, or HTML document.
+    /// Import a text/Markdown, DOCX, HTML, or text-layer PDF document.
     Import {
         file: PathBuf,
         #[arg(long)]
@@ -366,10 +366,11 @@ async fn run(cli: Cli) -> Result<(), Box<dyn Error>> {
                 format.as_str(),
                 "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
                     | "text/html"
+                    | "application/pdf"
             );
             if worker_extracted && inline_parser {
                 return Err(
-                    "--inline-parser only supports .md and .txt; use the managed worker for .docx/.html"
+                    "--inline-parser only supports .md and .txt; use the managed worker for .docx/.html/.pdf"
                         .into(),
                 );
             }
@@ -388,7 +389,7 @@ async fn run(cli: Cli) -> Result<(), Box<dyn Error>> {
                 source_url,
                 format,
                 parser_version: if worker_extracted {
-                    "lawkb-document-extract-v1".into()
+                    "lawkb-document-extract-v2".into()
                 } else {
                     "lawkb-text-parser-v1".into()
                 },
@@ -664,7 +665,10 @@ fn format_for(path: &Path) -> Result<String, Box<dyn Error>> {
             Ok("application/vnd.openxmlformats-officedocument.wordprocessingml.document".into())
         }
         Some("html" | "htm") => Ok("text/html".into()),
-        _ => Err("CLI import currently accepts .md, .txt, .docx, .html, and .htm files".into()),
+        Some("pdf") => Ok("application/pdf".into()),
+        _ => {
+            Err("CLI import currently accepts .md, .txt, .docx, .html, .htm, and .pdf files".into())
+        }
     }
 }
 
