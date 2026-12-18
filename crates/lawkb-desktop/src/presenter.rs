@@ -514,6 +514,7 @@ mod tests {
             legal_unit_id: None,
             version_id,
             title: "Example".into(),
+            document_title: "Example Law".into(),
             text: "Authoritative text".into(),
             source_kind: SourceKind::Regulation,
             source_id: "manual".into(),

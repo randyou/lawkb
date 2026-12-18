@@ -345,7 +345,7 @@ impl Workspace {
             .connection
             .prepare(
                 "SELECT
-                    b.id, b.legal_unit_id, b.version_id, b.title, b.text,
+                    b.id, b.legal_unit_id, b.version_id, b.title, v.title, b.text,
                     b.source_kind, u.unit_key,
                     (SELECT r.source_url FROM representations r
                      WHERE r.version_id = v.id ORDER BY r.imported_at, r.id LIMIT 1),
@@ -711,6 +711,7 @@ impl Workspace {
                 generation_id: Some(generation_id),
                 excerpt: truncate_chars(&block.text, 400),
                 title: block.title,
+                document_title: block.document_title,
                 excerpt_highlight: None,
                 source_kind: block.source_kind,
                 source_id: block.source_id,
@@ -736,6 +737,7 @@ impl Workspace {
                 .then(|| model.dense_evidence_threshold())
                 .flatten(),
             dense_anchor_similarity,
+            request.query.as_str(),
         );
         push_evidence_notice(&mut notices, &evidence);
         Ok((
@@ -818,6 +820,7 @@ impl Workspace {
                 .then(|| model.dense_evidence_threshold())
                 .flatten(),
             dense_anchor_similarity,
+            request.query.as_str(),
         );
         push_evidence_notice(&mut notices, &evidence);
         Ok(SearchOutcome {
@@ -967,6 +970,7 @@ impl Workspace {
                     generation_id,
                     excerpt: truncate_chars(&block.text, 400),
                     title: block.title,
+                    document_title: block.document_title,
                     excerpt_highlight: None,
                     source_kind: block.source_kind,
                     source_id: block.source_id,
@@ -1040,7 +1044,7 @@ impl Workspace {
             .connection
             .prepare(
                 "SELECT
-                    b.id, b.legal_unit_id, b.version_id, b.title, b.text,
+                    b.id, b.legal_unit_id, b.version_id, b.title, v.title, b.text,
                     b.source_kind, u.unit_key,
                     (SELECT r.source_url FROM representations r
                      WHERE r.version_id = v.id ORDER BY r.imported_at, r.id LIMIT 1),
@@ -1066,7 +1070,7 @@ impl Workspace {
         self.connection
             .query_row(
                 "SELECT
-                    b.id, b.legal_unit_id, b.version_id, b.title, b.text,
+                    b.id, b.legal_unit_id, b.version_id, b.title, v.title, b.text,
                     b.source_kind, u.unit_key,
                     (SELECT r.source_url FROM representations r
                      WHERE r.version_id = v.id ORDER BY r.imported_at, r.id LIMIT 1),
@@ -1195,23 +1199,24 @@ fn row_to_stored_block(row: &rusqlite::Row<'_>) -> rusqlite::Result<StoredBlock>
             .transpose()?,
         version_id: LegalVersionId::from_str_checked(&row.get::<_, String>(2)?)?,
         title: row.get(3)?,
-        text: row.get(4)?,
-        source_kind: parse_source_kind(row.get::<_, String>(5)?.as_str())?,
-        unit_key: row.get(6)?,
-        source_url: row.get(7)?,
-        parser_version: row.get(8)?,
-        authority_status: parse_authority_status(row.get::<_, String>(9)?.as_str())?,
+        document_title: row.get(4)?,
+        text: row.get(5)?,
+        source_kind: parse_source_kind(row.get::<_, String>(6)?.as_str())?,
+        unit_key: row.get(7)?,
+        source_url: row.get(8)?,
+        parser_version: row.get(9)?,
+        authority_status: parse_authority_status(row.get::<_, String>(10)?.as_str())?,
         effective_from: row
-            .get::<_, Option<String>>(10)?
-            .map(|value| parse_date(&value))
-            .transpose()?,
-        effective_to: row
             .get::<_, Option<String>>(11)?
             .map(|value| parse_date(&value))
             .transpose()?,
-        source_id: row.get(12)?,
-        jurisdiction: row.get(13)?,
-        tags: parse_tags_column(&row.get::<_, String>(14)?)?,
+        effective_to: row
+            .get::<_, Option<String>>(12)?
+            .map(|value| parse_date(&value))
+            .transpose()?,
+        source_id: row.get(13)?,
+        jurisdiction: row.get(14)?,
+        tags: parse_tags_column(&row.get::<_, String>(15)?)?,
     })
 }
 
@@ -1232,14 +1237,56 @@ fn truncate_chars(value: &str, limit: usize) -> String {
     value.chars().take(limit).collect()
 }
 
+const STRONG_CJK_MIN_BIGRAMS: usize = 2;
+const STRONG_CJK_MIN_RUNS: usize = 2;
+const STRONG_CJK_MIN_COVERAGE_PERCENT: usize = 15;
+const STRONG_LATIN_MIN_WORDS: usize = 3;
+const STRONG_LATIN_MIN_COVERAGE_PERCENT: usize = 60;
+const CJK_FUNCTION_CHARS: &str = "的了是有在和与及或对为将把被这那哪些什么怎么怎样如何是否能够可以应当需要规定情况时候吗呢啊吧么";
+const GENERIC_LEGAL_BIGRAMS: &[&str] = &[
+    "需要", "规定", "情况", "时候", "什么", "怎么", "怎样", "如何", "可以", "应当", "应该", "是否",
+    "有关", "相关", "问题", "法律", "法规", "律文", "文件", "材料", "办理", "提交", "申请", "要求",
+    "已经", "没有", "但没", "有没", "么办", "哪些", "这个", "本次", "某次",
+];
+const LATIN_STOP_WORDS: &[&str] = &[
+    "the", "a", "an", "is", "are", "was", "were", "be", "been", "to", "of", "and", "or", "for",
+    "in", "on", "with", "by", "from", "what", "how", "which", "who", "whom", "when", "where",
+    "this", "that", "these", "those", "it", "its", "as", "at", "do", "does", "did", "can", "could",
+    "should", "would", "may", "might", "not", "no",
+];
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum EvidenceReason {
     ExactMatch,
     LexicalMatch,
     DenseSemanticMatch,
+    StrongTextualOverlap,
     NoCandidates,
     DenseUncalibrated,
     DenseBelowThreshold,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum OverlapKind {
+    CjkBigrams,
+    LatinWords,
+}
+
+impl OverlapKind {
+    const fn label(self) -> &'static str {
+        match self {
+            Self::CjkBigrams => "distinctive CJK bigrams",
+            Self::LatinWords => "content words",
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug)]
+struct TextualOverlap {
+    kind: OverlapKind,
+    matched: usize,
+    total: usize,
+    runs: usize,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -1248,17 +1295,19 @@ struct EvidenceDecision {
     reason: EvidenceReason,
     dense_anchor_similarity: Option<f64>,
     threshold: Option<f64>,
+    overlap: Option<TextualOverlap>,
 }
 
 #[cfg(test)]
 fn assess_evidence(hits: &[SearchHit], threshold: Option<f64>) -> EvidenceDecision {
-    assess_evidence_with_anchor(hits, threshold, None)
+    assess_evidence_with_anchor(hits, threshold, None, "")
 }
 
 fn assess_evidence_with_anchor(
     hits: &[SearchHit],
     threshold: Option<f64>,
     dense_anchor_hint: Option<f64>,
+    query: &str,
 ) -> EvidenceDecision {
     if hits.iter().any(|hit| hit.exact_match) {
         return EvidenceDecision {
@@ -1266,6 +1315,7 @@ fn assess_evidence_with_anchor(
             reason: EvidenceReason::ExactMatch,
             dense_anchor_similarity: None,
             threshold,
+            overlap: None,
         };
     }
     if threshold.is_none() && hits.iter().any(|hit| hit.lexical_rank.is_some()) {
@@ -1274,6 +1324,7 @@ fn assess_evidence_with_anchor(
             reason: EvidenceReason::LexicalMatch,
             dense_anchor_similarity: None,
             threshold,
+            overlap: None,
         };
     }
     let dense_anchor_similarity = dense_anchor_hint.or_else(|| {
@@ -1288,6 +1339,7 @@ fn assess_evidence_with_anchor(
             reason: EvidenceReason::NoCandidates,
             dense_anchor_similarity,
             threshold,
+            overlap: None,
         };
     }
     let Some(threshold) = threshold else {
@@ -1296,6 +1348,7 @@ fn assess_evidence_with_anchor(
             reason: EvidenceReason::DenseUncalibrated,
             dense_anchor_similarity,
             threshold: None,
+            overlap: None,
         };
     };
     if dense_anchor_similarity.is_some_and(|similarity| similarity >= threshold) {
@@ -1304,6 +1357,15 @@ fn assess_evidence_with_anchor(
             reason: EvidenceReason::DenseSemanticMatch,
             dense_anchor_similarity,
             threshold: Some(threshold),
+            overlap: None,
+        }
+    } else if let Some(overlap) = strong_textual_overlap(query, hits) {
+        EvidenceDecision {
+            status: EvidenceStatus::Sufficient,
+            reason: EvidenceReason::StrongTextualOverlap,
+            dense_anchor_similarity,
+            threshold: Some(threshold),
+            overlap: Some(overlap),
         }
     } else {
         EvidenceDecision {
@@ -1311,8 +1373,159 @@ fn assess_evidence_with_anchor(
             reason: EvidenceReason::DenseBelowThreshold,
             dense_anchor_similarity,
             threshold: Some(threshold),
+            overlap: None,
         }
     }
+}
+
+fn strong_textual_overlap(query: &str, hits: &[SearchHit]) -> Option<TextualOverlap> {
+    let query_bigrams = distinctive_cjk_bigrams(query);
+    let query_words = latin_words(query);
+    let mut best: Option<TextualOverlap> = None;
+
+    for hit in hits {
+        let text = format!("{} {} {}", hit.document_title, hit.title, hit.excerpt);
+        if !query_bigrams.is_empty() {
+            let candidate_bigrams = all_cjk_bigrams(&text);
+            let matched = query_bigrams.intersection(&candidate_bigrams).count();
+            let total = query_bigrams.len();
+            let runs = matched_cjk_bigram_runs(query, &query_bigrams, &candidate_bigrams);
+            if matched >= STRONG_CJK_MIN_BIGRAMS
+                && runs >= STRONG_CJK_MIN_RUNS
+                && matched.saturating_mul(100)
+                    >= total.saturating_mul(STRONG_CJK_MIN_COVERAGE_PERCENT)
+            {
+                consider_overlap(
+                    &mut best,
+                    TextualOverlap {
+                        kind: OverlapKind::CjkBigrams,
+                        matched,
+                        total,
+                        runs,
+                    },
+                );
+            }
+        }
+        if !query_words.is_empty() {
+            let candidate_words = latin_words(&text);
+            let matched = query_words.intersection(&candidate_words).count();
+            let total = query_words.len();
+            if matched >= STRONG_LATIN_MIN_WORDS
+                && matched.saturating_mul(100)
+                    >= total.saturating_mul(STRONG_LATIN_MIN_COVERAGE_PERCENT)
+            {
+                consider_overlap(
+                    &mut best,
+                    TextualOverlap {
+                        kind: OverlapKind::LatinWords,
+                        matched,
+                        total,
+                        runs: matched,
+                    },
+                );
+            }
+        }
+    }
+    best
+}
+
+fn matched_cjk_bigram_runs(
+    query: &str,
+    query_bigrams: &HashSet<String>,
+    candidate_bigrams: &HashSet<String>,
+) -> usize {
+    let mut runs = 0;
+    let mut current = Vec::new();
+    for character in query.chars().chain(std::iter::once(' ')) {
+        if is_cjk(character) {
+            current.push(character);
+            continue;
+        }
+        let mut previous_matched = false;
+        for pair in current.windows(2) {
+            let bigram = pair.iter().collect::<String>();
+            let matched = query_bigrams.contains(&bigram) && candidate_bigrams.contains(&bigram);
+            if matched && !previous_matched {
+                runs += 1;
+            }
+            previous_matched = matched;
+        }
+        current.clear();
+    }
+    runs
+}
+
+fn consider_overlap(best: &mut Option<TextualOverlap>, candidate: TextualOverlap) {
+    if best.is_none_or(|current| {
+        ((candidate.matched as u128) * (current.total as u128))
+            .cmp(&((current.matched as u128) * (candidate.total as u128)))
+            .then_with(|| candidate.matched.cmp(&current.matched))
+            .is_gt()
+    }) {
+        *best = Some(candidate);
+    }
+}
+
+fn distinctive_cjk_bigrams(value: &str) -> HashSet<String> {
+    cjk_bigrams(value, true)
+}
+
+fn all_cjk_bigrams(value: &str) -> HashSet<String> {
+    cjk_bigrams(value, false)
+}
+
+fn cjk_bigrams(value: &str, distinctive_only: bool) -> HashSet<String> {
+    let mut result = HashSet::new();
+    let mut run = Vec::new();
+    for character in value.chars().chain(std::iter::once(' ')) {
+        if is_cjk(character) {
+            run.push(character);
+            continue;
+        }
+        for pair in run.windows(2) {
+            let bigram = pair.iter().collect::<String>();
+            if distinctive_only
+                && (pair
+                    .iter()
+                    .all(|character| CJK_FUNCTION_CHARS.contains(*character))
+                    || GENERIC_LEGAL_BIGRAMS.contains(&bigram.as_str()))
+            {
+                continue;
+            }
+            result.insert(bigram);
+        }
+        run.clear();
+    }
+    result
+}
+
+fn latin_words(value: &str) -> HashSet<String> {
+    let mut result = HashSet::new();
+    let mut current = String::new();
+    for character in value.chars().chain(std::iter::once(' ')) {
+        if character.is_ascii_alphanumeric() {
+            current.push(character.to_ascii_lowercase());
+            continue;
+        }
+        if !current.is_empty() {
+            if current.len() >= 3
+                && current.chars().any(|item| item.is_ascii_alphabetic())
+                && !LATIN_STOP_WORDS.contains(&current.as_str())
+            {
+                result.insert(std::mem::take(&mut current));
+            } else {
+                current.clear();
+            }
+        }
+    }
+    result
+}
+
+fn is_cjk(character: char) -> bool {
+    matches!(
+        character as u32,
+        0x3400..=0x4dbf | 0x4e00..=0x9fff | 0xf900..=0xfaff
+    )
 }
 
 fn push_evidence_notice(notices: &mut Vec<String>, decision: &EvidenceDecision) {
@@ -1324,6 +1537,21 @@ fn push_evidence_notice(notices: &mut Vec<String>, decision: &EvidenceDecision) 
             decision.dense_anchor_similarity.unwrap_or_default(),
             decision.threshold.unwrap_or_default()
         ),
+        EvidenceReason::StrongTextualOverlap => {
+            let overlap = decision.overlap.unwrap_or(TextualOverlap {
+                kind: OverlapKind::CjkBigrams,
+                matched: 0,
+                total: 0,
+                runs: 0,
+            });
+            format!(
+                "evidence sufficient: strong textual overlap accepted (matched {} of {} {} in {} distinct runs)",
+                overlap.matched,
+                overlap.total,
+                overlap.kind.label(),
+                overlap.runs
+            )
+        }
         EvidenceReason::NoCandidates => {
             "insufficient evidence: no candidate matched exact, lexical, or calibrated dense rules"
                 .into()
@@ -1916,6 +2144,7 @@ mod tests {
             version_id: LegalVersionId::from_uuid(Uuid::from_u128(2)),
             generation_id: None,
             title: "Example".into(),
+            document_title: String::new(),
             excerpt: "Example".into(),
             excerpt_highlight: None,
             source_kind: SourceKind::Regulation,
@@ -1969,6 +2198,72 @@ mod tests {
         let empty = assess_evidence(&[], None);
         assert_eq!(empty.status, EvidenceStatus::Insufficient);
         assert_eq!(empty.reason, EvidenceReason::NoCandidates);
+    }
+
+    #[test]
+    fn strong_textual_overlap_rescues_paraphrases_but_not_generic_legal_terms() {
+        let case = evidence_hit(false, None, Some(1), Some(0.45));
+        let mut case_hit = case;
+        case_hit.title =
+            "演示裁判理由认为，通知义务是否履行应结合送达记录和合理准备时间判断。".into();
+        case_hit.excerpt =
+            "演示裁判理由认为，通知义务是否履行应结合送达记录和合理准备时间判断。".into();
+        assert!(
+            strong_textual_overlap("公司说已经通知了但没有送达凭据怎么办", &[case_hit]).is_some()
+        );
+
+        let mut historical = evidence_hit(false, Some(1), Some(2), Some(0.45));
+        historical.document_title = "旧版演示劳动合同解除规则（虚构·已废止）".into();
+        historical.title = "旧版演示规则曾规定十五日通知期间；该版本仅为历史查询夹具。".into();
+        historical.excerpt = "旧版演示规则曾规定十五日通知期间；该版本仅为历史查询夹具。".into();
+        assert!(
+            strong_textual_overlap("2019年某次解除适用时的预告通知期", &[historical]).is_some()
+        );
+
+        let mut foreign = evidence_hit(false, Some(1), Some(1), Some(0.60));
+        foreign.title = "加利福尼亚州演示劳动关系规则（测试用虚构）".into();
+        foreign.excerpt =
+            "This synthetic fixture describes a fictional California notice period.".into();
+        assert!(strong_textual_overlap("California synthetic notice period", &[foreign]).is_some());
+
+        let mut generic = evidence_hit(false, Some(1), Some(1), Some(0.58));
+        generic.title = "中华人民共和国民法典".into();
+        generic.excerpt = "当事人申请登记，应当提交法律、行政法规规定的材料。".into();
+        assert!(
+            strong_textual_overlap("火星土地登记需要哪些地球法律文件", &[generic.clone()])
+                .is_none()
+        );
+        generic.excerpt = "未经许可不得经营劳务派遣业务，许可证由劳动行政部门核发。".into();
+        assert!(strong_textual_overlap("月球采矿许可证由哪个星际法院颁发", &[generic]).is_none());
+    }
+
+    #[test]
+    fn calibrated_dense_failure_can_use_strong_textual_evidence() {
+        let mut hit = evidence_hit(false, None, Some(1), Some(0.42));
+        hit.title = "演示裁判理由认为，通知义务是否履行应结合送达记录和合理准备时间判断。".into();
+        hit.excerpt = "通知义务是否履行应结合送达记录和合理准备时间判断。".into();
+        let decision = assess_evidence_with_anchor(
+            &[hit],
+            Some(0.605),
+            Some(0.42),
+            "公司说已经通知了但没有送达凭据怎么办",
+        );
+        assert_eq!(decision.status, EvidenceStatus::Sufficient);
+        assert_eq!(decision.reason, EvidenceReason::StrongTextualOverlap);
+        assert!(decision.overlap.is_some());
+
+        let mut negative = evidence_hit(false, None, Some(1), Some(0.42));
+        negative.title = "中华人民共和国民法典".into();
+        negative.excerpt = "当事人申请登记，应当提交法律、行政法规规定的材料。".into();
+        let rejected = assess_evidence_with_anchor(
+            &[negative],
+            Some(0.605),
+            Some(0.42),
+            "火星土地登记需要哪些地球法律文件",
+        );
+        assert_eq!(rejected.status, EvidenceStatus::Insufficient);
+        assert_eq!(rejected.reason, EvidenceReason::DenseBelowThreshold);
+        assert!(rejected.overlap.is_none());
     }
 
     #[tokio::test]

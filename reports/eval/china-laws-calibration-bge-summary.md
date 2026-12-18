@@ -33,8 +33,8 @@ Queries: `queries.jsonl` (12 development-smoke rows)
 | Answerable queries marked sufficient | 1.000000 |
 | Strict empty-rank success@5 | 0.000000 |
 | Safe refusal success@5 | 1.000000 |
-| Process-inclusive latency p50 (ms) | 3792.256 |
-| Process-inclusive latency p95 (ms) | 3982.946 |
+| Process-inclusive latency p50 (ms) | 3887.310 |
+| Process-inclusive latency p95 (ms) | 4075.562 |
 
 ## By category
 

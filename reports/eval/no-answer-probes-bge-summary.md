@@ -33,8 +33,8 @@ Queries: `no-answer-probes.jsonl` (3 development-smoke rows)
 | Answerable queries marked sufficient | 0.000000 |
 | Strict empty-rank success@5 | 0.000000 |
 | Safe refusal success@5 | 1.000000 |
-| Process-inclusive latency p50 (ms) | 3831.413 |
-| Process-inclusive latency p95 (ms) | 4073.681 |
+| Process-inclusive latency p50 (ms) | 3819.806 |
+| Process-inclusive latency p95 (ms) | 3910.499 |
 
 ## By category
 

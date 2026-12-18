@@ -57,12 +57,41 @@ fn compact_whitespace(value: &str) -> String {
 }
 
 pub(crate) fn title_matches(stored: &str, query_normalized: &str) -> bool {
-    let stored = normalize_title(stored);
-    let stored_short = stored.strip_prefix("中华人民共和国").unwrap_or(&stored);
+    let normalized = normalize_title(stored);
+    let base = normalize_title(strip_trailing_parentheticals(stored));
+    let stored_short = normalized
+        .strip_prefix("中华人民共和国")
+        .unwrap_or(&normalized);
+    let base_short = base.strip_prefix("中华人民共和国").unwrap_or(&base);
     let query_short = query_normalized
         .strip_prefix("中华人民共和国")
         .unwrap_or(query_normalized);
-    stored == query_normalized || stored_short == query_short
+    normalized == query_normalized
+        || stored_short == query_short
+        || (base.chars().count() >= 2 && (base == query_normalized || base_short == query_short))
+}
+
+fn strip_trailing_parentheticals(mut value: &str) -> &str {
+    loop {
+        let trimmed = value.trim_end();
+        let Some(close) = trimmed.chars().last() else {
+            return trimmed;
+        };
+        let open = match close {
+            ')' => '(',
+            '）' => '（',
+            _ => return trimmed,
+        };
+        let before_close = &trimmed[..trimmed.len() - close.len_utf8()];
+        let Some(open_index) = before_close.rfind(open) else {
+            return trimmed;
+        };
+        let prefix = before_close[..open_index].trim_end();
+        if prefix.is_empty() {
+            return trimmed;
+        }
+        value = prefix;
+    }
 }
 
 pub(crate) fn authority_is_visible(
@@ -308,6 +337,18 @@ mod tests {
         assert!(title_matches("中华人民共和国民法典", "民法典"));
         assert!(title_matches("劳动合同法", "中华人民共和国劳动合同法"));
         assert!(!title_matches("中华人民共和国民事诉讼法", "民法典"));
+    }
+
+    #[test]
+    fn trailing_parenthetical_annotations_do_not_block_exact_title_matching() {
+        assert!(title_matches(
+            "滨海市演示数据治理条例（虚构）",
+            "滨海市演示数据治理条例"
+        ));
+        assert!(title_matches("中华人民共和国专利法（2008）", "专利法"));
+        assert!(title_matches("示例规则（2020）（修订）", "示例规则"));
+        assert!(!title_matches("示例规则（草案）补充规定", "示例规则"));
+        assert!(!title_matches("法（草案）", "法"));
     }
 
     #[test]
