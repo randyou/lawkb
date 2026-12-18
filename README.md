@@ -18,7 +18,7 @@ Working on `main`:
 - Managed `lawkb-worker` subprocess parsing with timeout, cancellation, crash recovery, and no partial SQLite imports on failure.
 - Exact legal-name/article lookup with numeric normalization, ambiguity reporting, `as_of`, and authority/effective-date filtering. Missing dates and unknown/conflicting status never count as effective.
 - Synthetic legal evaluation fixtures and a standard-library Python evaluator in `tests/fixtures` and `tools/eval.py`.
-- A reproducible real-corpus development smoke runner (`tools/run_real_corpus_eval.py`) that indexes a user-supplied local `china-laws` sample and compares hash/BGE retrieval without committing statute text; see [the real-corpus evaluation guide](docs/real-corpus-evaluation.md).
+- A reproducible real-corpus evaluator (`tools/run_real_corpus_eval.py`) with a development smoke fixture and a checksum-frozen acceptance fixture for user-supplied local `china-laws` files; it compares hash/BGE retrieval without committing statute text. See [the real-corpus evaluation guide](docs/real-corpus-evaluation.md).
 - Opt-in GPUI desktop shell (`--features gpui-ui`) with a local managed task service, workspace/import/index/search/read screens, presenter tests, and a Windows DXC helper script.
 
 Important limits:
@@ -26,7 +26,7 @@ Important limits:
 - `LocalHashEmbedding` is a deterministic offline character-n-gram baseline. It exercises the real hybrid pipeline but is not the final semantic embedding model.
 - CLI import accepts UTF-8 `.md`/`.txt`, `.docx`, `.html`/`.htm`, and text-layer `.pdf`. DOCX/HTML/PDF extraction runs in the isolated worker with bounded input/decompression resources and preserves the original bytes as the authority object; see [the parsing guide](docs/document-parsing.md). The optional `import-corpus` adapter reads a locally prepared `china-laws` checkout without downloading or redistributing it.
 - There is no source sync, credential UI, persistent Q&A, scanned-PDF/OCR pipeline, or bundled production model pack yet; the verified BGE pack remains an opt-in local resource.
-- The real-corpus query set is a small development smoke, not a frozen acceptance benchmark; its unanswerable-query smoke still returns dense neighbours.
+- The frozen real-corpus acceptance sample is only five laws and sixteen queries; both hash and BGE currently misclassify one plausible-looking nonexistent law as sufficient evidence, so the refusal gate is not release-ready.
 - GPUI is opt-in because it is a large native build. Windows shader compilation needs an FXC-compatible compiler; DXC works when exposed through `GPUI_FXC_PATH`. Other platforms use their native GPUI prerequisites.
 
 ## Quick Start

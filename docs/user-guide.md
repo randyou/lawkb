@@ -120,15 +120,16 @@ Model weights are never committed or downloaded by `lawkb`. See
 [`embedding-model.md`](embedding-model.md) for the pinned model revision,
 manifest, license, and packaging boundary.
 
-## Real-Corpus Development Smoke
+## Real-Corpus Development and Frozen Acceptance Evaluation
 
 `tools/run_real_corpus_eval.py` runs a small, reproducible evaluation against
-four national laws from a locally prepared `china-laws` checkout. It imports
-both with the same batch workflow, applies jurisdiction/tag/time filters, and
-emits results and reports without storing statute text. The included query set
-is explicitly development smoke, not release acceptance. See
-[`real-corpus-evaluation.md`](real-corpus-evaluation.md) for commands, artifact
-semantics, and the current hash-vs-BGE comparison.
+locally prepared `china-laws` files. It imports the selected files with the
+same batch workflow, applies jurisdiction/tag/time filters, and emits results
+and reports without storing statute text. The development fixture is for
+iteration; the separate acceptance fixture requires a frozen manifest checksum,
+`--run-frozen-acceptance`, exact corpus hashes, and non-overwriting outputs.
+See [`real-corpus-evaluation.md`](real-corpus-evaluation.md) for commands,
+artifact semantics, and the current hash-vs-BGE results.
 
 ## Notes and Maintenance in Desktop
 

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import importlib.util
+import hashlib
 import json
 from pathlib import Path
 import sys
@@ -50,6 +51,97 @@ class RealCorpusEvalTests(unittest.TestCase):
             for ref in query["expected_refs"]:
                 self.assertIn(ref["path"], manifest_paths)
 
+    def test_frozen_acceptance_fixture_is_pinned_and_not_bundled(self) -> None:
+        fixture = ROOT / "tests/fixtures/china-laws-acceptance-v1"
+        queries_path = fixture / "queries.jsonl"
+        queries = runner.load_query_specs(queries_path)
+        manifest = runner.load_fixture_manifest(fixture / "manifest.json")
+        self.assertTrue(
+            runner.validate_queries_against_manifest(queries_path, queries, manifest)
+        )
+        self.assertEqual(len(queries), 16)
+        self.assertTrue(all(query["split"] == "acceptance" for query in queries))
+        self.assertEqual(sum(1 for query in queries if query["expect_empty"]), 4)
+        self.assertEqual(len(manifest["files"]), 5)
+        self.assertFalse(manifest["data_bundled"])
+        self.assertEqual(
+            manifest["query_file_sha256"],
+            hashlib.sha256(queries_path.read_bytes()).hexdigest(),
+        )
+        manifest_paths = {item["path"] for item in manifest["files"]}
+        for query in queries:
+            self.assertNotIn("expected_text", query)
+            self.assertNotIn("expected_excerpt", query)
+            self.assertEqual(query["filters"]["jurisdiction"], "cn")
+            for ref in query["expected_refs"]:
+                self.assertIn(ref["path"], manifest_paths)
+
+    def test_frozen_query_tamper_and_manifest_errors_are_rejected(self) -> None:
+        query_path, corpus_root, _cli, _root = self._write_frozen_fixture()
+        manifest_path = query_path.with_name("manifest.json")
+        manifest = runner.load_fixture_manifest(manifest_path)
+        with self.assertRaisesRegex(runner.RunnerError, "checksum mismatch"):
+            query_path.write_text(
+                query_path.read_text(encoding="utf-8") + "\n", encoding="utf-8"
+            )
+            runner.validate_queries_against_manifest(
+                query_path, runner.load_query_specs(query_path), manifest
+            )
+
+        manifest["data_bundled"] = True
+        bad_manifest = query_path.with_name("bad-manifest.json")
+        bad_manifest.write_text(json.dumps(manifest), encoding="utf-8")
+        with self.assertRaisesRegex(runner.RunnerError, "data_bundled"):
+            runner.load_fixture_manifest(bad_manifest)
+
+        corpus_file = corpus_root / "markdown" / "法律" / "a.md"
+        corpus_file.write_bytes(b"changed")
+        manifest = runner.load_fixture_manifest(manifest_path)
+        with self.assertRaisesRegex(runner.RunnerError, "size mismatch"):
+            runner.validate_corpus_manifest(manifest, corpus_root)
+
+    def test_acceptance_requires_explicit_unlock_and_refuses_existing_artifacts(self) -> None:
+        query_path, corpus_root, cli, root = self._write_frozen_fixture()
+        results = root / "results.jsonl"
+        base_args = [
+            "--cli",
+            str(cli),
+            "--corpus-root",
+            str(corpus_root),
+            "--queries",
+            str(query_path),
+            "--results",
+            str(results),
+        ]
+        with self.assertRaisesRegex(
+            runner.RunnerError, "require explicit --run-frozen-acceptance"
+        ):
+            runner.run(runner.parse_args(base_args))
+
+        results.write_text("existing\n", encoding="utf-8")
+        with self.assertRaisesRegex(runner.RunnerError, "refusing to overwrite"):
+            runner.run(runner.parse_args([*base_args, "--run-frozen-acceptance"]))
+        self.assertFalse(
+            results.with_name(results.name + ".acceptance.lock").exists()
+        )
+
+    def test_acceptance_lock_is_exclusive_and_corpus_paths_match_manifest(self) -> None:
+        _query_path, _corpus_root, _cli, root = self._write_frozen_fixture()
+        results = root / "run.jsonl"
+        lock = runner.acquire_acceptance_lock(results, "hybrid_hash", "a" * 64)
+        self.assertTrue(lock.is_file())
+        with self.assertRaisesRegex(runner.RunnerError, "lock already exists"):
+            runner.acquire_acceptance_lock(results, "hybrid_hash", "a" * 64)
+
+        manifest = {
+            "files": [{"path": "法律/a.md", "size": 1, "sha256": "b" * 64}]
+        }
+        with self.assertRaisesRegex(runner.RunnerError, "does not match fixture manifest"):
+            runner.validate_imported_manifest_paths(
+                manifest,
+                {"法律/a.md": {}, "法律/extra.md": {}},
+            )
+
     def _write_temp_query(self, value: dict) -> Path:
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
@@ -79,6 +171,50 @@ class RealCorpusEvalTests(unittest.TestCase):
             "notes": "",
             "corpus_revision": "abc123",
         }
+
+    def _write_frozen_fixture(self) -> tuple[Path, Path, Path, Path]:
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        root = Path(directory.name)
+        queries_dir = root / "fixture"
+        queries_dir.mkdir()
+        query_path = queries_dir / "queries.jsonl"
+        query = self._base_query()
+        query["split"] = "acceptance"
+        query_path.write_text(
+            json.dumps(query, ensure_ascii=False) + "\n", encoding="utf-8"
+        )
+        corpus_root = root / "corpus"
+        corpus_file = corpus_root / "markdown" / "法律" / "a.md"
+        corpus_file.parent.mkdir(parents=True)
+        corpus_file.write_bytes(b"test legal text")
+        manifest = {
+            "schema_version": 1,
+            "kind": "frozen-acceptance",
+            "frozen_on": "2026-12-19",
+            "upstream_repository": "https://example.invalid/laws",
+            "upstream_revision": "abc123",
+            "data_bundled": False,
+            "license_note": "test",
+            "query_file": "queries.jsonl",
+            "query_file_sha256": hashlib.sha256(query_path.read_bytes()).hexdigest(),
+            "query_count": 1,
+            "query_split": "acceptance",
+            "selection_note": "test",
+            "files": [
+                {
+                    "path": "法律/a.md",
+                    "size": corpus_file.stat().st_size,
+                    "sha256": hashlib.sha256(corpus_file.read_bytes()).hexdigest(),
+                }
+            ],
+        }
+        (queries_dir / "manifest.json").write_text(
+            json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8"
+        )
+        cli = root / "lawkb-cli.exe"
+        cli.write_bytes(b"not executed")
+        return query_path, corpus_root, cli, root
 
     def test_query_validation_rejects_ambiguous_or_invalid_rows(self) -> None:
         value = self._base_query()
@@ -291,6 +427,58 @@ class RealCorpusEvalTests(unittest.TestCase):
             summary,
             runner.build_summary(evaluated, metadata, "hybrid_bge"),
         )
+
+    def test_summary_labels_frozen_acceptance_separately(self) -> None:
+        at_k = {
+            str(k): {
+                "hit_rate": 0.5,
+                "recall": 0.5,
+                "ndcg": 0.5,
+                "empty_success": 0.0,
+                "strict_empty_rank_success": 0.0,
+                "refusal_success": 1.0,
+            }
+            for k in (1, 3, 5)
+        }
+        evaluated = {
+            "k_values": [1, 3, 5],
+            "systems": {
+                "hybrid_bge": {
+                    "overall": {
+                        "query_count": 16,
+                        "mrr": 0.5,
+                        "answerable_sufficient_success": 0.75,
+                        "filter_violations_top_max_k": 0,
+                        "at_k": at_k,
+                        "latency_ms": {"p50": 12.5, "p95": 20.0},
+                    },
+                    "by_category": {},
+                }
+            },
+        }
+        metadata = {
+            "fixture_kind": "frozen-acceptance",
+            "generated_date": "2026-12-19",
+            "corpus_revisions": ["abc123"],
+            "query_file": "queries.jsonl",
+            "query_file_sha256": "a" * 64,
+            "document_count": 5,
+            "blocks_created": 500,
+            "index_generation_id": "gen-1",
+            "embedding_fingerprint": "embed-fp",
+            "tokenizer_fingerprint": "tok-fp",
+            "embedding_pack_enabled": True,
+            "limit": 5,
+            "as_of": "2026-12-18",
+            "authority_policies": ["effective"],
+            "filter_summary": '{"jurisdiction":"cn"}',
+        }
+        summary = runner.build_summary(evaluated, metadata, "hybrid_bge")
+        self.assertIn("Frozen Acceptance Evaluation", summary)
+        self.assertIn("16 frozen-acceptance rows", summary)
+        self.assertIn("Query file SHA-256", summary)
+        self.assertIn("frozen before any acceptance", summary)
+        self.assertNotIn("development-smoke tuning rows", summary)
 
 
 if __name__ == "__main__":

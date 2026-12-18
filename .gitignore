@@ -4,6 +4,7 @@
 /.tmp/
 *.swp
 *.log
+*.acceptance.lock
 .DS_Store
 Thumbs.db
 .idea/
