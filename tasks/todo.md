@@ -7,11 +7,11 @@ Spec: [最小个人法律知识库架构设计 v0.2](../docs/architecture/minima
 
 ## Audit Snapshot — 2026-12-18
 
-审计基线：`main` / `8fe80be`（远程同步）。  
+审计基线：`main` / `21b40b0`（远程同步）。  
 状态图例：`[x]` 当前 v0.1 基线完成；`[~]` 部分完成；`[ ]` 尚未开始。  
 此矩阵是任务总体状态；下面卡片中原始验收复选框用于记录完整验收细节，不替代本审计结论。
 
-### 已完成：29 / 38
+### 已完成：31 / 38
 
 | ID | 交付证据 |
 |---|---|
@@ -20,6 +20,7 @@ Spec: [最小个人法律知识库架构设计 v0.2](../docs/architecture/minima
 | VAL-01 | 16 条合成查询、tuning/acceptance 划分、来源声明 |
 | VAL-02 | 锁定 LanceDB 0.42.1；真实 FTS+向量+RRF 与代际验证 |
 | FND-03 | SQLite schema、v1→v2 迁移、约束和备份恢复测试 |
+| AUTH-01 | 工作区双 writer 拒绝、Windows 锁错误映射、SHA-256 原子对象、持久化任务生命周期/中断恢复 |
 | ING-01 | 版本化 JSONL worker、超时/取消、真实子进程和恢复测试 |
 | ING-04 | import_and_index 原子权威导入→候选 generation→发布；失败保留 Pending，resume 幂等恢复 |
 | AUTH-02 | source/work/version、确定性 ID、导入幂等、来源冲突 |
@@ -35,6 +36,7 @@ Spec: [最小个人法律知识库架构设计 v0.2](../docs/architecture/minima
 | BAK-01 | 权威目录备份、校验、暂存恢复、恢复后强制重建 |
 | EVA-01 | CLI 夹具运行器、稳定 JSONL 结果、分组指标报告 |
 | EVA-02 | 合成验收集已运行并归档；结论为基线未达发布门槛，非“功能通过” |
+| APP-01 | KbApp 深接口不再暴露 Workspace/HTTP backend；公共契约测试与测试注入 seam |
 | CLI-01 | init/import/status/show、JSON 输出、退出码 |
 | UI-01 | GPUI 外壳、presenter、真实 managed service；DXC 下完整构建并启动 |
 | MOD-02 | 安全 OpenAI-compatible HTTP/SSE、超时/取消/脱敏测试 |
@@ -45,19 +47,17 @@ Spec: [最小个人法律知识库架构设计 v0.2](../docs/architecture/minima
 | UI-03 | GPUI 维护面板、代际/租约/pending/复核展示、恢复与安全清理操作 |
 | UI-04 | GPUI 模型设置/同意、流式草稿、独立来源、无效引用与失败恢复；DXC 下构建/启动 |
 
-### 部分完成：11 / 38
+### 部分完成：7 / 38
 
 | ID | 已有 | 尚缺 |
 |---|---|---|
 | VAL-03 | hashing baseline、离线模型包 manifest/哈希/许可校验已验证 | 正式多语种权重下载/固定、ONNX/fastembed 适配、Docling/PDF/OCR 和离线包 |
-| AUTH-01 | 写锁、SHA-256 对象、原子写、任务表 | 双 writer 并发测试、任务完整恢复状态机 |
 | ING-02 | plain text/Markdown 标题与条/章节解析 | Docling 适配、PDF/表格、完整父子块与人工修正 UI |
 | ING-03 | 256 维 hashing embedding、模型指纹、VerifiedEmbeddingPack 校验 | 正式模型执行器、worker 内批量嵌入任务、真实资源许可与验收集对比 |
-| APP-01 | KbApp 深接口和模型/worker 测试替身 | 完整 workspace fake 与所有用例契约测试 |
 | EMB-01 | 默认关闭的 feature、generate 协议/manifest、取消与 16 个 worker 默认测试 | 本机缺 libclang.dll，feature 开启后的原生后端未编译/未真实模型运行验证 |
-| REL-01 | Windows GPUI+DXC 构建与启动 smoke | macOS/Linux 构建、正式模型包、许可清单和离线安装器 |
+| REL-01 | Windows GPUI+DXC 构建/启动、release manifest fail-closed 校验、平台证据表 | macOS/Linux 实机验证、正式模型包、签名/离线安装器 |
 | REL-02 | 单元、协议、备份、隐私、合成评测已通过 | 跨进程/崩溃/租约故障注入、真实语料性能与总验收 |
-| REL-03 | README、架构限制、运行命令 | 完整发行说明、回退手册和最终用户文档 |
+| REL-03 | 用户指南、限制与回退手册、发行检查清单已落地 | 最终模型/三平台证据填入后的正式 v0.1 Release Notes 与签名发行 |
 
 ### 尚未开始：0 / 38
 
@@ -75,7 +75,7 @@ Spec: [最小个人法律知识库架构设计 v0.2](../docs/architecture/minima
 - [x] VAL-02 LanceDB 技术验证
 - [~] VAL-03 解析器与离线模型资源验证
 - [x] FND-03 SQLite Schema v1 与迁移
-- [~] AUTH-01 工作区、锁与不可变对象
+- [x] AUTH-01 工作区、锁与不可变对象
 - [x] ING-01 Worker 协议与主进程监督
 - [~] ING-02 解析器适配与父子结构
 - [~] ING-03 本地嵌入任务
@@ -93,7 +93,7 @@ Spec: [最小个人法律知识库架构设计 v0.2](../docs/architecture/minima
 - [x] BAK-01 权威快照备份与暂存恢复
 - [x] EVA-01 评测运行器与报告
 - [x] EVA-02 预留验收集的混合检索结论
-- [~] APP-01 `KbApp` 深模块与 fakes
+- [x] APP-01 `KbApp` 深模块与 fakes
 - [x] CLI-01 CLI 初始化、导入与状态
 - [x] UI-01 GPUI 外壳与 fake 数据流
 - [x] MOD-01 模型配置、凭据引用与外发同意
