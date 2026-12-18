@@ -1,6 +1,7 @@
 //! Deterministic, local-first knowledge engine.
 
 mod exact;
+mod generations;
 pub mod model;
 pub mod notes;
 mod object_store;

@@ -115,7 +115,10 @@ CREATE TABLE IF NOT EXISTS index_generations (
     created_at INTEGER NOT NULL,
     verified_at INTEGER,
     activated_at INTEGER,
-    retired_at INTEGER
+    retired_at INTEGER,
+    expected_items INTEGER NOT NULL DEFAULT 0,
+    last_error TEXT,
+    updated_at INTEGER NOT NULL DEFAULT 0
 );
 
 CREATE UNIQUE INDEX IF NOT EXISTS one_active_generation
