@@ -66,7 +66,7 @@ class RealCorpusEvalTests(unittest.TestCase):
         self.assertFalse(manifest["data_bundled"])
         self.assertEqual(
             manifest["query_file_sha256"],
-            hashlib.sha256(queries_path.read_bytes()).hexdigest(),
+            runner.sha256_canonical_jsonl(queries_path),
         )
         manifest_paths = {item["path"] for item in manifest["files"]}
         for query in queries:
@@ -99,6 +99,21 @@ class RealCorpusEvalTests(unittest.TestCase):
         manifest = runner.load_fixture_manifest(manifest_path)
         with self.assertRaisesRegex(runner.RunnerError, "size mismatch"):
             runner.validate_corpus_manifest(manifest, corpus_root)
+
+    def test_frozen_query_checksum_accepts_git_crlf_checkout(self) -> None:
+        query_path, _corpus_root, _cli, _root = self._write_frozen_fixture()
+        manifest_path = query_path.with_name("manifest.json")
+        manifest = runner.load_fixture_manifest(manifest_path)
+        query_path.write_bytes(
+            query_path.read_bytes()
+            .replace(b"\r\n", b"\n")
+            .replace(b"\n", b"\r\n")
+        )
+        self.assertTrue(
+            runner.validate_queries_against_manifest(
+                query_path, runner.load_query_specs(query_path), manifest
+            )
+        )
 
     def test_acceptance_requires_explicit_unlock_and_refuses_existing_artifacts(self) -> None:
         query_path, corpus_root, cli, root = self._write_frozen_fixture()
@@ -182,7 +197,9 @@ class RealCorpusEvalTests(unittest.TestCase):
         query = self._base_query()
         query["split"] = "acceptance"
         query_path.write_text(
-            json.dumps(query, ensure_ascii=False) + "\n", encoding="utf-8"
+            json.dumps(query, ensure_ascii=False) + "\n",
+            encoding="utf-8",
+            newline="\n",
         )
         corpus_root = root / "corpus"
         corpus_file = corpus_root / "markdown" / "法律" / "a.md"
@@ -197,7 +214,7 @@ class RealCorpusEvalTests(unittest.TestCase):
             "data_bundled": False,
             "license_note": "test",
             "query_file": "queries.jsonl",
-            "query_file_sha256": hashlib.sha256(query_path.read_bytes()).hexdigest(),
+            "query_file_sha256": runner.sha256_canonical_jsonl(query_path),
             "query_count": 1,
             "query_split": "acceptance",
             "selection_note": "test",

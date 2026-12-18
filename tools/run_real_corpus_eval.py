@@ -49,6 +49,15 @@ def sha256_file(path: Path) -> str:
     return digest.hexdigest()
 
 
+def sha256_canonical_jsonl(path: Path) -> str:
+    """Hash frozen query text independent of Git's LF/CRLF checkout style."""
+    try:
+        data = path.read_bytes().replace(b"\r\n", b"\n")
+    except OSError as error:
+        raise RunnerError(f"cannot read {path}: {error}") from error
+    return hashlib.sha256(data).hexdigest()
+
+
 def load_eval_module() -> Any:
     path = Path(__file__).with_name("eval.py")
     spec = importlib.util.spec_from_file_location("lawkb_eval", path)
@@ -135,7 +144,7 @@ def validate_queries_against_manifest(
             raise RunnerError(
                 f"manifest query_file {manifest['query_file']!r} does not match {queries_path.name!r}"
             )
-        actual_checksum = sha256_file(queries_path)
+        actual_checksum = sha256_canonical_jsonl(queries_path)
         if actual_checksum != manifest["query_file_sha256"]:
             raise RunnerError(
                 "frozen query file checksum mismatch: evidence of post-freeze modification"
@@ -798,7 +807,7 @@ def _execute(
         if acceptance_mode
         else "china-laws-development-smoke-v1"
     )
-    query_file_sha256 = sha256_file(args.queries.resolve())
+    query_file_sha256 = sha256_canonical_jsonl(args.queries.resolve())
     records: list[dict[str, Any]] = []
     resolved_queries: list[dict[str, Any]] = []
     for spec in queries:
@@ -1016,7 +1025,7 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
                 f"frozen acceptance artifacts already exist; refusing to overwrite: {joined}"
             )
         acquire_acceptance_lock(
-            results_path, system_name, sha256_file(queries_path)
+            results_path, system_name, sha256_canonical_jsonl(queries_path)
         )
     env = os.environ.copy()
     if args.worker:
