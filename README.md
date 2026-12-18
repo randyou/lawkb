@@ -79,6 +79,23 @@ lawkb --workspace .tmp/demo ask "劳动合同解除后是否应当支付经济�
   --consent-remote
 ```
 
+For repeat use, save a non-secret profile and place the API key in the operating-system credential store instead of passing it on the command line:
+
+```powershell
+$env:LAWKB_API_KEY = "<your-key>"
+lawkb models credential set deepseek_main --from-env LAWKB_API_KEY
+lawkb models add deepseek `
+  --endpoint "https://<approved-endpoint>/v1" `
+  --model "<model-id>" `
+  --credential-ref deepseek_main
+lawkb models list
+lawkb --workspace .tmp/demo ask "劳动合同解除后是否应当支付经济补偿？" `
+  --profile deepseek `
+  --consent-remote
+```
+
+The profile file contains only the endpoint, model, timeout and credential reference. It never contains the API key. `models credential set <ref> --stdin` can read the secret from standard input when an environment variable is less convenient.
+
 ## Verification
 
 ```powershell

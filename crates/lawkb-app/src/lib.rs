@@ -14,7 +14,11 @@ pub use lawkb_engine::{
     ImportOutcome, KbError, LegalVersionId, NewDocument, ParsedBlockInput, RestoreOutcome, Result,
     RetrievalMode, SearchOutcome, SearchRequest, SourceKind, StoredBlock, Workspace,
 };
-pub use lawkb_llm::{ChatBackend, ChatCompletionClient, ModelProfile, OutboundDataClass};
+pub use lawkb_llm::{
+    ChatBackend, ChatCompletionClient, CredentialError, CredentialRef, CredentialStore,
+    ModelConfigError, ModelProfile, ModelProfileConfig, OsCredentialStore, OutboundDataClass,
+    SecretValue,
+};
 pub use lawkb_llm::{StreamEvent, Usage};
 use lawkb_worker::{ErrorCode, WorkerClient, WorkerClientError};
 

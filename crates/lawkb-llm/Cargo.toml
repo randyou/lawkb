@@ -16,6 +16,7 @@ sha2.workspace = true
 hex.workspace = true
 tokio.workspace = true
 url.workspace = true
+keyring.workspace = true
 
 [lints]
 workspace = true

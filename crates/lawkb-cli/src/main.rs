@@ -1,13 +1,15 @@
 use std::error::Error;
 use std::fs;
-use std::io::Write;
+use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 
 use clap::{Parser, Subcommand, ValueEnum};
 use lawkb_app::{
     AnswerEvent, AnswerRequest, AuthorityFilter, AuthorityStatus, ChatCompletionClient,
-    ConsentGrant, KbApp, ModelProfile, NewDocument, SearchRequest, SourceKind,
+    ConsentGrant, CredentialRef, CredentialStore, KbApp, ModelProfile, ModelProfileConfig,
+    NewDocument, OsCredentialStore, SearchRequest, SourceKind,
 };
+use serde::{Deserialize, Serialize};
 use time::Date;
 use time::format_description::well_known::Iso8601;
 
@@ -80,10 +82,13 @@ enum Command {
     /// Draft a response from retrieved evidence using an explicitly consented remote/local profile.
     Ask {
         question: String,
-        #[arg(long)]
-        endpoint: String,
-        #[arg(long)]
-        model: String,
+        /// Saved non-secret model profile name.
+        #[arg(long, conflicts_with_all = ["endpoint", "model", "api_key_env"])]
+        profile: Option<String>,
+        #[arg(long, required_unless_present = "profile")]
+        endpoint: Option<String>,
+        #[arg(long, required_unless_present = "profile")]
+        model: Option<String>,
         #[arg(long, default_value_t = 60)]
         timeout_seconds: u64,
         #[arg(long, default_value = "LAWKB_API_KEY")]
@@ -94,11 +99,55 @@ enum Command {
         #[arg(long)]
         consent_remote: bool,
     },
+    /// Manage non-secret model profiles and OS-stored credentials.
+    Models {
+        #[command(subcommand)]
+        command: ModelsCommand,
+    },
     /// Create or restore a consistent authority-only backup.
     Backup {
         #[command(subcommand)]
         command: BackupCommand,
     },
+}
+
+#[derive(Debug, Subcommand)]
+enum ModelsCommand {
+    /// List saved profiles without credentials.
+    List,
+    /// Add or replace a non-secret profile.
+    Add {
+        name: String,
+        #[arg(long)]
+        endpoint: String,
+        #[arg(long)]
+        model: String,
+        #[arg(long)]
+        credential_ref: Option<String>,
+        #[arg(long, default_value_t = 60)]
+        timeout_seconds: u64,
+    },
+    /// Remove a saved profile (credentials remain in the OS store).
+    Remove { name: String },
+    /// Manage secrets in the platform credential store.
+    Credential {
+        #[command(subcommand)]
+        command: CredentialCommand,
+    },
+}
+
+#[derive(Debug, Subcommand)]
+enum CredentialCommand {
+    /// Store a secret read from an environment variable or stdin.
+    Set {
+        reference: String,
+        #[arg(long, default_value = "LAWKB_API_KEY")]
+        from_env: String,
+        #[arg(long, conflicts_with = "from_env")]
+        stdin: bool,
+    },
+    /// Delete a stored secret.
+    Delete { reference: String },
 }
 
 #[derive(Debug, Subcommand)]
@@ -269,6 +318,7 @@ async fn run(cli: Cli) -> Result<(), Box<dyn Error>> {
         }
         Command::Ask {
             question,
+            profile,
             endpoint,
             model,
             timeout_seconds,
@@ -282,10 +332,22 @@ async fn run(cli: Cli) -> Result<(), Box<dyn Error>> {
                         .into(),
                 );
             }
-            let api_key = std::env::var(&api_key_env)
-                .ok()
-                .filter(|value| !value.is_empty());
-            let profile = ModelProfile::new(&endpoint, &model, api_key, timeout_seconds)?;
+            let profile = if let Some(name) = profile {
+                let catalog = load_profiles(&profile_catalog_path()?)?;
+                let config = catalog
+                    .profiles
+                    .into_iter()
+                    .find(|item| item.name == name)
+                    .ok_or_else(|| format!("model profile not found: {name}"))?;
+                config.resolve(&OsCredentialStore::new("lawkb"))?
+            } else {
+                let endpoint = endpoint.ok_or("--endpoint is required without --profile")?;
+                let model = model.ok_or("--model is required without --profile")?;
+                let api_key = std::env::var(&api_key_env)
+                    .ok()
+                    .filter(|value| !value.is_empty());
+                ModelProfile::new(endpoint, model, api_key, timeout_seconds)?
+            };
             let client = ChatCompletionClient::new(profile.clone())?;
             let consent = ConsentGrant::grant(client.profile());
             let (events_tx, mut events_rx) = tokio::sync::mpsc::unbounded_channel();
@@ -327,6 +389,81 @@ async fn run(cli: Cli) -> Result<(), Box<dyn Error>> {
                     "Removed unsupported citations: {}",
                     outcome.invalid_citations.join(", ")
                 );
+            }
+        }
+        Command::Models { command } => {
+            let config_path = profile_catalog_path()?;
+            let credentials = OsCredentialStore::new("lawkb");
+            match command {
+                ModelsCommand::List => {
+                    let catalog = load_profiles(&config_path)?;
+                    println!("{}", serde_json::to_string_pretty(&catalog.profiles)?);
+                }
+                ModelsCommand::Add {
+                    name,
+                    endpoint,
+                    model,
+                    credential_ref,
+                    timeout_seconds,
+                } => {
+                    let reference = credential_ref.map(CredentialRef::new).transpose()?;
+                    let profile =
+                        ModelProfileConfig::new(name, endpoint, model, reference, timeout_seconds)?;
+                    let mut catalog = load_profiles(&config_path)?;
+                    if catalog
+                        .profiles
+                        .iter()
+                        .any(|item| item.name == profile.name)
+                    {
+                        return Err(
+                            format!("model profile already exists: {}", profile.name).into()
+                        );
+                    }
+                    catalog.profiles.push(profile);
+                    save_profiles(&config_path, &catalog)?;
+                    println!(
+                        "model profile saved: {}",
+                        catalog.profiles.last().unwrap().name
+                    );
+                }
+                ModelsCommand::Remove { name } => {
+                    let mut catalog = load_profiles(&config_path)?;
+                    let before = catalog.profiles.len();
+                    catalog.profiles.retain(|item| item.name != name);
+                    if catalog.profiles.len() == before {
+                        return Err(format!("model profile not found: {name}").into());
+                    }
+                    save_profiles(&config_path, &catalog)?;
+                    println!("model profile removed: {name}");
+                }
+                ModelsCommand::Credential { command } => match command {
+                    CredentialCommand::Set {
+                        reference,
+                        from_env,
+                        stdin,
+                    } => {
+                        let reference = CredentialRef::new(reference)?;
+                        let secret = if stdin {
+                            let mut buffer = String::new();
+                            std::io::stdin().read_to_string(&mut buffer)?;
+                            buffer.trim_end_matches(['\r', '\n']).to_owned()
+                        } else {
+                            std::env::var(&from_env).map_err(|_| {
+                                format!("environment variable is not set: {from_env}")
+                            })?
+                        };
+                        if secret.is_empty() {
+                            return Err("credential value must not be empty".into());
+                        }
+                        credentials.set(&reference, &lawkb_app::SecretValue::new(secret))?;
+                        println!("credential stored: {}", reference.as_str());
+                    }
+                    CredentialCommand::Delete { reference } => {
+                        let reference = CredentialRef::new(reference)?;
+                        credentials.delete(&reference)?;
+                        println!("credential deleted: {}", reference.as_str());
+                    }
+                },
             }
         }
         Command::Backup {
@@ -388,5 +525,95 @@ fn print_search(outcome: &lawkb_app::SearchOutcome, explain: bool) {
                 hit.lexical_rank, hit.dense_rank, hit.fused_score
             );
         }
+    }
+}
+
+#[derive(Debug, Deserialize, Serialize)]
+struct ProfileCatalog {
+    schema_version: u32,
+    profiles: Vec<ModelProfileConfig>,
+}
+
+impl Default for ProfileCatalog {
+    fn default() -> Self {
+        Self {
+            schema_version: 1,
+            profiles: Vec::new(),
+        }
+    }
+}
+
+fn profile_catalog_path() -> Result<PathBuf, Box<dyn Error>> {
+    if let Some(directory) = std::env::var_os("LAWKB_CONFIG_DIR") {
+        return Ok(PathBuf::from(directory).join("models.json"));
+    }
+    if cfg!(windows)
+        && let Some(directory) = std::env::var_os("APPDATA")
+    {
+        return Ok(PathBuf::from(directory).join("lawkb").join("models.json"));
+    }
+    if let Some(directory) = std::env::var_os("XDG_CONFIG_HOME") {
+        return Ok(PathBuf::from(directory).join("lawkb").join("models.json"));
+    }
+    let home = std::env::var_os("HOME")
+        .or_else(|| std::env::var_os("USERPROFILE"))
+        .ok_or("cannot determine config directory; set LAWKB_CONFIG_DIR")?;
+    Ok(PathBuf::from(home)
+        .join(".config")
+        .join("lawkb")
+        .join("models.json"))
+}
+
+fn load_profiles(path: &Path) -> Result<ProfileCatalog, Box<dyn Error>> {
+    if !path.exists() {
+        return Ok(ProfileCatalog::default());
+    }
+    let catalog: ProfileCatalog = serde_json::from_str(&fs::read_to_string(path)?)?;
+    if catalog.schema_version != 1 {
+        return Err(format!(
+            "unsupported model profile catalog schema: {}",
+            catalog.schema_version
+        )
+        .into());
+    }
+    Ok(catalog)
+}
+
+fn save_profiles(path: &Path, catalog: &ProfileCatalog) -> Result<(), Box<dyn Error>> {
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent)?;
+    }
+    fs::write(path, serde_json::to_string_pretty(catalog)? + "\n")?;
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn profile_catalog_round_trip_contains_only_credential_reference() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("models.json");
+        let reference = CredentialRef::new("deepseek_main").unwrap();
+        let catalog = ProfileCatalog {
+            schema_version: 1,
+            profiles: vec![
+                ModelProfileConfig::new(
+                    "deepseek",
+                    "https://api.example.invalid/v1",
+                    "model-id",
+                    Some(reference),
+                    60,
+                )
+                .unwrap(),
+            ],
+        };
+        save_profiles(&path, &catalog).unwrap();
+        let stored = fs::read_to_string(&path).unwrap();
+        assert!(stored.contains("deepseek_main"));
+        assert!(!stored.contains("api_key"));
+        let loaded = load_profiles(&path).unwrap();
+        assert_eq!(loaded.profiles, catalog.profiles);
     }
 }
