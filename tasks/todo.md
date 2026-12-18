@@ -24,7 +24,7 @@ Spec: [最小个人法律知识库架构设计 v0.2](../docs/architecture/minima
 - **真实法规开发评测**：新增 `tools/run_real_corpus_eval.py` 与 12 条不复制法规正文的查询清单；4 部国家法律、1834 块烟测中，BGE MRR `0.939`（hash `0.818`）、Hit@3/5 `1.0`，过滤违规 `0`，但无答案成功 `0`、BGE 冷启动 P95 `4.19s`，仍不是发布验收集；见 `docs/real-corpus-evaluation.md`。
 - **桌面嵌入与过滤**：GPUI 桌面支持本地 embedding pack 路径、模型指纹不匹配重建提示、jurisdiction/source/tag include-exclude 过滤；错误 pack 不破坏原会话；桌面 11 项测试与 GPUI check/clippy 通过。
 - **离线发行打包**：Windows 便携包脚本生成 `release-manifest.json`、SHA-256 列表、许可/第三方声明与独立校验脚本；默认包不含模型/ORT，合成测试覆盖篡改、未声明模型、BGE/ONNX 与 GGUF/runtime 可选包。仍为 unsigned development package。
-- **原生桌面 CI**：新增 `desktop-native-ci` 三平台 GPUI build matrix 和独立 Windows package smoke workflow；`b305268` 的 Ubuntu/macOS/Windows 原生 GPUI build 已全绿，`package-smoke` 已通过；最新证据修复提交的远端 run 仍在队列/运行中。
+- **原生桌面 CI**：新增 `desktop-native-ci` 三平台 GPUI build matrix 和独立 Windows package smoke workflow；`ca0022c` 的 Ubuntu/macOS/Windows `core-ci`、三平台原生 GPUI build 与 Windows `package-smoke` 已全部成功。
 - **证据门槛与拒答校准**：BGE 阈值仅用 tuning/development 数据冻结为 cosine `0.605`；19/19 answerable sufficient、4/4 无答案安全拒绝。一次性冻结 synthetic acceptance 为 MRR `0.889`、top-5 违规 `0`、安全拒绝 `2/2`，但 answerable sufficient 仅 `2/6`，因此门槛仍未关闭；见 `reports/eval/evidence-calibration-summary.md`。
 
 本波没有把任何部分完成节点整体上调为完成：正式语义模型、文档解析、真实法律语料质量/性能、跨平台原生发行和签名仍未闭合。
@@ -73,7 +73,7 @@ Spec: [最小个人法律知识库架构设计 v0.2](../docs/architecture/minima
 | ING-02 | plain text/Markdown 层级解析；worker 内 DOCX/HTML/PDF 文本层提取、表格文本、原字节保留与解压安全边界已验证 | OCR/复杂 PDF 布局、完整父子结构、桌面文件选择、人工修正 UI |
 | ING-03 | 256 维 hashing fallback；真实 BGE worker 批量嵌入、模型指纹、取消/失败处理与不匹配降级已验证 | 真实法律验收集质量增益、三平台 runtime 打包与 P95 性能验收 |
 | EMB-01 | 默认关闭的 feature、generate 协议/manifest、取消与 16 个 worker 测试；Windows GNU 特性编译/clippy/真实 GGUF 流式烟测已通过 | MSVC/macOS/Linux 原生验证、通用 chat template、发布包体与取消/崩溃跨平台矩阵；默认发行仍不启用 |
-| REL-01 | 三平台核心 CI 与原生 GPUI build matrix 已通过（b305268）；release manifest fail-closed 校验；Windows unsigned 便携包/哈希/篡改/可选资源 smoke 已通过 | macOS/Linux 安装包/运行态验证、正式模型/OCR 资源包、签名/公证/离线安装器与最终 DLL/许可清单 |
+| REL-01 | 三平台核心 CI 与原生 GPUI build matrix 已通过，Windows package smoke 成功（ca0022c）；release manifest fail-closed 校验；Windows unsigned 便携包/哈希/篡改/可选资源 smoke 已通过 | macOS/Linux 安装包/运行态验证、正式模型/OCR 资源包、签名/公证/离线安装器与最终 DLL/许可清单 |
 | REL-02 | 单元、协议、备份、隐私、合成评测已通过；新增 6 个跨进程故障/租约场景、DeepSeek 同意/流式烟测、元数据硬过滤零违规、DOCX/HTML/PDF 烟测、真实法规开发评测与 BGE `.605` evidence/拒答校准 | 冻结 synthetic acceptance 的 answerable sufficient 覆盖率、代表性真实法律验收集、桌面常驻 P95、断电/文件系统故障与三平台最终归档 |
 | REL-03 | 用户指南、限制与回退手册、发行检查清单已落地 | 最终模型/三平台证据填入后的正式 v0.1 Release Notes 与签名发行 |
 
