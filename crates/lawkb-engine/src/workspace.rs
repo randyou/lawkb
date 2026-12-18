@@ -20,11 +20,24 @@ use crate::model::{
     StoredBlock, WorkId,
 };
 use crate::object_store;
-use crate::retrieval::{EmbeddingModel, build_table, hybrid_search};
+use crate::retrieval::{EmbeddingModel, hybrid_search};
 use crate::store;
 
 const DEFAULT_DB_NAME: &str = "library.sqlite3";
 const LOCK_NAME: &str = "library.lock";
+
+type ActiveGenerationRow = (
+    String,
+    String,
+    i64,
+    String,
+    String,
+    String,
+    i64,
+    i64,
+    Option<String>,
+    i64,
+);
 
 pub struct Workspace {
     pub(crate) root: PathBuf,
@@ -296,11 +309,12 @@ impl Workspace {
     }
 
     pub fn active_generation(&self) -> Result<Option<GenerationInfo>> {
-        let row: Option<(String, String, i64, String, String, String, i64)> = self
+        let row: Option<ActiveGenerationRow> = self
             .connection
             .query_row(
                 "SELECT id, status, library_revision, embedding_fingerprint,
-                        tokenizer_fingerprint, lance_table, lance_version
+                        tokenizer_fingerprint, lance_table, lance_version,
+                        expected_items, last_error, updated_at
                  FROM index_generations WHERE status = 'active' LIMIT 1",
                 [],
                 |row| {
@@ -312,6 +326,9 @@ impl Workspace {
                         row.get(4)?,
                         row.get(5)?,
                         row.get(6)?,
+                        row.get(7)?,
+                        row.get(8)?,
+                        row.get(9)?,
                     ))
                 },
             )
@@ -326,6 +343,9 @@ impl Workspace {
                 tokenizer_fingerprint,
                 lance_table,
                 lance_version,
+                expected_items,
+                last_error,
+                updated_at,
             )|
              -> Result<GenerationInfo> {
                 Ok(GenerationInfo {
@@ -340,6 +360,12 @@ impl Workspace {
                     lance_version: u64::try_from(lance_version).map_err(|_| {
                         KbError::Storage("negative LanceDB version in index generation".into())
                     })?,
+                    expected_items: u64::try_from(expected_items).map_err(|_| {
+                        KbError::Storage("negative expected item count in index generation".into())
+                    })?,
+                    last_error,
+                    updated_at: u64::try_from(updated_at)
+                        .map_err(|_| KbError::Storage("negative generation timestamp".into()))?,
                 })
             },
         )
@@ -350,51 +376,8 @@ impl Workspace {
         &mut self,
         model: &dyn EmbeddingModel,
     ) -> Result<GenerationId> {
-        let blocks = self.all_blocks()?;
         let generation_id = GenerationId::new();
-        let table_name = format!("passages_{}", generation_id.to_string().replace('-', ""));
-        let built = build_table(&self.root.join("index"), &table_name, &blocks, model).await?;
-        if built.item_count != blocks.len() {
-            return Err(KbError::RetrievalUnavailable(format!(
-                "built generation has {} rows, expected {}",
-                built.item_count,
-                blocks.len()
-            )));
-        }
-        let now = unix_timestamp();
-        let revision = i64::try_from(self.library_revision()?)
-            .map_err(|_| KbError::Storage("library revision exceeds SQLite range".into()))?;
-        let transaction = self.connection.transaction().map_err(storage)?;
-        transaction
-            .execute(
-                "UPDATE index_generations
-                 SET status = 'retired', retired_at = ?1
-                 WHERE status = 'active'",
-                [now],
-            )
-            .map_err(storage)?;
-        transaction
-            .execute(
-                "INSERT INTO index_generations(
-                    id, status, library_revision, embedding_fingerprint,
-                    tokenizer_fingerprint, rrf_config, lance_table, lance_version,
-                    created_at, verified_at, activated_at
-                 ) VALUES(?1, 'active', ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?8, ?8)",
-                params![
-                    generation_id.to_string(),
-                    revision,
-                    format!("{}:{}", model.id(), model.dimension()),
-                    "ngram-v1",
-                    r#"{"rrf_k":60,"weight":1.0}"#,
-                    built.table_name,
-                    i64::try_from(built.version)
-                        .map_err(|_| KbError::Storage("Lance version overflow".into()))?,
-                    now
-                ],
-            )
-            .map_err(storage)?;
-        transaction.commit().map_err(storage)?;
-        Ok(generation_id)
+        self.rebuild_hybrid_generation(generation_id, model).await
     }
 
     pub async fn search_hybrid(
@@ -421,6 +404,7 @@ impl Workspace {
             ));
         };
         let generation_id = GenerationId::from_str_checked(&generation_text).map_err(storage)?;
+        let _reader_lease = self.acquire_reader_lease(generation_id, "search", 60)?;
         let version = u64::try_from(version)
             .map_err(|_| KbError::RetrievalUnavailable("negative index version".into()))?;
         let raw_hits = hybrid_search(
@@ -709,7 +693,7 @@ impl Workspace {
         GenerationId::new()
     }
 
-    fn all_blocks(&self) -> Result<Vec<StoredBlock>> {
+    pub(crate) fn all_blocks(&self) -> Result<Vec<StoredBlock>> {
         let mut statement = self
             .connection
             .prepare(

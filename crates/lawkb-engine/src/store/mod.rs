@@ -6,7 +6,7 @@ use rusqlite::Connection;
 
 use crate::model::{KbError, Result};
 
-pub const SCHEMA_VERSION: i64 = 2;
+pub const SCHEMA_VERSION: i64 = 3;
 const SCHEMA: &str = include_str!("schema.sql");
 
 pub(crate) fn open_database(path: &Path) -> Result<Connection> {
@@ -26,6 +26,19 @@ pub(crate) fn migrate(connection: &Connection) -> Result<()> {
     connection.execute_batch(SCHEMA).map_err(storage)?;
     ensure_column(connection, "legal_versions", "effective_from", "TEXT")?;
     ensure_column(connection, "legal_versions", "effective_to", "TEXT")?;
+    ensure_column(
+        connection,
+        "index_generations",
+        "expected_items",
+        "INTEGER NOT NULL DEFAULT 0",
+    )?;
+    ensure_column(connection, "index_generations", "last_error", "TEXT")?;
+    ensure_column(
+        connection,
+        "index_generations",
+        "updated_at",
+        "INTEGER NOT NULL DEFAULT 0",
+    )?;
     connection
         .execute(
             "INSERT INTO meta(key, value) VALUES('schema_version', ?1)
@@ -105,6 +118,6 @@ mod tests {
                 |row| row.get(0),
             )
             .unwrap();
-        assert_eq!(version, "2");
+        assert_eq!(version, "3");
     }
 }

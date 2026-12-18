@@ -61,6 +61,7 @@ uuid_id!(BlockRevisionId);
 uuid_id!(NoteId);
 uuid_id!(NoteRevisionId);
 uuid_id!(GenerationId);
+uuid_id!(GenerationLeaseId);
 uuid_id!(TaskId);
 
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
@@ -257,6 +258,33 @@ pub struct GenerationInfo {
     pub tokenizer_fingerprint: String,
     pub lance_table: String,
     pub lance_version: u64,
+    pub expected_items: u64,
+    pub last_error: Option<String>,
+    pub updated_at: u64,
+}
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+pub struct GenerationLease {
+    pub id: GenerationLeaseId,
+    pub generation_id: GenerationId,
+    pub owner: String,
+    pub expires_at: u64,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
+pub struct RecoveryReport {
+    pub verified: Vec<GenerationId>,
+    pub failed: Vec<GenerationId>,
+    pub activated: Option<GenerationId>,
+    pub recycled: Vec<GenerationId>,
+    pub warnings: Vec<String>,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
+pub struct CleanupReport {
+    pub recycled: Vec<GenerationId>,
+    pub kept_by_lease: Vec<GenerationId>,
+    pub warnings: Vec<String>,
 }
 
 #[derive(Clone, Debug, Error, PartialEq, Eq)]

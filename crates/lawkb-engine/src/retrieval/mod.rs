@@ -3,4 +3,6 @@ mod lancedb;
 
 pub use embedding::{EmbeddingModel, LocalHashEmbedding};
 
-pub(crate) use lancedb::{build_table, hybrid_search};
+#[allow(unused_imports)]
+pub(crate) use lancedb::TableProbe;
+pub(crate) use lancedb::{build_table, drop_table_if_exists, hybrid_search, probe_table};

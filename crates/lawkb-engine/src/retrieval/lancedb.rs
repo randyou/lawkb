@@ -29,6 +29,57 @@ pub(crate) struct RawHit {
     pub fused_score: f64,
 }
 
+pub(crate) struct TableProbe {
+    pub version: u64,
+    pub item_count: usize,
+    pub columns_valid: bool,
+}
+
+pub(crate) async fn probe_table(index_root: &Path, table_name: &str) -> Result<Option<TableProbe>> {
+    let db = connect_index(index_root).await?;
+    let names = db.table_names().execute().await.map_err(retrieval)?;
+    if !names.iter().any(|name| name == table_name) {
+        return Ok(None);
+    }
+    let table = db
+        .open_table(table_name)
+        .execute()
+        .await
+        .map_err(retrieval)?;
+    let version = table.version().await.map_err(retrieval)?;
+    let item_count = table.count_rows(None).await.map_err(retrieval)?;
+    let schema = table.schema().await.map_err(retrieval)?;
+    let columns_valid = ["id", "version_id", "title", "text", "vector"]
+        .iter()
+        .all(|required| schema.field_with_name(required).is_ok());
+    Ok(Some(TableProbe {
+        version,
+        item_count,
+        columns_valid,
+    }))
+}
+
+pub(crate) async fn drop_table_if_exists(index_root: &Path, table_name: &str) -> Result<bool> {
+    let db = connect_index(index_root).await?;
+    let names = db.table_names().execute().await.map_err(retrieval)?;
+    if !names.iter().any(|name| name == table_name) {
+        return Ok(false);
+    }
+    db.drop_table(table_name, &[]).await.map_err(retrieval)?;
+    Ok(true)
+}
+
+async fn connect_index(index_root: &Path) -> Result<lancedb::Connection> {
+    let db_path = index_root.join("lancedb");
+    let uri = db_path.to_str().ok_or_else(|| {
+        KbError::Storage(format!(
+            "index path is not valid UTF-8: {}",
+            db_path.display()
+        ))
+    })?;
+    connect(uri).execute().await.map_err(retrieval)
+}
+
 pub(crate) async fn build_table(
     index_root: &Path,
     table_name: &str,
@@ -85,14 +136,7 @@ pub(crate) async fn build_table(
     )
     .map_err(retrieval)?;
 
-    let db_path = index_root.join("lancedb");
-    let uri = db_path.to_str().ok_or_else(|| {
-        KbError::Storage(format!(
-            "index path is not valid UTF-8: {}",
-            db_path.display()
-        ))
-    })?;
-    let db = connect(uri).execute().await.map_err(retrieval)?;
+    let db = connect_index(index_root).await?;
     let table = db
         .create_table(table_name, batch)
         .execute()
@@ -120,14 +164,7 @@ pub(crate) async fn hybrid_search(
     limit: usize,
     model: &dyn EmbeddingModel,
 ) -> Result<Vec<RawHit>> {
-    let db_path = index_root.join("lancedb");
-    let uri = db_path.to_str().ok_or_else(|| {
-        KbError::Storage(format!(
-            "index path is not valid UTF-8: {}",
-            db_path.display()
-        ))
-    })?;
-    let db = connect(uri).execute().await.map_err(retrieval)?;
+    let db = connect_index(index_root).await?;
     let table = db
         .open_table(table_name)
         .execute()
