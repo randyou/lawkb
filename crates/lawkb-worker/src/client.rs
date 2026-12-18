@@ -9,6 +9,7 @@ use std::time::{Duration, Instant};
 use thiserror::Error;
 
 use crate::embedded::GenerationResult;
+use crate::embedding::EmbeddingResult;
 use crate::parser::ParsedDocument;
 use crate::protocol::{ClientFrame, ErrorCode, PROTOCOL_VERSION, ServerFrame};
 
@@ -318,6 +319,146 @@ impl WorkerClient {
                     Err(mpsc::RecvTimeoutError::Disconnected) => {
                         self.kill();
                         if allow_crash_retry && !received_delta {
+                            allow_crash_retry = false;
+                            self.force_restart();
+                            break;
+                        }
+                        return Err(WorkerClientError::Disconnected);
+                    }
+                }
+            }
+        }
+    }
+
+    /// Embeds texts in one worker job while retaining the loaded model between
+    /// requests. Crashes before completion are retried once because embedding
+    /// is stateless; explicit cancellation returns immediately.
+    pub fn embed_texts<C>(
+        &mut self,
+        model_root: &std::path::Path,
+        texts: &[String],
+        batch_size: Option<usize>,
+        timeout: Duration,
+        mut cancelled: C,
+    ) -> Result<EmbeddingResult, WorkerClientError>
+    where
+        C: FnMut() -> bool,
+    {
+        let mut allow_crash_retry = true;
+        loop {
+            self.ensure_alive()?;
+            let job_id = self.next_job_id.to_string();
+            self.next_job_id = self.next_job_id.saturating_add(1);
+            let frame = ClientFrame::EmbedTexts {
+                protocol_version: PROTOCOL_VERSION,
+                job_id: job_id.clone(),
+                model_root: model_root.to_string_lossy().into_owned(),
+                texts: texts.to_vec(),
+                batch_size,
+            };
+            if let Err(error) = self.write_frame(&frame) {
+                if allow_crash_retry {
+                    allow_crash_retry = false;
+                    self.force_restart();
+                    continue;
+                }
+                return Err(error);
+            }
+            let deadline = Instant::now() + timeout;
+            let mut started_model = None;
+            let mut started_dimension = None;
+            loop {
+                if cancelled() {
+                    let _ = self.write_frame(&ClientFrame::Cancel {
+                        protocol_version: PROTOCOL_VERSION,
+                        job_id: job_id.clone(),
+                    });
+                    let cancel_deadline = Instant::now() + Duration::from_secs(2);
+                    loop {
+                        match recv_until(&self.receiver, cancel_deadline) {
+                            Ok(ServerFrame::Cancelled { job_id: id, .. }) if id == job_id => {
+                                return Err(WorkerClientError::Cancelled);
+                            }
+                            Ok(_) => {}
+                            Err(_) => {
+                                self.kill();
+                                return Err(WorkerClientError::Cancelled);
+                            }
+                        }
+                    }
+                }
+                let now = Instant::now();
+                if now >= deadline {
+                    self.kill();
+                    return Err(WorkerClientError::Timeout(timeout));
+                }
+                let wait = (deadline - now).min(Duration::from_millis(25));
+                match self.receiver.recv_timeout(wait) {
+                    Ok(Ok(ServerFrame::EmbeddingStarted {
+                        job_id: id,
+                        model_id,
+                        dimension,
+                        ..
+                    })) if id == job_id => {
+                        started_model = Some(model_id);
+                        started_dimension = Some(dimension);
+                    }
+                    Ok(Ok(ServerFrame::EmbeddingCompleted {
+                        job_id: id,
+                        model_id,
+                        embedding_fingerprint,
+                        pack_fingerprint,
+                        dimension,
+                        vectors,
+                        ..
+                    })) if id == job_id => {
+                        if started_model
+                            .as_deref()
+                            .is_some_and(|value| value != model_id)
+                            || started_dimension.is_some_and(|value| value != dimension)
+                        {
+                            return Err(WorkerClientError::Protocol(
+                                "embedding started/completed metadata disagreed".into(),
+                            ));
+                        }
+                        if vectors.iter().any(|vector| vector.len() != dimension) {
+                            return Err(WorkerClientError::Protocol(
+                                "embedding response contained a vector with the wrong dimension"
+                                    .into(),
+                            ));
+                        }
+                        return Ok(EmbeddingResult {
+                            model_id,
+                            embedding_fingerprint,
+                            pack_fingerprint,
+                            dimension,
+                            vectors,
+                        });
+                    }
+                    Ok(Ok(ServerFrame::Error {
+                        job_id: id,
+                        code,
+                        message,
+                        ..
+                    })) if id.as_deref() == Some(job_id.as_str()) || id.is_none() => {
+                        return Err(WorkerClientError::Rejected { code, message });
+                    }
+                    Ok(Ok(ServerFrame::Cancelled { job_id: id, .. })) if id == job_id => {
+                        return Err(WorkerClientError::Cancelled);
+                    }
+                    Ok(Ok(_)) | Err(mpsc::RecvTimeoutError::Timeout) => {}
+                    Ok(Err(message)) => {
+                        self.kill();
+                        if allow_crash_retry {
+                            allow_crash_retry = false;
+                            self.force_restart();
+                            break;
+                        }
+                        return Err(WorkerClientError::Protocol(message));
+                    }
+                    Err(mpsc::RecvTimeoutError::Disconnected) => {
+                        self.kill();
+                        if allow_crash_retry {
                             allow_crash_retry = false;
                             self.force_restart();
                             break;

@@ -6,11 +6,13 @@ use std::time::Duration;
 use serde::{Deserialize, Serialize};
 
 mod answer;
+mod embedding;
 mod pipeline;
 
 pub use answer::{
     AnswerError, AnswerEvent, AnswerEvidence, AnswerOutcome, AnswerRequest, ConsentGrant,
 };
+pub use embedding::WorkerEmbedding;
 pub use lawkb_engine::notes::{AnchorStatus, Note, NoteTarget};
 use lawkb_engine::retrieval::{EmbeddingModel, LocalHashEmbedding};
 pub use lawkb_engine::{
@@ -47,11 +49,31 @@ pub struct MaintenanceSnapshot {
 
 impl KbApp {
     pub fn open(root: impl AsRef<Path>) -> Result<Self> {
+        if let Some(pack) =
+            std::env::var_os("LAWKB_EMBEDDING_PACK").filter(|value| !value.is_empty())
+        {
+            return Self::open_with_embedding_pack(root, Path::new(&pack));
+        }
+        Self::open_with_model(root, Box::new(LocalHashEmbedding::default()))
+    }
+
+    pub fn open_with_embedding_pack(
+        root: impl AsRef<Path>,
+        pack_root: impl AsRef<Path>,
+    ) -> Result<Self> {
+        let embedding = WorkerEmbedding::open(pack_root)?;
+        Self::open_with_model(root, Box::new(embedding))
+    }
+
+    fn open_with_model(
+        root: impl AsRef<Path>,
+        embedding: Box<dyn EmbeddingModel + Send + Sync>,
+    ) -> Result<Self> {
         let mut workspace = Workspace::open(root)?;
         workspace.recover_interrupted_tasks()?;
         Ok(Self {
             workspace,
-            embedding: Box::new(LocalHashEmbedding::default()),
+            embedding,
             worker: None,
         })
     }

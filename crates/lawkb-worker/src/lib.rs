@@ -2,6 +2,7 @@
 
 pub mod client;
 pub mod embedded;
+pub mod embedding;
 pub mod parser;
 pub mod protocol;
 
@@ -15,6 +16,10 @@ pub use client::{WorkerClient, WorkerClientError};
 pub use embedded::{
     EmbeddedError, GenerationRequest, GenerationResult, ModelManifest, generate, load_manifest,
     manifest_path_for, validate_model_package,
+};
+pub use embedding::{
+    EmbeddingError, EmbeddingExecutor, EmbeddingModelFile, EmbeddingModelManifest,
+    EmbeddingRequest, EmbeddingResult, VerifiedEmbeddingPack,
 };
 pub use parser::{ParsedBlock, ParsedDocument, detect_heading, parse_text};
 pub use protocol::{ClientFrame, ErrorCode, PROTOCOL_VERSION, ServerFrame, parse_client_frame};
@@ -36,6 +41,7 @@ where
     let reader = BufReader::new(reader);
     thread::scope(|scope| {
         let (sender, receiver) = mpsc::channel::<ServerFrame>();
+        let embedding_executor = Arc::new(embedding::EmbeddingExecutor::new());
         let writer_handle = scope.spawn(move || -> io::Result<()> {
             for frame in receiver {
                 serde_json::to_writer(&mut *writer, &frame)
@@ -279,6 +285,101 @@ where
                         }
                     });
                 }
+                ClientFrame::EmbedTexts {
+                    protocol_version,
+                    job_id,
+                    model_root,
+                    texts,
+                    batch_size,
+                } => {
+                    if protocol_version != PROTOCOL_VERSION {
+                        send_version_error(&sender, Some(job_id), protocol_version);
+                        continue;
+                    }
+                    let mut jobs = active.lock().expect("active job mutex poisoned");
+                    if !jobs.is_empty() {
+                        let _ = sender.send(ServerFrame::Error {
+                            protocol_version: PROTOCOL_VERSION,
+                            job_id: Some(job_id),
+                            code: ErrorCode::JobBusy,
+                            message: "worker already has an active job".into(),
+                        });
+                        continue;
+                    }
+                    if job_id.trim().is_empty() {
+                        let _ = sender.send(ServerFrame::Error {
+                            protocol_version: PROTOCOL_VERSION,
+                            job_id: Some(job_id),
+                            code: ErrorCode::InvalidRequest,
+                            message: "job_id must not be empty".into(),
+                        });
+                        continue;
+                    }
+                    let cancel = Arc::new(AtomicBool::new(false));
+                    jobs.insert(job_id.clone(), Arc::clone(&cancel));
+                    drop(jobs);
+
+                    let sender_for_job = sender.clone();
+                    let active_for_job = Arc::clone(&active);
+                    let executor = Arc::clone(&embedding_executor);
+                    let job_id_for_thread = job_id.clone();
+                    scope.spawn(move || {
+                        let request = EmbeddingRequest {
+                            model_root: model_root.into(),
+                            texts,
+                            batch_size,
+                        };
+                        let result = executor.embed(
+                            &request,
+                            || cancel.load(Ordering::Acquire),
+                            |completed, total| {
+                                let _ = sender_for_job.send(ServerFrame::Progress {
+                                    protocol_version: PROTOCOL_VERSION,
+                                    job_id: job_id_for_thread.clone(),
+                                    completed,
+                                    total,
+                                });
+                            },
+                            |model_id, dimension| {
+                                let _ = sender_for_job.send(ServerFrame::EmbeddingStarted {
+                                    protocol_version: PROTOCOL_VERSION,
+                                    job_id: job_id_for_thread.clone(),
+                                    model_id: model_id.to_owned(),
+                                    dimension,
+                                });
+                            },
+                        );
+                        let still_active = active_for_job
+                            .lock()
+                            .expect("active job mutex poisoned")
+                            .remove(&job_id_for_thread)
+                            .is_some();
+                        if !still_active || cancel.load(Ordering::Acquire) {
+                            return;
+                        }
+                        match result {
+                            Ok(result) => {
+                                let _ = sender_for_job.send(ServerFrame::EmbeddingCompleted {
+                                    protocol_version: PROTOCOL_VERSION,
+                                    job_id: job_id_for_thread,
+                                    model_id: result.model_id,
+                                    embedding_fingerprint: result.embedding_fingerprint,
+                                    pack_fingerprint: result.pack_fingerprint,
+                                    dimension: result.dimension,
+                                    vectors: result.vectors,
+                                });
+                            }
+                            Err(error) => {
+                                let _ = sender_for_job.send(ServerFrame::Error {
+                                    protocol_version: PROTOCOL_VERSION,
+                                    job_id: Some(job_id_for_thread),
+                                    code: embedding_error_code(&error),
+                                    message: error.to_string(),
+                                });
+                            }
+                        }
+                    });
+                }
             }
         }
         drop(sender);
@@ -299,6 +400,19 @@ fn embedded_error_code(error: &EmbeddedError) -> ErrorCode {
         | EmbeddedError::Integrity(_) => ErrorCode::InvalidModel,
         EmbeddedError::Cancelled => ErrorCode::JobNotActive,
         EmbeddedError::Backend(_) => ErrorCode::InferenceFailed,
+    }
+}
+
+fn embedding_error_code(error: &EmbeddingError) -> ErrorCode {
+    match error {
+        EmbeddingError::FeatureUnavailable => ErrorCode::FeatureUnavailable,
+        EmbeddingError::InvalidRequest(_) => ErrorCode::InvalidRequest,
+        EmbeddingError::ManifestMissing(_)
+        | EmbeddingError::InvalidManifest(_)
+        | EmbeddingError::Missing(_)
+        | EmbeddingError::Integrity(_) => ErrorCode::InvalidModel,
+        EmbeddingError::Cancelled => ErrorCode::JobNotActive,
+        EmbeddingError::Backend(_) => ErrorCode::InferenceFailed,
     }
 }
 

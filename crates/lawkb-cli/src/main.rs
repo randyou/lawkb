@@ -20,6 +20,9 @@ mod corpus;
 struct Cli {
     #[arg(long, global = true, value_name = "DIR", default_value = ".")]
     workspace: PathBuf,
+    /// Verified local embedding pack; overrides `LAWKB_EMBEDDING_PACK` when set.
+    #[arg(long, global = true, value_name = "DIR")]
+    embedding_pack: Option<PathBuf>,
 
     #[command(subcommand)]
     command: Command,
@@ -296,6 +299,7 @@ async fn run(cli: Cli) -> Result<(), Box<dyn Error>> {
             dry_run: *dry_run,
             index: *index,
             inline_parser: *inline_parser,
+            embedding_pack: cli.embedding_pack.clone(),
         })
         .await?;
         if *json {
@@ -312,7 +316,11 @@ async fn run(cli: Cli) -> Result<(), Box<dyn Error>> {
         }
         return Ok(());
     }
-    let mut app = KbApp::open(&cli.workspace)?;
+    let mut app = if let Some(pack) = cli.embedding_pack.as_deref() {
+        KbApp::open_with_embedding_pack(&cli.workspace, pack)?
+    } else {
+        KbApp::open(&cli.workspace)?
+    };
     match cli.command {
         Command::Init => {
             println!("initialized {}", cli.workspace.display());

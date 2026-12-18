@@ -1,5 +1,6 @@
 use std::collections::HashSet;
-use std::fs;
+use std::fs::{self, File};
+use std::io::Read;
 use std::path::{Component as PathComponent, Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
@@ -17,6 +18,8 @@ pub struct EmbeddingModelManifest {
     pub dimension: usize,
     pub max_input_tokens: usize,
     pub preprocessing: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub query_prefix: Option<String>,
     pub runtime: String,
     pub license: String,
     pub files: Vec<EmbeddingModelFile>,
@@ -154,6 +157,15 @@ fn validate_manifest(manifest: &EmbeddingModelManifest) -> Result<(), EmbeddingP
             "id, version, runtime, preprocessing, and license are required".into(),
         ));
     }
+    if manifest
+        .query_prefix
+        .as_deref()
+        .is_some_and(|prefix| prefix.trim().is_empty())
+    {
+        return Err(EmbeddingPackError::Invalid(
+            "query_prefix must not be blank when present".into(),
+        ));
+    }
     if manifest.dimension == 0 || manifest.max_input_tokens == 0 {
         return Err(EmbeddingPackError::Invalid(
             "dimension and max_input_tokens must be positive".into(),
@@ -220,8 +232,19 @@ fn safe_relative_path(value: &str) -> Result<PathBuf, EmbeddingPackError> {
 }
 
 fn sha256_file(path: &Path) -> Result<String, EmbeddingPackError> {
-    let bytes = fs::read(path).map_err(|error| EmbeddingPackError::Io(error.to_string()))?;
-    Ok(hex::encode(Sha256::digest(bytes)))
+    let mut file = File::open(path).map_err(|error| EmbeddingPackError::Io(error.to_string()))?;
+    let mut hasher = Sha256::new();
+    let mut buffer = vec![0_u8; 64 * 1024];
+    loop {
+        let read = file
+            .read(&mut buffer)
+            .map_err(|error| EmbeddingPackError::Io(error.to_string()))?;
+        if read == 0 {
+            break;
+        }
+        hasher.update(&buffer[..read]);
+    }
+    Ok(hex::encode(hasher.finalize()))
 }
 
 #[cfg(test)]
@@ -237,6 +260,7 @@ mod tests {
             dimension: 384,
             max_input_tokens: 512,
             preprocessing: "lowercase-v1".into(),
+            query_prefix: None,
             runtime: "onnx-cpu".into(),
             license: "CC-BY-4.0".into(),
             files: vec![EmbeddingModelFile {

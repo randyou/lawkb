@@ -67,3 +67,23 @@ fn generate_request_is_rejected_without_partial_output_for_missing_model() {
         })
     ));
 }
+
+#[test]
+fn embed_texts_rejects_missing_pack_with_structured_error() {
+    let mut client = WorkerClient::spawn(worker_program()).unwrap();
+    let texts = vec!["劳动合同".to_owned()];
+    let result = client.embed_texts(
+        Path::new("definitely-missing-embedding-pack"),
+        &texts,
+        Some(1),
+        Duration::from_secs(5),
+        || false,
+    );
+    assert!(matches!(
+        result,
+        Err(WorkerClientError::Rejected {
+            code: lawkb_worker::ErrorCode::InvalidModel,
+            ..
+        })
+    ));
+}

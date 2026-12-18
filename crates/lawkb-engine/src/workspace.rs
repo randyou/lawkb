@@ -492,9 +492,10 @@ impl Workspace {
         let revision = self.library_revision()?;
         let epoch = self.generation_epoch()?;
         let key = format!(
-            "epoch:{epoch}:revision:{revision}:embedding:{}:{}:tokenizer:ngram-v1:rrf:k60-w1",
+            "epoch:{epoch}:revision:{revision}:embedding:{}:{}:tokenizer:{}:rrf:k60-w1",
             model.id(),
-            model.dimension()
+            model.dimension(),
+            model.tokenizer_fingerprint()
         );
         Ok(GenerationId::from_uuid(stable_uuid(
             "hybrid-generation",
@@ -523,17 +524,28 @@ impl Workspace {
         if request.query.trim().is_empty() {
             return Err(KbError::InvalidInput("query must not be empty".into()));
         }
-        let generation: Option<(String, String, i64)> = self
+        let generation: Option<(String, String, i64, String, String)> = self
             .connection
             .query_row(
-                "SELECT id, lance_table, lance_version
+                "SELECT id, lance_table, lance_version,
+                        embedding_fingerprint, tokenizer_fingerprint
                  FROM index_generations WHERE status = 'active' LIMIT 1",
                 [],
-                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+                |row| {
+                    Ok((
+                        row.get(0)?,
+                        row.get(1)?,
+                        row.get(2)?,
+                        row.get(3)?,
+                        row.get(4)?,
+                    ))
+                },
             )
             .optional()
             .map_err(storage)?;
-        let Some((generation_text, table_name, version)) = generation else {
+        let Some((generation_text, table_name, version, active_embedding, active_tokenizer)) =
+            generation
+        else {
             return Err(KbError::RetrievalUnavailable(
                 "no active index generation; run `lawkb index rebuild`".into(),
             ));
@@ -547,8 +559,21 @@ impl Workspace {
         let candidate_limit = request.limit.saturating_mul(4).max(20);
         let mut notices = Vec::new();
         let explicit_lexical = request.retrieval_strategy == RetrievalStrategy::LexicalOnly;
+        let configured_embedding = format!("{}:{}", model.id(), model.dimension());
+        let configured_tokenizer = model.tokenizer_fingerprint();
+        let embedding_matches =
+            active_embedding == configured_embedding && active_tokenizer == configured_tokenizer;
         let (raw_hits, mode) = if explicit_lexical {
             notices.push("lexical-only retrieval requested; dense/RRF disabled".into());
+            let hits =
+                lexical_search(&index_root, &table_name, version, query, candidate_limit).await?;
+            (hits, RetrievalMode::LexicalOnly)
+        } else if !embedding_matches {
+            notices.push(format!(
+                "embedding unavailable (active index uses {active_embedding} with tokenizer \
+                 {active_tokenizer}, configured model uses {configured_embedding} with tokenizer \
+                 {configured_tokenizer}); using BM25 lexical-only retrieval"
+            ));
             let hits =
                 lexical_search(&index_root, &table_name, version, query, candidate_limit).await?;
             (hits, RetrievalMode::LexicalOnly)
@@ -1320,7 +1345,7 @@ mod tests {
 
     impl EmbeddingModel for UnavailableEmbedding {
         fn id(&self) -> &'static str {
-            "unavailable-model"
+            LocalHashEmbedding::ID
         }
 
         fn dimension(&self) -> usize {
@@ -1335,6 +1360,22 @@ mod tests {
             Err(EmbeddingError::Unavailable(
                 "model pack not installed".into(),
             ))
+        }
+    }
+
+    struct MismatchedEmbedding;
+
+    impl EmbeddingModel for MismatchedEmbedding {
+        fn id(&self) -> &'static str {
+            "different-embedding"
+        }
+
+        fn dimension(&self) -> usize {
+            512
+        }
+
+        fn embed(&self, _text: &str) -> Vec<f32> {
+            vec![0.0; 512]
         }
     }
 
@@ -1418,6 +1459,44 @@ mod tests {
                 .any(|notice| notice.contains("insufficient evidence"))
         );
         assert!(outcome.hits.iter().all(|hit| hit.lexical_rank.is_none()));
+    }
+
+    #[tokio::test]
+    async fn mismatched_embedding_model_degrades_without_querying_vector_column() {
+        let directory = tempdir().unwrap();
+        let mut workspace = Workspace::open(directory.path()).unwrap();
+        let mut employment = document("第一条 劳动合同解除\n用人单位应当支付经济补偿。");
+        employment.external_version_id = Some("employment-v1".into());
+        workspace.import_document(&employment).unwrap();
+        let indexed_model = LocalHashEmbedding::default();
+        workspace
+            .rebuild_hybrid_index(&indexed_model)
+            .await
+            .unwrap();
+        let as_of = Date::from_calendar_date(2026, time::Month::December, 18).unwrap();
+
+        let outcome = workspace
+            .search(
+                &SearchRequest::new("劳动合同解除", 5, as_of),
+                &MismatchedEmbedding,
+            )
+            .await
+            .unwrap();
+        assert_eq!(outcome.mode, RetrievalMode::LexicalOnly);
+        assert_eq!(outcome.evidence_status, EvidenceStatus::Sufficient);
+        assert!(
+            outcome
+                .notices
+                .iter()
+                .any(|notice| notice.contains("embedding unavailable")
+                    && notice.contains("different-embedding"))
+        );
+        assert!(
+            outcome
+                .hits
+                .iter()
+                .all(|hit| hit.lexical_rank.is_some() && hit.dense_rank.is_none())
+        );
     }
 
     #[test]

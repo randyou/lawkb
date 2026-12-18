@@ -408,7 +408,7 @@ impl Workspace {
                     generation_id.to_string(),
                     self.library_revision()?,
                     format!("{}:{}", model.id(), model.dimension()),
-                    "ngram-v1",
+                    model.tokenizer_fingerprint(),
                     r#"{"rrf_k":60,"weight":1.0}"#,
                     generation_table_name(generation_id),
                     now,
@@ -431,13 +431,15 @@ impl Workspace {
             .execute(
                 "UPDATE index_generations
                  SET status = 'building', expected_items = ?2,
-                     embedding_fingerprint = ?3, last_error = NULL,
-                     updated_at = ?4, lance_version = NULL, verified_at = NULL
+                     embedding_fingerprint = ?3, tokenizer_fingerprint = ?4,
+                     last_error = NULL, updated_at = ?5,
+                     lance_version = NULL, verified_at = NULL
                  WHERE id = ?1 AND status IN ('building', 'failed')",
                 params![
                     generation_id.to_string(),
                     expected_items,
                     format!("{}:{}", model.id(), model.dimension()),
+                    model.tokenizer_fingerprint(),
                     now,
                 ],
             )
