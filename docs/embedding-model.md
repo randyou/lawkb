@@ -76,6 +76,18 @@ the ONNX file SHA-256 is
 The optional `query_prefix` is applied only to query embeddings, not passage
 embeddings; it is covered by the manifest hash and pack fingerprint.
 
+## Evidence threshold
+
+The pinned BGE Chinese pack is the only pack currently calibrated for
+answerable evidence without a lexical/exact match. In hybrid mode, the nearest
+dense neighbour must reach cosine similarity `0.605` (or an exact match must
+be present); otherwise search returns `evidence_status=insufficient` and
+generation fails closed. Lexical-only fallback and uncalibrated models keep
+the exact/lexical gate. See
+[evidence-calibration.md](evidence-calibration.md) for the tuning-only
+calibration and frozen acceptance result; the latter still exposes low
+answerable coverage, so this is not a release-quality claim.
+
 ## Build and runtime boundary
 
 The ONNX model executes only inside `lawkb-worker`. The default workspace and
