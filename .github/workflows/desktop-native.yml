@@ -1,0 +1,71 @@
+name: desktop-native-ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  desktop-native:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Install Linux desktop prerequisites
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            clang \
+            libasound2-dev \
+            libclang-dev \
+            libfontconfig-dev \
+            libfreetype-dev \
+            libvulkan-dev \
+            libwayland-dev \
+            libx11-xcb-dev \
+            libxcb-randr0-dev \
+            libxcb-shape0-dev \
+            libxcb-shm0-dev \
+            libxcb-xfixes0-dev \
+            libxcb-xkb-dev \
+            libxcb1-dev \
+            libxkbcommon-dev \
+            libxkbcommon-x11-dev \
+            pkg-config
+      - name: Locate Windows DXC
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $candidates = @()
+          $command = Get-Command dxc.exe -ErrorAction SilentlyContinue
+          if ($command) {
+            $candidates += $command.Source
+          }
+          foreach ($root in @(
+            "${env:ProgramFiles(x86)}\Windows Kits\10\bin",
+            "C:\tools\dxc\bin\x64"
+          )) {
+            if (Test-Path $root) {
+              $candidates += Get-ChildItem $root -Filter dxc.exe -Recurse -ErrorAction SilentlyContinue |
+                Sort-Object FullName -Descending |
+                Select-Object -First 1 -ExpandProperty FullName
+            }
+          }
+          $dxc = $candidates | Where-Object { $_ -and (Test-Path $_) } | Select-Object -First 1
+          if (-not $dxc) {
+            throw "dxc.exe was not found in the Windows SDK or C:\tools\dxc\bin\x64."
+          }
+          "GPUI_FXC_PATH=$dxc" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          Write-Host "Using GPUI_FXC_PATH=$dxc"
+      - name: Build native GPUI desktop
+        run: cargo build -p lawkb-desktop --features gpui-ui
