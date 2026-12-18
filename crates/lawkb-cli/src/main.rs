@@ -5,9 +5,9 @@ use std::path::{Path, PathBuf};
 
 use clap::{Parser, Subcommand, ValueEnum};
 use lawkb_app::{
-    AnswerEvent, AnswerRequest, AuthorityFilter, AuthorityStatus, ChatCompletionClient,
-    ConsentGrant, CredentialRef, CredentialStore, KbApp, ModelProfile, ModelProfileConfig,
-    NewDocument, OsCredentialStore, RetrievalStrategy, SearchRequest, SourceKind,
+    AnswerEvent, AnswerRequest, AuthorityFilter, AuthorityStatus, ConsentGrant, CredentialRef,
+    CredentialStore, KbApp, ModelProfile, ModelProfileConfig, NewDocument, OsCredentialStore,
+    RetrievalStrategy, SearchRequest, SourceKind,
 };
 use serde::{Deserialize, Serialize};
 use time::Date;
@@ -382,13 +382,12 @@ async fn run(cli: Cli) -> Result<(), Box<dyn Error>> {
                     .filter(|value| !value.is_empty());
                 ModelProfile::new(endpoint, model, api_key, timeout_seconds)?
             };
-            let client = ChatCompletionClient::new(profile.clone())?;
-            let consent = ConsentGrant::grant(client.profile());
+            let consent = ConsentGrant::grant(&profile);
             let (events_tx, mut events_rx) = tokio::sync::mpsc::unbounded_channel();
-            let answer_future = app.answer(
+            let answer_future = app.answer_with_profile(
                 AnswerRequest::new(question, evidence_limit),
                 &consent,
-                &client,
+                profile,
                 events_tx,
             );
             let print_future = async {

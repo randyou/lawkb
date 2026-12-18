@@ -11,6 +11,7 @@ mod pipeline;
 pub use answer::{
     AnswerError, AnswerEvent, AnswerEvidence, AnswerOutcome, AnswerRequest, ConsentGrant,
 };
+use lawkb_engine::Workspace;
 pub use lawkb_engine::notes::{AnchorStatus, Note, NoteTarget};
 use lawkb_engine::retrieval::{EmbeddingModel, LocalHashEmbedding};
 pub use lawkb_engine::{
@@ -18,7 +19,7 @@ pub use lawkb_engine::{
     EvidenceStatus, GenerationId, GenerationInfo, GenerationInventoryItem, GenerationStatus,
     ImportOutcome, IndexInventory, KbError, LegalVersionId, NewDocument, NoteId, NoteRevisionId,
     ParsedBlockInput, RecoveryReport, RestoreOutcome, Result, RetrievalMode, RetrievalStrategy,
-    SearchOutcome, SearchRequest, SourceKind, StoredBlock, Workspace,
+    SearchOutcome, SearchRequest, SourceKind, StoredBlock,
 };
 pub use lawkb_llm::{
     ChatBackend, ChatCompletionClient, CredentialError, CredentialRef, CredentialStore,
@@ -53,7 +54,8 @@ impl KbApp {
         })
     }
 
-    pub fn open_with_embedding(
+    #[cfg(test)]
+    pub(crate) fn open_with_embedding(
         root: impl AsRef<Path>,
         embedding: Box<dyn EmbeddingModel + Send + Sync>,
     ) -> Result<Self> {
