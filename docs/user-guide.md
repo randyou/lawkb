@@ -144,6 +144,20 @@ revisions, show anchor/review state, and recover/clean generations. The
 maintenance screen distinguishes active, pending, verified, failed, and retired
 generations and reports leases that prevent cleanup.
 
+The optional **Embedding model pack** field accepts a local directory containing
+the verified `embedding-pack.json` and model/tokenizer files; leave it empty to
+use `LAWKB_EMBEDDING_PACK` or the deterministic hashing default. Enter the
+workspace and pack path, then click open. An invalid pack is reported without
+replacing the currently open workspace/search session. Switching to a model
+whose fingerprint differs from the active index shows a rebuild-required
+warning; click **Rebuild index** before searching that generation.
+
+Search supports optional metadata filters for jurisdiction, source ID, required
+tags, and excluded tags. Separate multiple tags with commas, semicolons, or
+newlines; **Clear filters** resets those inputs before the next search. Filter
+conditions are passed through `lawkb-app` to the same hard-filter path used by
+the CLI and appear in the result notices.
+
 ## Optional Model Generation
 
 Direct environment-key profile:

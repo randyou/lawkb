@@ -29,6 +29,9 @@ pub struct Presenter {
     pub answer_outcome: Option<AnswerOutcome>,
     pub answer_streaming: bool,
     pub import_outcome: Option<String>,
+    pub embedding_pack: Option<String>,
+    pub embedding_identity: Option<String>,
+    pub embedding_needs_rebuild: bool,
     pub maintenance: Option<MaintenanceSnapshot>,
     pub last_recovery: Option<RecoveryReport>,
     pub last_cleanup: Option<CleanupReport>,
@@ -58,11 +61,19 @@ impl Presenter {
         match event {
             WorkerEvent::Opened {
                 path,
+                embedding_pack,
+                embedding_identity,
                 active_generation,
+                rebuild_required,
                 maintenance,
             } => {
                 self.phase = Some(Phase::Ready);
-                self.status = if active_generation {
+                self.status = if rebuild_required {
+                    format!(
+                        "Workspace ready: {}; embedding model differs from the active index — rebuild the index",
+                        path.display()
+                    )
+                } else if active_generation {
                     format!("Workspace ready: {}", path.display())
                 } else {
                     format!(
@@ -76,6 +87,9 @@ impl Presenter {
                 self.selected_notes.clear();
                 self.review_notes.clear();
                 self.import_outcome = None;
+                self.embedding_pack = embedding_pack.map(|path| path.display().to_string());
+                self.embedding_identity = Some(embedding_identity);
+                self.embedding_needs_rebuild = rebuild_required;
                 self.answer_draft.clear();
                 self.answer_outcome = None;
                 self.answer_streaming = false;
@@ -109,6 +123,7 @@ impl Presenter {
             } => {
                 self.phase = Some(Phase::Ready);
                 self.error = None;
+                self.embedding_needs_rebuild = false;
                 self.status = format!("Hybrid index ready: {generation}");
                 if maintenance.is_some() {
                     self.maintenance = maintenance;
@@ -326,6 +341,68 @@ mod tests {
         presenter.begin_operation("Retrying");
         assert_eq!(presenter.phase, Some(Phase::Busy));
         assert!(presenter.error.is_none());
+    }
+
+    #[test]
+    fn opened_embedding_mismatch_warns_and_rebuild_clears_it() {
+        let mut presenter = Presenter::default();
+        presenter.apply(WorkerEvent::Opened {
+            path: std::path::PathBuf::from("library"),
+            embedding_pack: Some(std::path::PathBuf::from("model-pack")),
+            embedding_identity: "BGE:512".into(),
+            active_generation: true,
+            rebuild_required: true,
+            maintenance: None,
+        });
+        assert!(presenter.embedding_needs_rebuild);
+        assert_eq!(presenter.embedding_pack.as_deref(), Some("model-pack"));
+        assert_eq!(presenter.embedding_identity.as_deref(), Some("BGE:512"));
+        assert!(presenter.status.contains("rebuild the index"));
+
+        presenter.apply(WorkerEvent::Indexed {
+            generation: lawkb_app::GenerationId::new(),
+            maintenance: None,
+        });
+        assert!(!presenter.embedding_needs_rebuild);
+        assert!(presenter.status.starts_with("Hybrid index ready"));
+    }
+
+    #[test]
+    fn failed_pack_switch_keeps_existing_search_and_embedding_status() {
+        let mut presenter = Presenter::default();
+        presenter.apply(WorkerEvent::Opened {
+            path: std::path::PathBuf::from("library"),
+            embedding_pack: None,
+            embedding_identity: "local-hash-char-ngram-v1:256".into(),
+            active_generation: true,
+            rebuild_required: false,
+            maintenance: None,
+        });
+        presenter.begin_search(1);
+        presenter.apply(WorkerEvent::Search {
+            request_id: 1,
+            outcome: SearchOutcome {
+                mode: RetrievalMode::Hybrid,
+                generation_id: None,
+                hits: Vec::new(),
+                evidence_status: EvidenceStatus::Insufficient,
+                pending_index: 0,
+                notices: Vec::new(),
+            },
+        });
+
+        presenter.begin_operation("Opening workspace with embedding pack...");
+        presenter.apply(WorkerEvent::Failed {
+            request_id: None,
+            message: "embedding pack is missing".into(),
+        });
+        assert_eq!(presenter.phase, Some(Phase::Error));
+        assert!(presenter.search.is_some());
+        assert_eq!(
+            presenter.embedding_identity.as_deref(),
+            Some("local-hash-char-ngram-v1:256")
+        );
+        assert!(!presenter.embedding_needs_rebuild);
     }
 
     #[test]

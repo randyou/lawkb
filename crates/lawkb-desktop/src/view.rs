@@ -14,12 +14,19 @@ use gpui_kit::{
 };
 
 use crate::presenter::{Phase, Presenter};
-use crate::service::{Command, DesktopService, WorkerEvent};
+use crate::service::{
+    Command, DesktopService, SearchFilterDraft, WorkerEvent, build_search_filters,
+};
 
 pub struct DesktopView {
     workspace_input: Entity<InputState>,
+    embedding_pack_input: Entity<InputState>,
     import_input: Entity<InputState>,
     query_input: Entity<InputState>,
+    jurisdiction_input: Entity<InputState>,
+    source_id_input: Entity<InputState>,
+    include_tags_input: Entity<InputState>,
+    exclude_tags_input: Entity<InputState>,
     endpoint_input: Entity<InputState>,
     model_input: Entity<InputState>,
     api_key_env_input: Entity<InputState>,
@@ -38,12 +45,24 @@ impl DesktopView {
         let workspace_input = cx.new(|cx| {
             InputState::new(window, cx).placeholder("Workspace directory, e.g. ./my-law-library")
         });
+        let embedding_pack_input = cx.new(|cx| {
+            InputState::new(window, cx)
+                .placeholder("Optional local embedding-pack directory; leave empty for default")
+        });
         let import_input = cx.new(|cx| {
             InputState::new(window, cx).placeholder("Path to a local .md or .txt document")
         });
         let query_input = cx.new(|cx| {
             InputState::new(window, cx).placeholder("例如：劳动合同解除后经济补偿如何处理？")
         });
+        let jurisdiction_input =
+            cx.new(|cx| InputState::new(window, cx).placeholder("Jurisdiction, e.g. cn"));
+        let source_id_input =
+            cx.new(|cx| InputState::new(window, cx).placeholder("Source ID, e.g. china-laws"));
+        let include_tags_input =
+            cx.new(|cx| InputState::new(window, cx).placeholder("Required tags (comma separated)"));
+        let exclude_tags_input =
+            cx.new(|cx| InputState::new(window, cx).placeholder("Excluded tags (comma separated)"));
         let endpoint_input = cx.new(|cx| {
             InputState::new(window, cx)
                 .placeholder("OpenAI-compatible endpoint, e.g. https://api.example.com/v1")
@@ -79,8 +98,13 @@ impl DesktopView {
         });
         Self {
             workspace_input,
+            embedding_pack_input,
             import_input,
             query_input,
+            jurisdiction_input,
+            source_id_input,
+            include_tags_input,
+            exclude_tags_input,
             endpoint_input,
             model_input,
             api_key_env_input,
@@ -116,7 +140,16 @@ impl DesktopView {
             cx.notify();
             return;
         }
-        self.send("Opening workspace...", Command::Open { path }, cx);
+        let embedding_pack = self.embedding_pack_input.read(cx).value().trim().to_owned();
+        let embedding_pack = (!embedding_pack.is_empty()).then(|| PathBuf::from(embedding_pack));
+        self.send(
+            "Opening workspace...",
+            Command::Open {
+                path,
+                embedding_pack,
+            },
+            cx,
+        );
     }
 
     fn import_document(&mut self, cx: &mut Context<Self>) {
@@ -176,12 +209,34 @@ impl DesktopView {
         }
         let request_id = self.next_search_id;
         self.next_search_id += 1;
+        let filters = build_search_filters(&SearchFilterDraft {
+            jurisdiction: self.jurisdiction_input.read(cx).value().to_string(),
+            source_id: self.source_id_input.read(cx).value().to_string(),
+            include_tags: self.include_tags_input.read(cx).value().to_string(),
+            exclude_tags: self.exclude_tags_input.read(cx).value().to_string(),
+        });
         self.presenter.begin_search(request_id);
-        if let Err(message) = self.service.send(Command::Search { request_id, query }) {
+        if let Err(message) = self.service.send(Command::Search {
+            request_id,
+            query,
+            filters,
+        }) {
             self.presenter.apply(WorkerEvent::Failed {
                 request_id: Some(request_id),
                 message,
             });
+        }
+        cx.notify();
+    }
+
+    fn clear_search_filters(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        for input in [
+            &self.jurisdiction_input,
+            &self.source_id_input,
+            &self.include_tags_input,
+            &self.exclude_tags_input,
+        ] {
+            input.update(cx, |input, cx| input.set_value("", window, cx));
         }
         cx.notify();
     }
@@ -633,6 +688,24 @@ impl Render for DesktopView {
         } else {
             cx.theme().muted_foreground
         };
+        let embedding_summary = match (
+            self.presenter.embedding_pack.as_deref(),
+            self.presenter.embedding_identity.as_deref(),
+        ) {
+            (Some(pack), Some(identity)) => format!("Active embedding: {identity} (pack: {pack})"),
+            (None, Some(identity)) => format!("Active embedding: {identity}"),
+            (_, None) => "Open a workspace to load an embedding model.".to_owned(),
+        };
+        let embedding_summary = if self.presenter.embedding_needs_rebuild {
+            format!("{embedding_summary} · Rebuild the index before searching this model.")
+        } else {
+            embedding_summary
+        };
+        let embedding_color = if self.presenter.embedding_needs_rebuild {
+            cx.theme().warning
+        } else {
+            cx.theme().muted_foreground
+        };
 
         div()
             .flex()
@@ -673,6 +746,17 @@ impl Render for DesktopView {
             .child(
                 div()
                     .flex()
+                    .flex_col()
+                    .gap_1()
+                    .child(Label::new(
+                        "Embedding model pack (optional local directory). Leave empty for default or LAWKB_EMBEDDING_PACK.",
+                    ))
+                    .child(Input::new(&self.embedding_pack_input))
+                    .child(Label::new(embedding_summary).text_color(embedding_color)),
+            )
+            .child(
+                div()
+                    .flex()
                     .flex_row()
                     .items_center()
                     .gap_2()
@@ -700,6 +784,33 @@ impl Render for DesktopView {
                             .primary()
                             .label("混合检索")
                             .on_click(cx.listener(|view, _, _, cx| view.search(cx))),
+                    ),
+            )
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap_1()
+                    .child(
+                        Label::new("Optional metadata filters")
+                            .font_weight(FontWeight::SEMIBOLD),
+                    )
+                    .child(
+                        div()
+                            .flex()
+                            .flex_row()
+                            .gap_2()
+                            .child(div().flex_1().child(Input::new(&self.jurisdiction_input)))
+                            .child(div().flex_1().child(Input::new(&self.source_id_input)))
+                            .child(div().flex_1().child(Input::new(&self.include_tags_input)))
+                            .child(div().flex_1().child(Input::new(&self.exclude_tags_input)))
+                            .child(
+                                Button::new("clear-filters")
+                                    .label("Clear filters")
+                                    .on_click(cx.listener(|view, _, window, cx| {
+                                        view.clear_search_filters(window, cx);
+                                    })),
+                            ),
                     ),
             )
             .child(maintenance_panel)

@@ -15,6 +15,9 @@ time.workspace = true
 default = []
 gpui-ui = ["dep:gpui-kit"]
 
+[dev-dependencies]
+tempfile.workspace = true
+
 [lints]
 workspace = true
 
