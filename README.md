@@ -8,7 +8,7 @@ Working on `main`:
 
 - SQLite authority store with versioned identities, immutable object storage, deterministic IDs, import idempotency, and source-conflict preservation.
 - LanceDB Embedded hybrid retrieval with BM25 (`ngram` tokenizer), vector retrieval, built-in RRF fusion, deterministic tie-breaking, explicit/automatic lexical-only degradation, and evidence sufficiency gating.
-- Rust CLI for `init`, managed-worker `import`, `import --index`, `index rebuild|resume|status|verify`, hybrid or effective-only `search --explain`, `show`, `ask`, and verified `backup create|restore`.
+- Rust CLI for `init`, managed-worker `import`, frontmatter-aware batch `import-corpus` for a local `china-laws` checkout, `index rebuild|resume|status|verify`, hybrid or effective-only `search --explain`, `show`, `ask`, and verified `backup create|restore`.
 - Consent-gated `ask` flow in `lawkb-app`/`lawkb-cli`, backed by the safe OpenAI-compatible HTTP/SSE adapter in `lawkb-llm`. Calls require an explicit `--consent-remote`; evidence is sent as untrusted quoted material; only retrieved evidence IDs are retained in final citations.
 - Immutable note revisions, stable legal-unit anchors, quote disambiguation, tombstones, restore, and object-GC protection in `lawkb-engine`.
 - Authority-only backup directories with SQLite snapshot, referenced object hashes, strict restore validation, and forced post-restore index rebuild.
@@ -20,7 +20,7 @@ Working on `main`:
 Important limits:
 
 - `LocalHashEmbedding` is a deterministic offline character-n-gram baseline. It exercises the real hybrid pipeline but is not the final semantic embedding model.
-- CLI import accepts UTF-8 `.md` and `.txt` only.
+- CLI import accepts UTF-8 `.md` and `.txt` only. The optional `import-corpus` adapter reads a locally prepared `china-laws` checkout without downloading or redistributing it.
 - There is no source sync, credential UI, persistent Q&A, PDF/OCR pipeline, or production model pack yet.
 - GPUI is opt-in because it is a large native build. Windows shader compilation needs an FXC-compatible compiler; DXC works when exposed through `GPUI_FXC_PATH`. Other platforms use their native GPUI prerequisites.
 
@@ -45,6 +45,20 @@ lawkb --workspace .tmp/demo backup create .tmp/demo-backup
 lawkb --workspace .tmp/demo-restored backup restore .tmp/demo-backup
 lawkb --workspace .tmp/demo-restored index rebuild
 ```
+
+For a locally prepared `china-laws` checkout, validate first and then
+batch-import with one index build:
+
+```powershell
+lawkb --workspace .tmp/laws import-corpus D:\LegalCorpora\china-laws --dry-run
+lawkb --workspace .tmp/laws import-corpus D:\LegalCorpora\china-laws --index
+```
+
+The adapter strips YAML frontmatter from indexed text and maps the upstream
+identifier, title, type, authority status, effective/repeal dates, and URL.
+The upstream legal-text data is not MIT licensed or bundled here; see
+[the corpus import guide](docs/china-laws-corpus-import.md) for the license
+boundary, field mapping, and failure policy.
 
 `import` uses the managed `lawkb-worker` process by default. It looks for
 `LAWKB_WORKER_BIN`, an adjacent `lawkb-worker` executable, then `PATH`. A

@@ -46,6 +46,25 @@ If indexing fails, the authority import stays pending and can be resumed:
 lawkb --workspace .tmp/demo index resume
 ```
 
+### Batch Import an Optional `china-laws` Checkout
+
+If you maintain a local checkout of
+[`whthomas/china-laws`](https://github.com/whthomas/china-laws), `lawkb` can
+import its Markdown files without downloading the repository:
+
+```powershell
+lawkb --workspace .tmp/laws import-corpus D:\LegalCorpora\china-laws --dry-run
+lawkb --workspace .tmp/laws import-corpus D:\LegalCorpora\china-laws --index
+```
+
+The command recursively reads `markdown/`, strips YAML frontmatter from the
+searchable/indexed body, preserves stable upstream IDs and authority metadata,
+continues past malformed individual files, and reports failures with a
+non-zero exit. `--index` builds/publishes one generation after the whole
+batch. The upstream legal-text data is outside its MIT script/doc license and
+is not redistributed by this project; read
+[`china-laws-corpus-import.md`](china-laws-corpus-import.md) before importing.
+
 Search:
 
 ```powershell
