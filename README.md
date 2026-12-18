@@ -1,6 +1,8 @@
 # lawkb
 
-Local-first legal knowledge base for personal use. The product is being built as a Rust workspace with an offline engine, CLI, optional pluggable generation models, and a GPUI Kit desktop client.
+面向个人的本地优先法律知识库，支持混合检索、离线文档解析、可插拔本地/云端生成模型以及 GPUI 桌面端与 CLI。
+
+An offline, local-first legal knowledge base for individuals, with hybrid retrieval, local document parsing, pluggable local or remote generation models, a GPUI desktop app, and a CLI.
 
 ## Current State
 
@@ -168,4 +170,12 @@ See:
 - [Development roadmap](tasks/plan.md)
 - [Detailed task list](tasks/todo.md)
 - [Evaluation fixtures](tests/fixtures/legal-kb-v1/README.md)
+
+## License
+
+Project source code and documentation are licensed under the
+[MIT License](LICENSE). Third-party libraries, model weights, and optional
+external corpora remain under their own licenses and terms. In particular,
+legal texts obtained from `china-laws` are not bundled or relicensed by this
+project; see [THIRD_PARTY_NOTICES.md](release/THIRD_PARTY_NOTICES.md).
 

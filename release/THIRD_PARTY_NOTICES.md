@@ -2,8 +2,8 @@
 
 ## lawkb
 
-The lawkb workspace is licensed under Apache-2.0 as declared in `Cargo.toml`.
-The full Apache License 2.0 text is in the package root `LICENSE`.
+The lawkb workspace is licensed under the MIT License as declared in
+`Cargo.toml`. The full MIT license text is in the package root `LICENSE`.
 
 ## Core runtime libraries
 
