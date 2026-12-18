@@ -1,0 +1,30 @@
+{
+  "schema_version": 1,
+  "kind": "development-smoke",
+  "upstream_repository": "https://github.com/whthomas/china-laws",
+  "upstream_revision": "5c7becc96df4c72597793ea5bbbdefda11626081",
+  "data_bundled": false,
+  "license_note": "Upstream scripts and documentation are MIT; legal-text data is outside that grant and is supplied locally by the operator.",
+  "files": [
+    {
+      "path": "法律/中华人民共和国个人信息保护法.md",
+      "size": 28532,
+      "sha256": "d62d20d9840354ee76e418dcd0c388f70ba6b8af18dfa8b69e5e6fea4256da74"
+    },
+    {
+      "path": "法律/中华人民共和国劳动合同法.md",
+      "size": 37577,
+      "sha256": "4fee16b8af2555bf797e06c0fdb84578412e5bdc4ce9ff243a142dd3dc7563df"
+    },
+    {
+      "path": "法律/中华人民共和国专利法.md",
+      "size": 34192,
+      "sha256": "a00e1cd542bbc9c8ab5b30d1cfc8f65d160b52639e5f49c1868022dfbaeb94e0"
+    },
+    {
+      "path": "法律/中华人民共和国民法典.md",
+      "size": 330946,
+      "sha256": "fa9be5952883aa5f666489a70e5786b019f3ab5848b2312f439b529ff9346ea8"
+    }
+  ]
+}
