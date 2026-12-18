@@ -7,7 +7,7 @@ Spec: [最小个人法律知识库架构设计 v0.2](../docs/architecture/minima
 
 ## Audit Snapshot — 2026-12-18
 
-审计基线：`main` / `21b40b0`（远程同步）。  
+审计基线：`main` / `70198da`（远程同步）。  
 状态图例：`[x]` 当前 v0.1 基线完成；`[~]` 部分完成；`[ ]` 尚未开始。  
 此矩阵是任务总体状态；下面卡片中原始验收复选框用于记录完整验收细节，不替代本审计结论。
 
@@ -55,7 +55,7 @@ Spec: [最小个人法律知识库架构设计 v0.2](../docs/architecture/minima
 | ING-02 | plain text/Markdown 标题与条/章节解析 | Docling 适配、PDF/表格、完整父子块与人工修正 UI |
 | ING-03 | 256 维 hashing embedding、模型指纹、VerifiedEmbeddingPack 校验 | 正式模型执行器、worker 内批量嵌入任务、真实资源许可与验收集对比 |
 | EMB-01 | 默认关闭的 feature、generate 协议/manifest、取消与 16 个 worker 默认测试 | 本机缺 libclang.dll，feature 开启后的原生后端未编译/未真实模型运行验证 |
-| REL-01 | Windows GPUI+DXC 构建/启动、release manifest fail-closed 校验、平台证据表 | macOS/Linux 实机验证、正式模型包、签名/离线安装器 |
+| REL-01 | 三平台核心 CI 全通过；Windows GPUI+DXC 构建/启动；release manifest fail-closed 校验与平台证据表 | macOS/Linux 原生 GPUI 实机验证、正式模型包、签名/离线安装器 |
 | REL-02 | 单元、协议、备份、隐私、合成评测已通过 | 跨进程/崩溃/租约故障注入、真实语料性能与总验收 |
 | REL-03 | 用户指南、限制与回退手册、发行检查清单已落地 | 最终模型/三平台证据填入后的正式 v0.1 Release Notes 与签名发行 |
 
