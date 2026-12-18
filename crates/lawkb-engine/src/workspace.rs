@@ -549,6 +549,16 @@ impl Workspace {
         request: &SearchRequest,
         model: &dyn EmbeddingModel,
     ) -> Result<SearchOutcome> {
+        self.search_hybrid_details(request, model)
+            .await
+            .map(|(outcome, _)| outcome)
+    }
+
+    async fn search_hybrid_details(
+        &self,
+        request: &SearchRequest,
+        model: &dyn EmbeddingModel,
+    ) -> Result<(SearchOutcome, Option<f64>)> {
         if request.query.trim().is_empty() {
             return Err(KbError::InvalidInput("query must not be empty".into()));
         }
@@ -613,7 +623,7 @@ impl Workspace {
         let configured_tokenizer = model.tokenizer_fingerprint();
         let embedding_matches =
             active_embedding == configured_embedding && active_tokenizer == configured_tokenizer;
-        let (raw_hits, mode) = if explicit_lexical {
+        let (raw_hits, mode, dense_anchor_similarity) = if explicit_lexical {
             notices.push("lexical-only retrieval requested; dense/RRF disabled".into());
             let hits = lexical_search(
                 &index_root,
@@ -624,7 +634,7 @@ impl Workspace {
                 filter,
             )
             .await?;
-            (hits, RetrievalMode::LexicalOnly)
+            (hits, RetrievalMode::LexicalOnly, None)
         } else if !embedding_matches {
             notices.push(format!(
                 "embedding unavailable (active index uses {active_embedding} with tokenizer \
@@ -640,7 +650,7 @@ impl Workspace {
                 filter,
             )
             .await?;
-            (hits, RetrievalMode::LexicalOnly)
+            (hits, RetrievalMode::LexicalOnly, None)
         } else {
             match hybrid_search(
                 &index_root,
@@ -653,7 +663,11 @@ impl Workspace {
             )
             .await
             {
-                Ok(hits) => (hits, RetrievalMode::Hybrid),
+                Ok(result) => (
+                    result.hits,
+                    RetrievalMode::Hybrid,
+                    result.dense_anchor_similarity,
+                ),
                 Err(KbError::EmbeddingUnavailable(reason)) => {
                     notices.push(format!(
                         "embedding unavailable ({reason}); using BM25 lexical-only retrieval"
@@ -667,7 +681,7 @@ impl Workspace {
                         filter,
                     )
                     .await?;
-                    (hits, RetrievalMode::LexicalOnly)
+                    (hits, RetrievalMode::LexicalOnly, None)
                 }
                 Err(error) => return Err(error),
             }
@@ -716,21 +730,25 @@ impl Workspace {
                 break;
             }
         }
-        let evidence = assess_evidence(
+        let evidence = assess_evidence_with_anchor(
             &hits,
             (mode == RetrievalMode::Hybrid)
                 .then(|| model.dense_evidence_threshold())
                 .flatten(),
+            dense_anchor_similarity,
         );
         push_evidence_notice(&mut notices, &evidence);
-        Ok(SearchOutcome {
-            mode,
-            generation_id: Some(generation_id),
-            hits,
-            evidence_status: evidence.status,
-            pending_index: 0,
-            notices,
-        })
+        Ok((
+            SearchOutcome {
+                mode,
+                generation_id: Some(generation_id),
+                hits,
+                evidence_status: evidence.status,
+                pending_index: 0,
+                notices,
+            },
+            dense_anchor_similarity,
+        ))
     }
 
     pub async fn search(
@@ -764,14 +782,15 @@ impl Workspace {
             retrieval_strategy: request.retrieval_strategy,
             filters: filters.clone(),
         };
-        let hybrid = match self.search_hybrid(&hybrid_request, model).await {
-            Ok(outcome) => Some(outcome),
-            Err(KbError::RetrievalUnavailable(reason)) if !exact_hits.is_empty() => {
-                notices.push(format!("hybrid retrieval unavailable: {reason}"));
-                None
-            }
-            Err(error) => return Err(error),
-        };
+        let (hybrid, dense_anchor_similarity) =
+            match self.search_hybrid_details(&hybrid_request, model).await {
+                Ok((outcome, anchor)) => (Some(outcome), anchor),
+                Err(KbError::RetrievalUnavailable(reason)) if !exact_hits.is_empty() => {
+                    notices.push(format!("hybrid retrieval unavailable: {reason}"));
+                    (None, None)
+                }
+                Err(error) => return Err(error),
+            };
         let Some(hybrid) = hybrid else {
             return Ok(SearchOutcome {
                 mode: RetrievalMode::ExactOnly,
@@ -793,11 +812,12 @@ impl Workspace {
                 notices.push(notice);
             }
         }
-        let evidence = assess_evidence(
+        let evidence = assess_evidence_with_anchor(
             &exact_hits,
             (hybrid.mode == RetrievalMode::Hybrid)
                 .then(|| model.dense_evidence_threshold())
                 .flatten(),
+            dense_anchor_similarity,
         );
         push_evidence_notice(&mut notices, &evidence);
         Ok(SearchOutcome {
@@ -1230,7 +1250,16 @@ struct EvidenceDecision {
     threshold: Option<f64>,
 }
 
+#[cfg(test)]
 fn assess_evidence(hits: &[SearchHit], threshold: Option<f64>) -> EvidenceDecision {
+    assess_evidence_with_anchor(hits, threshold, None)
+}
+
+fn assess_evidence_with_anchor(
+    hits: &[SearchHit],
+    threshold: Option<f64>,
+    dense_anchor_hint: Option<f64>,
+) -> EvidenceDecision {
     if hits.iter().any(|hit| hit.exact_match) {
         return EvidenceDecision {
             status: EvidenceStatus::Sufficient,
@@ -1247,11 +1276,12 @@ fn assess_evidence(hits: &[SearchHit], threshold: Option<f64>) -> EvidenceDecisi
             threshold,
         };
     }
-    let dense_anchor_similarity = hits
-        .iter()
-        .filter(|hit| hit.dense_rank == Some(1))
-        .filter_map(|hit| hit.dense_similarity)
-        .max_by(f64::total_cmp);
+    let dense_anchor_similarity = dense_anchor_hint.or_else(|| {
+        hits.iter()
+            .filter(|hit| hit.dense_rank == Some(1))
+            .filter_map(|hit| hit.dense_similarity)
+            .max_by(f64::total_cmp)
+    });
     if hits.is_empty() {
         return EvidenceDecision {
             status: EvidenceStatus::Insufficient,
