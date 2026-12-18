@@ -7,7 +7,7 @@ Spec: [最小个人法律知识库架构设计 v0.2](../docs/architecture/minima
 
 ## Audit Snapshot — 2026-12-19
 
-审计基线：`main` / `939e521`（包含第八波集成）。  
+审计基线：`main` / `2187aad`（包含第九波检索硬过滤集成）。  
 状态图例：`[x]` 当前 v0.1 基线完成；`[~]` 部分完成；`[ ]` 尚未开始。  
 此矩阵是任务总体状态；下面卡片中原始验收复选框用于记录完整验收细节，不替代本审计结论。
 
@@ -17,6 +17,7 @@ Spec: [最小个人法律知识库架构设计 v0.2](../docs/architecture/minima
 - **语料导入**：新增 `lawkb import-corpus`，可选导入用户本地 `china-laws` Markdown/frontmatter 树并整批只发布一次索引；未打包上游法规全文，并记录上游两层授权边界；见 `docs/china-laws-corpus-import.md`。
 - **内嵌模型**：Windows GNU 下开启 `embedded-llama` 已通过编译、clippy、16 个 worker 测试，并用 Apache-2.0 的 SmolLM2-135M Q4_K_M GGUF 完成真实流式生成烟测；见 `reports/acceptance/embedded-llama-smoke.md`。
 - **远端模型**：真实 DeepSeek OpenAI-compatible 请求在显式同意后完成流式中文草稿和来源清单；无同意路径以非零退出拒绝；见 `reports/acceptance/deepseek-http-smoke.md`。
+- **检索硬过滤**：SQLite v4 与 LanceDB generation 同步保存并过滤 `source_kind/source_id/jurisdiction/tags`，CLI 支持 include/exclude；合成验收 top-5 过滤违规 `7 → 0`，acceptance MRR `0.625 → 0.708`，见 `reports/eval/synthetic-filtered-baseline-summary.md`。
 
 本波没有把任何部分完成节点整体上调为完成：正式语义模型、文档解析、真实法律语料质量/性能、跨平台原生发行和签名仍未闭合。
 
@@ -65,7 +66,7 @@ Spec: [最小个人法律知识库架构设计 v0.2](../docs/architecture/minima
 | ING-03 | 256 维 hashing embedding、模型指纹、VerifiedEmbeddingPack 校验 | 正式模型执行器、worker 内批量嵌入任务、真实资源许可与验收集对比 |
 | EMB-01 | 默认关闭的 feature、generate 协议/manifest、取消与 16 个 worker 测试；Windows GNU 特性编译/clippy/真实 GGUF 流式烟测已通过 | MSVC/macOS/Linux 原生验证、通用 chat template、发布包体与取消/崩溃跨平台矩阵；默认发行仍不启用 |
 | REL-01 | 三平台核心 CI 全通过；Windows GPUI+DXC 构建/启动；release manifest fail-closed 校验与平台证据表 | macOS/Linux 原生 GPUI 实机验证、正式模型包、签名/离线安装器 |
-| REL-02 | 单元、协议、备份、隐私、合成评测已通过；新增 6 个跨进程故障/租约场景与真实 DeepSeek 同意/流式烟测 | 真实法律语料质量与拒绝回答基准、过滤修复后的指标、性能 p50/p95、断电/文件系统故障与三平台结果归档 |
+| REL-02 | 单元、协议、备份、隐私、合成评测已通过；新增 6 个跨进程故障/租约场景、真实 DeepSeek 同意/流式烟测，以及零过滤违规的元数据硬过滤基线 | 真实法律语料质量与无答案/拒绝回答基准、真实语料性能 p50/p95、断电/文件系统故障与三平台结果归档 |
 | REL-03 | 用户指南、限制与回退手册、发行检查清单已落地 | 最终模型/三平台证据填入后的正式 v0.1 Release Notes 与签名发行 |
 
 ### 尚未开始：0 / 38
@@ -74,7 +75,7 @@ Spec: [最小个人法律知识库架构设计 v0.2](../docs/architecture/minima
 
 ### 已运行但未通过产品门槛的指标
 
-合成基线见 `reports/eval/synthetic-baseline-summary.md`：acceptance MRR `0.625`、Hit@5 `0.833`、过滤违规 `7`、无答案成功率 `0`。EVA-02 的“完成”表示评测及失败结论已归档，不表示检索质量达到发布标准。
+原始基线见 `reports/eval/synthetic-baseline-summary.md`；硬过滤后见 `reports/eval/synthetic-filtered-baseline-summary.md`：acceptance MRR `0.708333`、Hit@1 `0.666667`、Hit@5 `0.833333`、过滤违规 `0`、空查询成功率 `0`。过滤缺口已闭合，但检索质量仍未达到发布门槛；EVA-02 的“完成”只表示评测及结论已归档。
 
 ## Ordered Index
 
