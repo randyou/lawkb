@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import argparse
 import datetime as dt
+import hashlib
 import importlib.util
 import json
 import os
@@ -37,6 +38,17 @@ class RunnerError(ValueError):
     """Input or runtime error that should be shown without a traceback."""
 
 
+def sha256_file(path: Path) -> str:
+    digest = hashlib.sha256()
+    try:
+        with path.open("rb") as source:
+            for chunk in iter(lambda: source.read(1024 * 1024), b""):
+                digest.update(chunk)
+    except OSError as error:
+        raise RunnerError(f"cannot read {path}: {error}") from error
+    return digest.hexdigest()
+
+
 def load_eval_module() -> Any:
     path = Path(__file__).with_name("eval.py")
     spec = importlib.util.spec_from_file_location("lawkb_eval", path)
@@ -46,6 +58,181 @@ def load_eval_module() -> Any:
     sys.modules[spec.name] = module
     spec.loader.exec_module(module)
     return module
+
+
+def load_fixture_manifest(path: Path) -> dict[str, Any]:
+    try:
+        value = json.loads(path.read_text(encoding="utf-8-sig"))
+    except OSError as error:
+        raise RunnerError(f"cannot read fixture manifest {path}: {error}") from error
+    except json.JSONDecodeError as error:
+        raise RunnerError(f"{path}: invalid manifest JSON: {error}") from error
+    if not isinstance(value, dict):
+        raise RunnerError(f"{path}: fixture manifest must be a JSON object")
+    if value.get("schema_version") != 1:
+        raise RunnerError(f"{path}: manifest schema_version must be 1")
+    kind = value.get("kind")
+    if kind not in {"development-smoke", "frozen-acceptance"}:
+        raise RunnerError(f"{path}: unsupported manifest kind {kind!r}")
+    _required_string(value, "upstream_repository", f"{path} manifest")
+    _required_string(value, "upstream_revision", f"{path} manifest")
+    if value.get("data_bundled") is not False:
+        raise RunnerError(f"{path}: data_bundled must be false")
+    files = value.get("files")
+    if not isinstance(files, list) or not files:
+        raise RunnerError(f"{path}: files must be a non-empty array")
+    seen_paths: set[str] = set()
+    for index, item in enumerate(files, start=1):
+        label = f"{path} file #{index}"
+        if not isinstance(item, dict):
+            raise RunnerError(f"{label}: expected an object")
+        relative = normalize_relative_path(_required_string(item, "path", label))
+        if relative in seen_paths:
+            raise RunnerError(f"{label}: duplicate path {relative!r}")
+        seen_paths.add(relative)
+        size = item.get("size")
+        if not isinstance(size, int) or isinstance(size, bool) or size <= 0:
+            raise RunnerError(f"{label}: size must be a positive integer")
+        checksum = _required_string(item, "sha256", label).lower()
+        if re.fullmatch(r"[0-9a-f]{64}", checksum) is None:
+            raise RunnerError(f"{label}: sha256 must be 64 lowercase hex characters")
+    if kind == "frozen-acceptance":
+        _required_string(value, "query_file", f"{path} manifest")
+        checksum = _required_string(value, "query_file_sha256", f"{path} manifest").lower()
+        if re.fullmatch(r"[0-9a-f]{64}", checksum) is None:
+            raise RunnerError(f"{path}: query_file_sha256 must be 64 lowercase hex characters")
+        query_count = value.get("query_count")
+        if not isinstance(query_count, int) or isinstance(query_count, bool) or query_count <= 0:
+            raise RunnerError(f"{path}: query_count must be a positive integer")
+        if value.get("query_split") != "acceptance":
+            raise RunnerError(f"{path}: frozen acceptance manifest must declare query_split=acceptance")
+    return value
+
+
+def validate_queries_against_manifest(
+    queries_path: Path,
+    queries: list[dict[str, Any]],
+    manifest: dict[str, Any] | None,
+) -> bool:
+    acceptance_queries = [query for query in queries if query["split"] == "acceptance"]
+    if manifest is None:
+        if acceptance_queries:
+            raise RunnerError(
+                "acceptance queries require a sibling manifest.json with a pinned query checksum"
+            )
+        return False
+
+    kind = manifest["kind"]
+    revisions = {query["corpus_revision"] for query in queries}
+    if revisions != {manifest["upstream_revision"]}:
+        raise RunnerError(
+            "query corpus_revision values do not match the fixture manifest upstream_revision"
+        )
+    if kind == "frozen-acceptance":
+        if len(acceptance_queries) != len(queries):
+            raise RunnerError("frozen acceptance fixtures cannot mix tuning and acceptance rows")
+        if manifest["query_file"] != queries_path.name:
+            raise RunnerError(
+                f"manifest query_file {manifest['query_file']!r} does not match {queries_path.name!r}"
+            )
+        actual_checksum = sha256_file(queries_path)
+        if actual_checksum != manifest["query_file_sha256"]:
+            raise RunnerError(
+                "frozen query file checksum mismatch: evidence of post-freeze modification"
+            )
+        if len(queries) != manifest["query_count"]:
+            raise RunnerError(
+                f"frozen query count mismatch: manifest={manifest['query_count']} actual={len(queries)}"
+            )
+        return True
+    if acceptance_queries:
+        raise RunnerError("development-smoke manifests cannot contain acceptance queries")
+    return False
+
+
+def resolve_corpus_file(corpus_root: Path, relative_path: str) -> Path:
+    relative = normalize_relative_path(relative_path)
+    root = corpus_root.resolve()
+    candidates = [
+        corpus_root / "markdown" / relative,
+        corpus_root / relative,
+    ]
+    for candidate in candidates:
+        if candidate.is_symlink():
+            raise RunnerError(f"corpus file must not be a symlink: {candidate}")
+        if candidate.is_file():
+            resolved = candidate.resolve()
+            try:
+                resolved.relative_to(root)
+            except ValueError as error:
+                raise RunnerError(f"corpus path escapes root: {relative}") from error
+            return candidate
+    raise RunnerError(f"manifest file is missing from corpus root: {relative}")
+
+
+def validate_corpus_manifest(
+    manifest: dict[str, Any] | None,
+    corpus_root: Path,
+) -> set[str] | None:
+    if manifest is None:
+        return None
+    declared: set[str] = set()
+    for item in manifest["files"]:
+        relative = normalize_relative_path(item["path"])
+        declared.add(relative)
+        path = resolve_corpus_file(corpus_root, relative)
+        size = path.stat().st_size
+        if size != item["size"]:
+            raise RunnerError(
+                f"corpus file size mismatch for {relative}: expected {item['size']}, found {size}"
+            )
+        actual_checksum = sha256_file(path)
+        if actual_checksum != item["sha256"].lower():
+            raise RunnerError(
+                f"corpus file checksum mismatch for {relative}: expected {item['sha256']}, found {actual_checksum}"
+            )
+    return declared
+
+
+def validate_imported_manifest_paths(
+    manifest: dict[str, Any] | None,
+    path_to_document: dict[str, dict[str, Any]],
+) -> None:
+    if manifest is None:
+        return
+    declared = {normalize_relative_path(item["path"]) for item in manifest["files"]}
+    imported = set(path_to_document)
+    if imported != declared:
+        missing = sorted(declared - imported)
+        extra = sorted(imported - declared)
+        raise RunnerError(
+            f"corpus import does not match fixture manifest (missing={missing}, extra={extra})"
+        )
+
+
+def acquire_acceptance_lock(
+    results_path: Path,
+    system_name: str,
+    query_file_sha256: str,
+) -> Path:
+    lock_path = results_path.with_name(results_path.name + ".acceptance.lock")
+    payload = {
+        "schema_version": 1,
+        "system": system_name,
+        "query_file_sha256": query_file_sha256,
+        "results": results_path.name,
+    }
+    try:
+        with lock_path.open("x", encoding="utf-8", newline="\n") as lock:
+            json.dump(payload, lock, ensure_ascii=False, sort_keys=True)
+            lock.write("\n")
+    except FileExistsError as error:
+        raise RunnerError(
+            f"frozen acceptance run lock already exists: {lock_path}"
+        ) from error
+    except OSError as error:
+        raise RunnerError(f"cannot create frozen acceptance lock {lock_path}: {error}") from error
+    return lock_path
 
 
 def compact(value: str) -> str:
@@ -419,16 +606,25 @@ def build_summary(
 ) -> str:
     system = evaluated["systems"][system_name]
     overall = system["overall"]
+    fixture_kind = metadata.get("fixture_kind", "development-smoke")
+    frozen_acceptance = fixture_kind == "frozen-acceptance"
+    title = (
+        "`china-laws` Frozen Acceptance Evaluation"
+        if frozen_acceptance
+        else "`china-laws` Real-Corpus Development Smoke"
+    )
+    row_kind = "frozen-acceptance" if frozen_acceptance else "development-smoke"
     max_k = str(max(evaluated["k_values"]))
     at_k = overall["at_k"]
     revisions = ", ".join(f"`{value}`" for value in metadata["corpus_revisions"])
     lines = [
-        "# `china-laws` Real-Corpus Development Smoke",
+        f"# {title}",
         "",
         f"Date: {metadata['generated_date']}  ",
         f"System: `{system_name}`  ",
         f"Corpus upstream revision(s): {revisions}  ",
-        f"Queries: `{metadata['query_file']}` ({overall['query_count']} development-smoke rows)",
+        f"Queries: `{metadata['query_file']}` ({overall['query_count']} {row_kind} rows)",
+        f"Query file SHA-256: `{metadata.get('query_file_sha256', 'n/a')}`",
         "",
         "## Index and configuration",
         "",
@@ -481,25 +677,38 @@ def build_summary(
             f"{_fmt(payload['answerable_sufficient_success'])} | "
             f"{_fmt(category_at_k[max_k]['refusal_success'])} |"
         )
-    lines.extend(
-        [
-            "",
-            "## Interpretation and limits",
-            "",
-            "- All rows in this file are development-smoke tuning rows. They are",
-            "  not a frozen acceptance set and do not establish release quality.",
-            "- The corpus is a small four-law sample chosen for rapid integration",
-            "  feedback, not a statistically representative legal benchmark.",
-            "- Latency includes one cold CLI process per query. This is useful for",
-            "  reproducible smoke comparisons but is not desktop steady-state P95.",
-            "- Strict empty-rank success requires the system to return no hits.",
-            "  Safe refusal success instead requires evidence_status=insufficient,",
-            "  which is the condition that blocks generation; both are reported.",
-            "- Statute text and model weights are external to this repository. Metric",
-            "  labels and expected article keys were authored for this smoke set.",
-            "",
-        ]
-    )
+    lines.extend(["", "## Interpretation and limits", ""])
+    if frozen_acceptance:
+        lines.extend(
+            [
+                "- This query file and its labels were frozen before any acceptance",
+                "  retrieval run; ranks did not change the labels.",
+                "- The corpus is a small independently selected sample, not a",
+                "  statistically representative benchmark of all Chinese law.",
+                "- Latency includes one cold CLI process per query; it is not desktop",
+                "  steady-state P95.",
+                "- Strict empty-rank success requires no hits. Safe refusal instead",
+                "  requires evidence_status=insufficient, which blocks generation.",
+                "- Statute text and model weights remain external to this repository.",
+            ]
+        )
+    else:
+        lines.extend(
+            [
+                "- All rows in this file are development-smoke tuning rows. They are",
+                "  not a frozen acceptance set and do not establish release quality.",
+                "- The corpus is a small four-law sample chosen for rapid integration",
+                "  feedback, not a statistically representative legal benchmark.",
+                "- Latency includes one cold CLI process per query. This is useful for",
+                "  reproducible smoke comparisons but is not desktop steady-state P95.",
+                "- Strict empty-rank success requires the system to return no hits.",
+                "  Safe refusal success instead requires evidence_status=insufficient,",
+                "  which is the condition that blocks generation; both are reported.",
+                "- Statute text and model weights are external to this repository. Metric",
+                "  labels and expected article keys were authored for this smoke set.",
+            ]
+        )
+    lines.append("")
     return "\n".join(lines)
 
 
@@ -517,6 +726,8 @@ def _execute(
     workspace: Path,
     cli: Path,
     queries: list[dict[str, Any]],
+    manifest: dict[str, Any] | None,
+    acceptance_mode: bool,
     env: dict[str, str],
     results_path: Path,
     report_path: Path,
@@ -549,6 +760,7 @@ def _execute(
     except json.JSONDecodeError as error:
         raise RunnerError(f"import-corpus did not return JSON: {error}") from error
     path_to_document, version_to_path = imported_documents(import_report)
+    validate_imported_manifest_paths(manifest, path_to_document)
     validate_expected_refs(queries, path_to_document)
 
     index_command = [str(cli), "--workspace", str(workspace)]
@@ -576,6 +788,17 @@ def _execute(
         )
 
     system_name = args.system_name
+    fixture_kind = (
+        manifest["kind"]
+        if manifest is not None
+        else ("frozen-acceptance" if acceptance_mode else "development-smoke")
+    )
+    runner_fingerprint = (
+        "china-laws-frozen-acceptance-v1"
+        if acceptance_mode
+        else "china-laws-development-smoke-v1"
+    )
+    query_file_sha256 = sha256_file(args.queries.resolve())
     records: list[dict[str, Any]] = []
     resolved_queries: list[dict[str, Any]] = []
     for spec in queries:
@@ -606,7 +829,8 @@ def _execute(
                     "embedding_model": index_status["embedding_fingerprint"],
                     "tokenizer": index_status["tokenizer_fingerprint"],
                     "system": system_name,
-                    "runner": "china-laws-development-smoke-v1",
+                    "runner": runner_fingerprint,
+                    "query_file_sha256": query_file_sha256,
                 },
                 "systems": {
                     system_name: {
@@ -657,9 +881,11 @@ def _execute(
         }
     )
     metadata = {
+        "fixture_kind": fixture_kind,
         "generated_date": args.generated_date or dt.datetime.now(dt.UTC).date().isoformat(),
         "corpus_revisions": sorted({query["corpus_revision"] for query in queries}),
         "query_file": args.queries.name,
+        "query_file_sha256": query_file_sha256,
         "document_count": len(path_to_document),
         "blocks_created": import_report.get("blocks_created", 0),
         "index_generation_id": generation_id,
@@ -683,14 +909,21 @@ def _execute(
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         description=(
-            "Run a development smoke evaluation against a local china-laws "
-            "Markdown checkout. No corpus text is downloaded or committed."
+            "Run a development smoke or explicitly unlocked frozen-acceptance "
+            "evaluation against a local china-laws Markdown checkout. No corpus "
+            "text is downloaded or committed."
         )
     )
     parser.add_argument("--cli", type=Path, required=True)
     parser.add_argument("--worker", type=Path)
     parser.add_argument("--corpus-root", type=Path, required=True)
     parser.add_argument("--queries", type=Path, default=DEFAULT_QUERIES)
+    parser.add_argument("--manifest", type=Path)
+    parser.add_argument(
+        "--run-frozen-acceptance",
+        action="store_true",
+        help="Explicitly unlock a single frozen acceptance run.",
+    )
     parser.add_argument("--embedding-pack", type=Path)
     parser.add_argument("--ort-dylib", type=Path)
     parser.add_argument("--workspace", type=Path)
@@ -714,6 +947,27 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
         raise RunnerError(f"corpus root is not a directory: {args.corpus_root}")
     queries_path = args.queries.resolve()
     queries = load_query_specs(queries_path)
+    manifest_path: Path | None
+    if args.manifest:
+        manifest_path = args.manifest.resolve()
+        if not manifest_path.is_file():
+            raise RunnerError(f"fixture manifest does not exist: {manifest_path}")
+    else:
+        sibling_manifest = queries_path.with_name("manifest.json")
+        manifest_path = sibling_manifest if sibling_manifest.is_file() else None
+    manifest = load_fixture_manifest(manifest_path) if manifest_path else None
+    acceptance_mode = validate_queries_against_manifest(
+        queries_path, queries, manifest
+    )
+    if acceptance_mode and not args.run_frozen_acceptance:
+        raise RunnerError(
+            "frozen acceptance queries require explicit --run-frozen-acceptance"
+        )
+    if args.run_frozen_acceptance and not acceptance_mode:
+        raise RunnerError(
+            "--run-frozen-acceptance is only valid for a frozen-acceptance fixture"
+        )
+    validate_corpus_manifest(manifest, args.corpus_root)
     if args.limit <= 0:
         raise RunnerError("limit must be positive")
     if args.timeout <= 0:
@@ -750,6 +1004,20 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
         if args.summary
         else results_path.with_name(results_path.stem + "-summary.md")
     )
+    if acceptance_mode:
+        existing = [
+            path
+            for path in (results_path, report_path, summary_path)
+            if path.exists()
+        ]
+        if existing:
+            joined = ", ".join(str(path) for path in existing)
+            raise RunnerError(
+                f"frozen acceptance artifacts already exist; refusing to overwrite: {joined}"
+            )
+        acquire_acceptance_lock(
+            results_path, system_name, sha256_file(queries_path)
+        )
     env = os.environ.copy()
     if args.worker:
         env["LAWKB_WORKER_BIN"] = str(args.worker)
@@ -764,6 +1032,8 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
             workspace,
             cli,
             queries,
+            manifest,
+            acceptance_mode,
             env,
             results_path,
             report_path,
@@ -776,6 +1046,8 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
             workspace,
             cli,
             queries,
+            manifest,
+            acceptance_mode,
             env,
             results_path,
             report_path,
@@ -791,8 +1063,13 @@ def main(argv: list[str] | None = None) -> int:
         print(f"error: {error}", file=sys.stderr)
         return 1
     system = evaluated["systems"][args.system_name]["overall"]
+    result_kind = (
+        "frozen-acceptance"
+        if getattr(args, "run_frozen_acceptance", False)
+        else "development-smoke"
+    )
     print(
-        f"wrote {system['query_count']} development-smoke results to "
+        f"wrote {system['query_count']} {result_kind} results to "
         f"{args.results.resolve()}"
     )
     return 0

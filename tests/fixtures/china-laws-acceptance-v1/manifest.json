@@ -1,0 +1,41 @@
+{
+  "schema_version": 1,
+  "kind": "frozen-acceptance",
+  "frozen_on": "2026-12-19",
+  "upstream_repository": "https://github.com/whthomas/china-laws",
+  "upstream_revision": "5c7becc96df4c72597793ea5bbbdefda11626081",
+  "data_bundled": false,
+  "license_note": "Upstream scripts and documentation are MIT; legal-text data is outside that grant and is supplied locally by the operator.",
+  "query_file": "queries.jsonl",
+  "query_file_sha256": "169ac091b2620240da1efbf8fd5089a725bdbf1e34cfaabe6b25ac1c570a4acd",
+  "query_count": 16,
+  "query_split": "acceptance",
+  "selection_note": "The five effective laws, expected article keys, and four no-answer probes were chosen and this file was frozen before any acceptance retrieval run. Labels must not be changed after observing rankings.",
+  "files": [
+    {
+      "path": "法律/中华人民共和国消费者权益保护法.md",
+      "size": 25667,
+      "sha256": "9de7e49f3708248eb1ae04c08c93bf279e4b6d395555d855d2f66c963f6cadf0"
+    },
+    {
+      "path": "法律/中华人民共和国电子商务法.md",
+      "size": 32043,
+      "sha256": "ba00f72517f06f88744ae8853e3252efccadb7e2c000471d43e5f9e622727e45"
+    },
+    {
+      "path": "法律/中华人民共和国数据安全法.md",
+      "size": 17419,
+      "sha256": "478c068d73652807fd285673806b5f6bbd083e22f8dbe617f9825dc2cb6fb195"
+    },
+    {
+      "path": "法律/中华人民共和国著作权法.md",
+      "size": 33430,
+      "sha256": "0e65c0c111d8e11e1e22ad4a984801b5751587ecd047386896ca6bdf1a9a2004"
+    },
+    {
+      "path": "法律/中华人民共和国行政处罚法.md",
+      "size": 31507,
+      "sha256": "4483021738f4a95d6cebbd660bcafb1ff945c0747ce9ac0085d1eb616200f978"
+    }
+  ]
+}
