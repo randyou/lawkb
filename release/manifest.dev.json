@@ -30,7 +30,7 @@
       "artifact": null,
       "sha256": null,
       "size": null,
-      "license": "Apache-2.0",
+      "license": "MIT",
       "notes": "scripts/package-windows.ps1 generates unsigned portable package artifact hashes."
     },
     {
@@ -43,7 +43,7 @@
       "artifact": null,
       "sha256": null,
       "size": null,
-      "license": "Apache-2.0",
+      "license": "MIT",
       "notes": "Default build excludes embedded llama.cpp and optional embeddings; the same binary path supports explicit worker features."
     },
     {
@@ -56,7 +56,7 @@
       "artifact": null,
       "sha256": null,
       "size": null,
-      "license": "Apache-2.0",
+      "license": "MIT",
       "notes": "Windows DXC build/startup and portable package layout smoke exist; Linux/macOS and signing pending."
     },
     {
@@ -69,7 +69,7 @@
       "artifact": null,
       "sha256": null,
       "size": null,
-      "license": "Apache-2.0",
+      "license": "MIT",
       "notes": "Deterministic plumbing baseline only; not the final semantic embedding model."
     },
     {
@@ -82,7 +82,7 @@
       "artifact": null,
       "sha256": null,
       "size": null,
-      "license": "Apache-2.0",
+      "license": "MIT",
       "notes": "No model-backed jieba dictionary is needed for the current ngram index."
     },
     {

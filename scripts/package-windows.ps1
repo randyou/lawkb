@@ -211,9 +211,9 @@ Write-Utf8NoBom (Join-Path $packageDir "README.md") $readme
 Copy-Item -LiteralPath (Join-Path $repo "release\THIRD_PARTY_NOTICES.md") -Destination (Join-Path $packageDir "THIRD_PARTY_NOTICES.md")
 
 $components = @()
-$components += New-Artifact "lawkb-cli" "binary" $true "bin/lawkb-cli.exe" "Apache-2.0" "Offline CLI; uses the adjacent managed worker."
-$components += New-Artifact "lawkb-worker" "binary" $true "bin/lawkb-worker.exe" "Apache-2.0" "Isolated parser and optional model worker."
-$components += New-Artifact "lawkb-desktop" "binary" $true "bin/lawkb-desktop.exe" "Apache-2.0" "GPUI desktop build; platform signing pending."
+$components += New-Artifact "lawkb-cli" "binary" $true "bin/lawkb-cli.exe" "MIT" "Offline CLI; uses the adjacent managed worker."
+$components += New-Artifact "lawkb-worker" "binary" $true "bin/lawkb-worker.exe" "MIT" "Isolated parser and optional model worker."
+$components += New-Artifact "lawkb-desktop" "binary" $true "bin/lawkb-desktop.exe" "MIT" "GPUI desktop build; platform signing pending."
 $components += [ordered]@{
     id = "local-hash-char-ngram-v1"
     kind = "builtin-model"
@@ -224,7 +224,7 @@ $components += [ordered]@{
     artifact = $null
     sha256 = $null
     size = $null
-    license = "Apache-2.0"
+    license = "MIT"
     notes = "Deterministic offline hash embedding fallback."
 }
 $components += [ordered]@{
@@ -237,7 +237,7 @@ $components += [ordered]@{
     artifact = $null
     sha256 = $null
     size = $null
-    license = "Apache-2.0"
+    license = "MIT"
     notes = "Built-in LanceDB ngram tokenizer; no dictionary download."
 }
 
