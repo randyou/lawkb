@@ -18,7 +18,8 @@ pub use lawkb_engine::{
     EvidenceStatus, GenerationId, GenerationInfo, GenerationInventoryItem, GenerationStatus,
     ImportOutcome, IndexInventory, KbError, LegalVersionId, NewDocument, NoteId, NoteRevisionId,
     ParsedBlockInput, RecoveryReport, RestoreOutcome, Result, RetrievalMode, RetrievalStrategy,
-    SearchOutcome, SearchRequest, SourceKind, StoredBlock, Workspace,
+    SearchOutcome, SearchRequest, SourceKind, StoredBlock, TaskId, TaskKind, TaskRecord,
+    TaskRecoveryReport, TaskStatus, Workspace,
 };
 pub use lawkb_llm::{
     ChatBackend, ChatCompletionClient, CredentialError, CredentialRef, CredentialStore,
@@ -46,8 +47,10 @@ pub struct MaintenanceSnapshot {
 
 impl KbApp {
     pub fn open(root: impl AsRef<Path>) -> Result<Self> {
+        let mut workspace = Workspace::open(root)?;
+        workspace.recover_interrupted_tasks()?;
         Ok(Self {
-            workspace: Workspace::open(root)?,
+            workspace,
             embedding: Box::new(LocalHashEmbedding::default()),
             worker: None,
         })
@@ -57,8 +60,10 @@ impl KbApp {
         root: impl AsRef<Path>,
         embedding: Box<dyn EmbeddingModel + Send + Sync>,
     ) -> Result<Self> {
+        let mut workspace = Workspace::open(root)?;
+        workspace.recover_interrupted_tasks()?;
         Ok(Self {
-            workspace: Workspace::open(root)?,
+            workspace,
             embedding,
             worker: None,
         })
@@ -139,6 +144,18 @@ impl KbApp {
             index: self.workspace.index_inventory()?,
             notes_needing_review: self.review_notes()?.len(),
         })
+    }
+
+    pub fn tasks(&self) -> Result<Vec<TaskRecord>> {
+        self.workspace.tasks()
+    }
+
+    pub fn task(&self, id: TaskId) -> Result<Option<TaskRecord>> {
+        self.workspace.task(id)
+    }
+
+    pub fn recover_interrupted_tasks(&mut self) -> Result<TaskRecoveryReport> {
+        self.workspace.recover_interrupted_tasks()
     }
 
     pub async fn recover_generations(&mut self) -> Result<RecoveryReport> {
