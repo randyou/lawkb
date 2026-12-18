@@ -5,66 +5,109 @@ Spec: [最小个人法律知识库架构设计 v0.2](../docs/architecture/minima
 
 > 约定：路径是实施时的建议位置，不是已存在代码。每个任务由一个 owner 在独立 worktree 完成；共享清单、公共枚举和 migration registry 由 Integrator 合并。任务关闭前必须勾选验收与验证项。
 
-## Current Implementation Status
+## Audit Snapshot — 2026-12-18
 
-已合并并在 `main` 验证的主干能力：
+审计基线：`main` / `d6799ad`（远程同步）。  
+状态图例：`[x]` 当前 v0.1 基线完成；`[~]` 部分完成；`[ ]` 尚未开始。  
+此矩阵是任务总体状态；下面卡片中原始验收复选框用于记录完整验收细节，不替代本审计结论。
 
-- Foundation contracts、SQLite authority workspace、对象哈希存储和幂等导入。
-- LanceDB BM25 + 向量 + RRF、索引 generation 发布/退役与 explain。
-- `lawkb-cli`：init/import/index/search/show/ask/backup，含精确条号与 `as_of`/效力过滤。
-- 安全 OpenAI-compatible 流式适配器与显式同意的证据回答流程。
-- notes/tombstones/restore/object-GC 基础协议。
-- worker JSONL 协议、取消/恢复、parser，以及 CLI 默认经 managed worker 导入。
-- authority-only 备份、严格恢复校验和恢复后强制重建索引。
-- 合成评测夹具与 Python 标准库指标工具。
+### 已完成：20 / 38
 
-仍未关闭：
+| ID | 交付证据 |
+|---|---|
+| FND-02 | Contract v1、序列化模型、统一错误与 fake 路径 |
+| VAL-01 | 16 条合成查询、tuning/acceptance 划分、来源声明 |
+| VAL-02 | 锁定 LanceDB 0.42.1；真实 FTS+向量+RRF 与代际验证 |
+| FND-03 | SQLite schema、v1→v2 迁移、约束和备份恢复测试 |
+| ING-01 | 版本化 JSONL worker、超时/取消、真实子进程和恢复测试 |
+| AUTH-02 | source/work/version、确定性 ID、导入幂等、来源冲突 |
+| AUTH-03 | 不可变笔记修订、legal-unit 锚点、引文消歧、待复核 |
+| AUTH-04 | 墓碑、恢复、权威引用检查和共享对象安全回收 |
+| GEN-02 | 行数/ID 校验、唯一 active、显式 Lance 版本读取、旧代际退役 |
+| RET-01 | LanceDB 代际表、BM25 ngram、向量列、固定版本打开 |
+| RET-02 | 混合检索、内置 RRF、去重、稳定排序和 explain |
+| RET-03 | 条号/简称规范化、歧义、as_of、效力日期过滤 |
+| BAK-01 | 权威目录备份、校验、暂存恢复、恢复后强制重建 |
+| EVA-01 | CLI 夹具运行器、稳定 JSONL 结果、分组指标报告 |
+| EVA-02 | 合成验收集已运行并归档；结论为基线未达发布门槛，非“功能通过” |
+| CLI-01 | init/import/status/show、JSON 输出、退出码 |
+| UI-01 | GPUI 外壳、presenter、真实 managed service；DXC 下完整构建并启动 |
+| MOD-02 | 安全 OpenAI-compatible HTTP/SSE、超时/取消/脱敏测试 |
+| MOD-03 | 同意门、不可信证据包装、流式回答、来源成员边界 |
+| CLI-02 | hybrid/exact 搜索、index、ask、backup/restore 接线 |
 
-- GPUI 可运行构建在 `feature/desktop-gpui`；headless presenter 测试通过，但当前机器缺少 Windows SDK shader compiler，尚未合并。
-- 最终本地语义嵌入模型/许可/离线资源包尚未冻结；当前为离线 hashing baseline。
-- 真实法律语料的 BM25/dense/RRF 验收 benchmark、PDF/OCR、来源授权同步和完整崩溃/租约故障注入。
-- Cargo.toml 中各任务的细粒度验收项尚未全部回勾；以集成测试和本状态摘要为准，后续关闭任务时再逐项勾选。
+### 部分完成：15 / 38
+
+| ID | 已有 | 尚缺 |
+|---|---|---|
+| FND-01 | 六包 workspace、fmt/test/clippy 可运行 | 无自动依赖方向检查、无 `.github` CI workflow |
+| VAL-03 | 离线 text parser 和 hashing baseline 已验证 | 最终语义嵌入模型、Docling/PDF/OCR 资源、许可与离线包未冻结 |
+| AUTH-01 | 写锁、SHA-256 对象、原子写、任务表 | 双 writer 并发测试、任务完整恢复状态机 |
+| ING-02 | plain text/Markdown 标题与条/章节解析 | Docling 适配、PDF/表格、完整父子块与人工修正 UI |
+| ING-03 | 256 维 hashing embedding 和模型指纹 | 固定正式模型、worker 内批量嵌入任务、资源哈希/许可 |
+| GEN-01 | 独立表构建、固定库修订、失败不切换 | 持久化 building/verified staging 状态与可恢复任务 |
+| RET-04 | 模式/指纹字段和 authority filter | 真正 lexical-only 降级路径、证据不足阈值 |
+| ING-04 | worker parse → 原子 SQLite 导入 | 与候选索引构建合一的幂等任务闭环 |
+| APP-01 | KbApp 深接口和模型/worker 测试替身 | 完整 workspace fake 与所有用例契约测试 |
+| MOD-01 | profile、环境变量密钥、consent fingerprint | OS 凭据库引用、配置 UI、持久化同意记录 |
+| UI-02 | workspace/import/index/search/read、错误与取消 | 笔记编辑、待复核、证据详情完整工作流 |
+| UI-03 | presenter 任务/错误恢复、真实 service | generation 恢复、租约、needs_review、全面降级状态 |
+| REL-01 | Windows GPUI+DXC 构建与启动 smoke | macOS/Linux 构建、正式模型包、许可清单和离线安装器 |
+| REL-02 | 单元、协议、备份、隐私、合成评测已通过 | 跨进程/崩溃/租约故障注入、真实语料性能与总验收 |
+| REL-03 | README、架构限制、运行命令 | 完整发行说明、回退手册和最终用户文档 |
+
+### 尚未开始：3 / 38
+
+| ID | 任务 |
+|---|---|
+| GEN-03 | 故障恢复、超时写入对账、读者/构建租约与 retired 回收 |
+| UI-04 | GPUI 模型配置、流式问答、独立来源与隐私同意界面 |
+| EMB-01 | worker 内 `embedded-llama`、GGUF 模型包和硬件矩阵 |
+
+### 已运行但未通过产品门槛的指标
+
+合成基线见 `reports/eval/synthetic-baseline-summary.md`：acceptance MRR `0.625`、Hit@5 `0.833`、过滤违规 `7`、无答案成功率 `0`。EVA-02 的“完成”表示评测及失败结论已归档，不表示检索质量达到发布标准。
 
 ## Ordered Index
 
-- [ ] FND-01 工程骨架与依赖方向检查
-- [ ] FND-02 Contract v1
-- [ ] VAL-01 法律小样与评测划分
-- [ ] VAL-02 LanceDB 技术验证
-- [ ] VAL-03 解析器与离线模型资源验证
-- [ ] FND-03 SQLite Schema v1 与迁移
-- [ ] AUTH-01 工作区、锁与不可变对象
-- [ ] ING-01 Worker 协议与主进程监督
-- [ ] ING-02 解析器适配与父子结构
-- [ ] ING-03 本地嵌入任务
-- [ ] AUTH-02 法律身份、版本与导入幂等
-- [ ] AUTH-03 笔记修订与稳定锚点
-- [ ] AUTH-04 墓碑、引用查询与回收
-- [ ] GEN-01 候选索引代际构建
-- [ ] GEN-02 校验、发布与固定版本读取
+- [~] FND-01 工程骨架与依赖方向检查
+- [x] FND-02 Contract v1
+- [x] VAL-01 法律小样与评测划分
+- [x] VAL-02 LanceDB 技术验证
+- [~] VAL-03 解析器与离线模型资源验证
+- [x] FND-03 SQLite Schema v1 与迁移
+- [~] AUTH-01 工作区、锁与不可变对象
+- [x] ING-01 Worker 协议与主进程监督
+- [~] ING-02 解析器适配与父子结构
+- [~] ING-03 本地嵌入任务
+- [x] AUTH-02 法律身份、版本与导入幂等
+- [x] AUTH-03 笔记修订与稳定锚点
+- [x] AUTH-04 墓碑、引用查询与回收
+- [~] GEN-01 候选索引代际构建
+- [x] GEN-02 校验、发布与固定版本读取
 - [ ] GEN-03 故障恢复与租约回收
-- [ ] RET-01 LanceDB 代际索引适配
-- [ ] RET-02 混合检索与确定性 RRF
-- [ ] RET-03 精确查找与时效过滤
-- [ ] RET-04 活动代际配置、降级与模式
-- [ ] ING-04 导入到候选索引的幂等流水线
-- [ ] BAK-01 权威快照备份与暂存恢复
-- [ ] EVA-01 评测运行器与报告
-- [ ] EVA-02 预留验收集的混合检索结论
-- [ ] APP-01 `KbApp` 深模块与 fakes
-- [ ] CLI-01 CLI 初始化、导入与状态
-- [ ] UI-01 GPUI 外壳与 fake 数据流
-- [ ] MOD-01 模型配置、凭据引用与外发同意
-- [ ] MOD-02 OpenAI-compatible HTTP/SSE 适配器
-- [ ] MOD-03 回答编排与来源成员边界
-- [ ] UI-02 GPUI 资料、检索、阅读与笔记
-- [ ] CLI-02 CLI 混合搜索、维护与备份
-- [ ] UI-03 GPUI 任务、恢复与降级状态
+- [x] RET-01 LanceDB 代际索引适配
+- [x] RET-02 混合检索与确定性 RRF
+- [x] RET-03 精确查找与时效过滤
+- [~] RET-04 活动代际配置、降级与模式
+- [~] ING-04 导入到候选索引的幂等流水线
+- [x] BAK-01 权威快照备份与暂存恢复
+- [x] EVA-01 评测运行器与报告
+- [x] EVA-02 预留验收集的混合检索结论
+- [~] APP-01 `KbApp` 深模块与 fakes
+- [x] CLI-01 CLI 初始化、导入与状态
+- [x] UI-01 GPUI 外壳与 fake 数据流
+- [~] MOD-01 模型配置、凭据引用与外发同意
+- [x] MOD-02 OpenAI-compatible HTTP/SSE 适配器
+- [x] MOD-03 回答编排与来源成员边界
+- [~] UI-02 GPUI 资料、检索、阅读与笔记
+- [x] CLI-02 CLI 混合搜索、维护与备份
+- [~] UI-03 GPUI 任务、恢复与降级状态
 - [ ] UI-04 GPUI 模型设置、流式问答与来源
 - [ ] EMB-01 可选内嵌模型 worker
-- [ ] REL-01 三平台离线构建与资源包
-- [ ] REL-02 跨进程、故障、隐私与性能总验收
-- [ ] REL-03 v0.1 发行说明、限制与回退手册
+- [~] REL-01 三平台离线构建与资源包
+- [~] REL-02 跨进程、故障、隐私与性能总验收
+- [~] REL-03 v0.1 发行说明、限制与回退手册
 
 ## Phase 0 — Contracts and Fail-Fast Spikes
 
