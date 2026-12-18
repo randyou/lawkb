@@ -51,12 +51,7 @@ pub struct MaintenanceSnapshot {
 
 impl KbApp {
     pub fn open(root: impl AsRef<Path>) -> Result<Self> {
-        if let Some(pack) =
-            std::env::var_os("LAWKB_EMBEDDING_PACK").filter(|value| !value.is_empty())
-        {
-            return Self::open_with_embedding_pack(root, Path::new(&pack));
-        }
-        Self::open_with_model(root, Box::new(LocalHashEmbedding::default()))
+        Self::open_with_model(root, resolve_embedding(None)?)
     }
 
     pub fn open_with_embedding_pack(
@@ -65,6 +60,26 @@ impl KbApp {
     ) -> Result<Self> {
         let embedding = WorkerEmbedding::open(pack_root)?;
         Self::open_with_model(root, Box::new(embedding))
+    }
+
+    /// Switches the in-process embedding model without closing the workspace.
+    ///
+    /// Passing `None` restores `LAWKB_EMBEDDING_PACK` when set, otherwise the
+    /// deterministic hashing baseline. A failed pack load leaves the previous
+    /// model and the open workspace/search session intact.
+    pub fn configure_embedding_pack(&mut self, pack_root: Option<&Path>) -> Result<()> {
+        self.embedding = resolve_embedding(pack_root)?;
+        Ok(())
+    }
+
+    #[must_use]
+    pub fn configured_embedding_identity(&self) -> String {
+        format!("{}:{}", self.embedding.id(), self.embedding.dimension())
+    }
+
+    #[must_use]
+    pub fn configured_tokenizer_fingerprint(&self) -> String {
+        self.embedding.tokenizer_fingerprint()
     }
 
     fn open_with_model(
@@ -293,6 +308,16 @@ impl KbApp {
     pub fn restore_backup(backup_dir: &Path, destination: &Path) -> Result<RestoreOutcome> {
         Workspace::restore_backup(backup_dir, destination)
     }
+}
+
+fn resolve_embedding(pack_root: Option<&Path>) -> Result<Box<dyn EmbeddingModel + Send + Sync>> {
+    if let Some(pack_root) = pack_root {
+        return Ok(Box::new(WorkerEmbedding::open(pack_root)?));
+    }
+    if let Some(pack) = std::env::var_os("LAWKB_EMBEDDING_PACK").filter(|value| !value.is_empty()) {
+        return Ok(Box::new(WorkerEmbedding::open(Path::new(&pack))?));
+    }
+    Ok(Box::new(LocalHashEmbedding::default()))
 }
 
 fn notes_match_block(note: &Note, block: &StoredBlock) -> bool {
