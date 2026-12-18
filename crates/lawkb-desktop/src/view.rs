@@ -3,11 +3,15 @@ use std::path::PathBuf;
 use gpui_kit::component::{
     ActiveTheme,
     button::{Button, ButtonVariants},
+    checkbox::Checkbox,
     input::{Input, InputState},
     label::Label,
 };
 use gpui_kit::prelude::FluentBuilder as _;
-use gpui_kit::{InteractiveElement as _, StatefulInteractiveElement as _, *};
+use gpui_kit::{
+    AppContext as _, Context, Entity, FontWeight, InteractiveElement as _, IntoElement,
+    ParentElement as _, Render, StatefulInteractiveElement as _, Styled as _, Task, Window, div,
+};
 
 use crate::presenter::{Phase, Presenter};
 use crate::service::{Command, DesktopService, WorkerEvent};
@@ -16,9 +20,15 @@ pub struct DesktopView {
     workspace_input: Entity<InputState>,
     import_input: Entity<InputState>,
     query_input: Entity<InputState>,
+    endpoint_input: Entity<InputState>,
+    model_input: Entity<InputState>,
+    api_key_env_input: Entity<InputState>,
+    ask_input: Entity<InputState>,
+    ask_consent: bool,
     service: DesktopService,
     presenter: Presenter,
     next_search_id: u64,
+    next_answer_id: u64,
     _event_task: Task<()>,
 }
 
@@ -32,6 +42,21 @@ impl DesktopView {
         });
         let query_input = cx.new(|cx| {
             InputState::new(window, cx).placeholder("例如：劳动合同解除后经济补偿如何处理？")
+        });
+        let endpoint_input = cx.new(|cx| {
+            InputState::new(window, cx)
+                .placeholder("OpenAI-compatible endpoint, e.g. https://api.example.com/v1")
+        });
+        let model_input =
+            cx.new(|cx| InputState::new(window, cx).placeholder("Configured model ID"));
+        let api_key_env_input = cx.new(|cx| {
+            InputState::new(window, cx)
+                .default_value("LAWKB_API_KEY")
+                .placeholder("Environment variable name; never the key itself")
+        });
+        let ask_input = cx.new(|cx| {
+            InputState::new(window, cx)
+                .placeholder("Ask a question grounded only in retrieved evidence")
         });
         let (service, mut events) = DesktopService::start();
         let event_task = cx.spawn(async move |this, cx| {
@@ -51,9 +76,15 @@ impl DesktopView {
             workspace_input,
             import_input,
             query_input,
+            endpoint_input,
+            model_input,
+            api_key_env_input,
+            ask_input,
+            ask_consent: false,
             service,
             presenter: Presenter::default(),
             next_search_id: 1,
+            next_answer_id: 1,
             _event_task: event_task,
         }
     }
@@ -132,6 +163,51 @@ impl DesktopView {
             cx,
         );
     }
+
+    fn ask(&mut self, cx: &mut Context<Self>) {
+        let question = self.ask_input.read(cx).value().trim().to_owned();
+        let endpoint = self.endpoint_input.read(cx).value().trim().to_owned();
+        let model = self.model_input.read(cx).value().trim().to_owned();
+        let api_key_env = self.api_key_env_input.read(cx).value().trim().to_owned();
+        let request_id = self.next_answer_id;
+        self.next_answer_id += 1;
+        self.presenter.begin_answer(request_id);
+        if question.is_empty() || endpoint.is_empty() || model.is_empty() {
+            self.presenter.apply(WorkerEvent::Answer {
+                request_id,
+                event: lawkb_app::AnswerEvent::Failed(
+                    "enter endpoint, model, and question first".into(),
+                ),
+            });
+            cx.notify();
+            return;
+        }
+        if !self.ask_consent {
+            self.presenter.apply(WorkerEvent::Answer {
+                request_id,
+                event: lawkb_app::AnswerEvent::Failed(
+                    "review the outbound data notice and grant explicit consent first".into(),
+                ),
+            });
+            cx.notify();
+            return;
+        }
+        if let Err(message) = self.service.send(Command::Ask {
+            request_id,
+            endpoint,
+            model,
+            api_key_env,
+            question,
+            evidence_limit: 6,
+            consent: self.ask_consent,
+        }) {
+            self.presenter.apply(WorkerEvent::Answer {
+                request_id,
+                event: lawkb_app::AnswerEvent::Failed(message),
+            });
+        }
+        cx.notify();
+    }
 }
 
 impl Render for DesktopView {
@@ -195,6 +271,106 @@ impl Render for DesktopView {
                     .child(div().whitespace_normal().child(block.text.clone()))
             },
         );
+
+        let ask_panel = div()
+            .flex()
+            .flex_col()
+            .gap_2()
+            .p_3()
+            .rounded_md()
+            .border_1()
+            .border_color(cx.theme().border)
+            .child(
+                Label::new("Optional model draft")
+                    .font_weight(FontWeight::SEMIBOLD),
+            )
+            .child(Label::new(
+                "Generation is disabled unless consent is checked. The question, selected local evidence, protocol prompt, and model parameters will be sent to the endpoint below. The API key is read from the named environment variable and is never stored in this workspace.",
+            ))
+            .child(
+                div()
+                    .flex()
+                    .flex_row()
+                    .gap_2()
+                    .child(div().flex_1().child(Input::new(&self.endpoint_input)))
+                    .child(div().flex_1().child(Input::new(&self.model_input)))
+                    .child(div().flex_1().child(Input::new(&self.api_key_env_input))),
+            )
+            .child(
+                div()
+                    .flex()
+                    .flex_row()
+                    .items_center()
+                    .gap_2()
+                    .child(div().flex_1().child(Input::new(&self.ask_input)))
+                    .child(
+                        Button::new("ask")
+                            .label("Generate draft")
+                            .on_click(cx.listener(|view, _, _, cx| view.ask(cx))),
+                    ),
+            )
+            .child(
+                Checkbox::new("ask-consent")
+                    .checked(self.ask_consent)
+                    .label("I consent to the outbound data described above for this endpoint and model")
+                    .on_click(cx.listener(|view, checked, _, cx| {
+                        view.ask_consent = *checked;
+                        cx.notify();
+                    })),
+            );
+
+        let mut source_rows = div().flex().flex_col().gap_1();
+        let answer_status = if let Some(outcome) = &self.presenter.answer_outcome {
+            for (index, evidence) in outcome.retrieved_evidence.iter().enumerate() {
+                source_rows = source_rows.child(
+                    Label::new(format!(
+                        "[{}] {} ({})",
+                        evidence.evidence_id, evidence.title, evidence.version_id
+                    ))
+                    .id(("answer-source", index)),
+                );
+            }
+            if outcome.invalid_citations.is_empty() {
+                "Sources below are independently generated from retrieval. Citation membership does not prove that a legal proposition is correct.".to_owned()
+            } else {
+                format!(
+                    "Removed unsupported citations: {}. Sources are independently generated from retrieval.",
+                    outcome.invalid_citations.join(", ")
+                )
+            }
+        } else if self.presenter.answer_draft.is_empty() {
+            "No generated draft. Local hybrid search remains fully available without a model."
+                .to_owned()
+        } else {
+            "Streaming draft is not final; citations and source membership are checked only at completion."
+                .to_owned()
+        };
+        let answer_panel = if !self.presenter.answer_draft.is_empty()
+            || self.presenter.answer_outcome.is_some()
+            || self.presenter.answer_streaming
+        {
+            div()
+                .flex()
+                .flex_col()
+                .gap_2()
+                .p_3()
+                .rounded_md()
+                .bg(cx.theme().muted)
+                .child(
+                    Label::new("Generated draft — human review required")
+                        .font_weight(FontWeight::SEMIBOLD),
+                )
+                .child(Label::new(answer_status))
+                .child(
+                    div()
+                        .whitespace_normal()
+                        .child(self.presenter.answer_draft.clone()),
+                )
+                .child(Label::new("Independent sources").font_weight(FontWeight::SEMIBOLD))
+                .child(source_rows)
+        } else {
+            div()
+        };
 
         let status_color = if self.presenter.phase == Some(Phase::Error) {
             cx.theme().danger
@@ -270,6 +446,8 @@ impl Render for DesktopView {
                             .on_click(cx.listener(|view, _, _, cx| view.search(cx))),
                     ),
             )
+            .child(ask_panel)
+            .child(answer_panel)
             .child(
                 div()
                     .p_2()

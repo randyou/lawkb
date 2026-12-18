@@ -9,6 +9,7 @@ rust-version.workspace = true
 lawkb-app = { path = "../lawkb-app" }
 gpui-kit = { workspace = true, optional = true }
 tokio.workspace = true
+time.workspace = true
 
 [features]
 default = []

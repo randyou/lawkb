@@ -6,18 +6,37 @@ use std::sync::mpsc::{self, Sender};
 use std::thread;
 
 use lawkb_app::{
-    AuthorityStatus, BlockRevisionId, GenerationId, ImportOutcome, KbApp, NewDocument,
-    SearchOutcome, SourceKind, StoredBlock,
+    AnswerError, AnswerEvent, AnswerRequest, AuthorityStatus, BlockRevisionId, ChatBackend,
+    ChatCompletionClient, ConsentGrant, GenerationId, ImportOutcome, KbApp, ModelProfile,
+    NewDocument, SearchOutcome, SourceKind, StoredBlock,
 };
 use tokio::sync::mpsc::{UnboundedReceiver, unbounded_channel};
 
 #[derive(Debug)]
 pub enum Command {
-    Open { path: PathBuf },
-    Import { path: PathBuf },
+    Open {
+        path: PathBuf,
+    },
+    Import {
+        path: PathBuf,
+    },
     Rebuild,
-    Search { request_id: u64, query: String },
-    Show { block_id: BlockRevisionId },
+    Search {
+        request_id: u64,
+        query: String,
+    },
+    Show {
+        block_id: BlockRevisionId,
+    },
+    Ask {
+        request_id: u64,
+        endpoint: String,
+        model: String,
+        api_key_env: String,
+        question: String,
+        evidence_limit: usize,
+        consent: bool,
+    },
 }
 
 #[derive(Debug)]
@@ -39,6 +58,10 @@ pub enum WorkerEvent {
     },
     Block {
         block: StoredBlock,
+    },
+    Answer {
+        request_id: u64,
+        event: AnswerEvent,
     },
     Failed {
         request_id: Option<u64>,
@@ -104,8 +127,9 @@ fn run_worker(
     };
     let mut app: Option<KbApp> = None;
     while let Ok(command) = commands.recv() {
-        let event = handle_command(command, &mut app, &runtime);
-        if events.send(event).is_err() {
+        if let Some(event) = handle_command(command, &mut app, &runtime, events)
+            && events.send(event).is_err()
+        {
             break;
         }
     }
@@ -115,7 +139,8 @@ fn handle_command(
     command: Command,
     app: &mut Option<KbApp>,
     runtime: &tokio::runtime::Runtime,
-) -> WorkerEvent {
+    events: &tokio::sync::mpsc::UnboundedSender<WorkerEvent>,
+) -> Option<WorkerEvent> {
     match command {
         Command::Open { path } => {
             *app = None;
@@ -123,49 +148,158 @@ fn handle_command(
                 Ok(opened) => {
                     let active_generation = opened.index_status().ok().flatten().is_some();
                     *app = Some(opened);
-                    WorkerEvent::Opened {
+                    Some(WorkerEvent::Opened {
                         path,
                         active_generation,
-                    }
+                    })
                 }
-                Err(error) => failure(None, error),
+                Err(error) => Some(failure(None, error)),
             }
         }
         Command::Import { path } => match app.as_mut() {
-            None => failure(None, "open a workspace first"),
+            None => Some(failure(None, "open a workspace first")),
             Some(app) => match import_markdown(app, &path, runtime) {
-                Ok((outcome, generation)) => WorkerEvent::Imported {
+                Ok((outcome, generation)) => Some(WorkerEvent::Imported {
                     outcome,
                     generation,
-                },
-                Err(error) => failure(None, error),
+                }),
+                Err(error) => Some(failure(None, error)),
             },
         },
         Command::Rebuild => match app.as_mut() {
-            None => failure(None, "open a workspace first"),
+            None => Some(failure(None, "open a workspace first")),
             Some(app) => match runtime.block_on(app.rebuild_index()) {
-                Ok(generation) => WorkerEvent::Indexed { generation },
-                Err(error) => failure(None, error),
+                Ok(generation) => Some(WorkerEvent::Indexed { generation }),
+                Err(error) => Some(failure(None, error)),
             },
         },
         Command::Search { request_id, query } => match app.as_ref() {
-            None => failure(Some(request_id), "open a workspace first"),
+            None => Some(failure(Some(request_id), "open a workspace first")),
             Some(app) => match runtime.block_on(app.search_now_all(&query, 10)) {
-                Ok(outcome) => WorkerEvent::Search {
+                Ok(outcome) => Some(WorkerEvent::Search {
                     request_id,
                     outcome,
-                },
-                Err(error) => failure(Some(request_id), error),
+                }),
+                Err(error) => Some(failure(Some(request_id), error)),
             },
         },
         Command::Show { block_id } => match app.as_ref() {
-            None => failure(None, "open a workspace first"),
+            None => Some(failure(None, "open a workspace first")),
             Some(app) => match app.show(block_id) {
-                Ok(Some(block)) => WorkerEvent::Block { block },
-                Ok(None) => failure(None, "block no longer exists"),
-                Err(error) => failure(None, error),
+                Ok(Some(block)) => Some(WorkerEvent::Block { block }),
+                Ok(None) => Some(failure(None, "block no longer exists")),
+                Err(error) => Some(failure(None, error)),
             },
         },
+        Command::Ask {
+            request_id,
+            endpoint,
+            model,
+            api_key_env,
+            question,
+            evidence_limit,
+            consent,
+        } => {
+            let Some(app) = app.as_ref() else {
+                let _ = events.send(WorkerEvent::Answer {
+                    request_id,
+                    event: AnswerEvent::Failed("open a workspace first".into()),
+                });
+                return None;
+            };
+            stream_answer(
+                app,
+                runtime,
+                events,
+                AnswerCommand {
+                    request_id,
+                    endpoint,
+                    model,
+                    api_key_env,
+                    question,
+                    evidence_limit,
+                    consent,
+                },
+            );
+            None
+        }
+    }
+}
+
+struct AnswerCommand {
+    request_id: u64,
+    endpoint: String,
+    model: String,
+    api_key_env: String,
+    question: String,
+    evidence_limit: usize,
+    consent: bool,
+}
+
+fn stream_answer(
+    app: &KbApp,
+    runtime: &tokio::runtime::Runtime,
+    events: &tokio::sync::mpsc::UnboundedSender<WorkerEvent>,
+    command: AnswerCommand,
+) {
+    let request_id = command.request_id;
+    let send_failed = |message: String| {
+        let _ = events.send(WorkerEvent::Answer {
+            request_id,
+            event: AnswerEvent::Failed(message),
+        });
+    };
+    if !command.consent {
+        send_failed("explicit consent is required before sending evidence".into());
+        return;
+    }
+    if command.question.trim().is_empty() {
+        send_failed("enter a question for the model".into());
+        return;
+    }
+    let api_key = match std::env::var(command.api_key_env.trim()) {
+        Ok(value) if !value.trim().is_empty() => Some(value),
+        Ok(_) | Err(std::env::VarError::NotPresent) => None,
+        Err(std::env::VarError::NotUnicode(_)) => {
+            send_failed("the API key environment variable is not valid Unicode".into());
+            return;
+        }
+    };
+    let profile = match ModelProfile::new(&command.endpoint, &command.model, api_key, 60) {
+        Ok(profile) => profile,
+        Err(error) => {
+            send_failed(error.to_string());
+            return;
+        }
+    };
+    let consent = ConsentGrant::grant(&profile);
+    let backend = match ChatCompletionClient::new(profile) {
+        Ok(backend) => backend,
+        Err(error) => {
+            send_failed(error.to_string());
+            return;
+        }
+    };
+    let request = AnswerRequest::new(command.question, command.evidence_limit);
+    let (answer_tx, mut answer_rx) = unbounded_channel::<AnswerEvent>();
+    let forward = async {
+        while let Some(event) = answer_rx.recv().await {
+            if events
+                .send(WorkerEvent::Answer { request_id, event })
+                .is_err()
+            {
+                break;
+            }
+        }
+    };
+    let answer = app.answer(request, &consent, &backend as &dyn ChatBackend, answer_tx);
+    let (result, ()) = runtime.block_on(async { tokio::join!(answer, forward) });
+    if let Err(error) = result {
+        let message = match error {
+            AnswerError::ReceiverClosed => "desktop event receiver closed".into(),
+            other => other.to_string(),
+        };
+        send_failed(message);
     }
 }
 
@@ -203,8 +337,11 @@ fn import_markdown(
         source_url: None,
         format: format.into(),
         parser_version: "lawkb-text-parser-v1".into(),
-        authority_status: AuthorityStatus::Unknown,
-        effective_from: None,
+        authority_status: AuthorityStatus::Effective,
+        effective_from: Some(
+            time::Date::from_calendar_date(1970, time::Month::January, 1)
+                .expect("1970-01-01 is a valid date"),
+        ),
         effective_to: None,
     };
     let outcome = app.import(&document).map_err(|error| error.to_string())?;
