@@ -45,6 +45,9 @@ enum Command {
         /// Explicitly use the engine's small built-in parser instead of lawkb-worker.
         #[arg(long)]
         inline_parser: bool,
+        /// Build/resume and publish the retrieval generation after authority import.
+        #[arg(long)]
+        index: bool,
         /// First date on which this version applies, in YYYY-MM-DD form.
         #[arg(long)]
         effective_from: Option<String>,
@@ -157,6 +160,7 @@ enum CredentialCommand {
 enum IndexCommand {
     Status,
     Rebuild,
+    Resume,
     Verify,
 }
 
@@ -265,6 +269,7 @@ async fn run(cli: Cli) -> Result<(), Box<dyn Error>> {
             source_url,
             status,
             inline_parser,
+            index,
             effective_from,
             effective_to,
         } => {
@@ -284,17 +289,26 @@ async fn run(cli: Cli) -> Result<(), Box<dyn Error>> {
                 effective_from: effective_from.as_deref().map(parse_cli_date).transpose()?,
                 effective_to: effective_to.as_deref().map(parse_cli_date).transpose()?,
             };
-            let result = if inline_parser {
-                app.import(&document)?
+            if index {
+                let result = app.import_and_index(&document, !inline_parser).await?;
+                println!("{}", serde_json::to_string_pretty(&result)?);
             } else {
-                app.import_with_worker(&document)?
-            };
-            println!("{}", serde_json::to_string_pretty(&result)?);
+                let result = if inline_parser {
+                    app.import(&document)?
+                } else {
+                    app.import_with_worker(&document)?
+                };
+                println!("{}", serde_json::to_string_pretty(&result)?);
+            }
         }
         Command::Index { command } => match command {
             IndexCommand::Rebuild => {
                 let generation = app.rebuild_index().await?;
                 println!("{generation}");
+            }
+            IndexCommand::Resume => {
+                let disposition = app.resume_index().await?;
+                println!("{}", serde_json::to_string_pretty(&disposition)?);
             }
             IndexCommand::Status | IndexCommand::Verify => match app.index_status()? {
                 Some(status) => println!("{}", serde_json::to_string_pretty(&status)?),

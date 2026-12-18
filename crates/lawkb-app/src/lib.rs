@@ -4,12 +4,13 @@ use std::path::Path;
 use std::time::Duration;
 
 mod answer;
+mod pipeline;
 
 pub use answer::{
     AnswerError, AnswerEvent, AnswerEvidence, AnswerOutcome, AnswerRequest, ConsentGrant,
 };
 pub use lawkb_engine::notes::{AnchorStatus, Note, NoteTarget};
-use lawkb_engine::retrieval::LocalHashEmbedding;
+use lawkb_engine::retrieval::{EmbeddingModel, LocalHashEmbedding};
 pub use lawkb_engine::{
     AuthorityFilter, AuthorityStatus, BackupOutcome, BlockRevisionId, EvidenceStatus, GenerationId,
     GenerationInfo, ImportOutcome, KbError, LegalVersionId, NewDocument, NoteId, NoteRevisionId,
@@ -23,13 +24,14 @@ pub use lawkb_llm::{
 };
 pub use lawkb_llm::{StreamEvent, Usage};
 use lawkb_worker::{ErrorCode, WorkerClient, WorkerClientError};
+pub use pipeline::{ImportIndexOutcome, IndexDisposition};
 
 const WORKER_TIMEOUT: Duration = Duration::from_secs(30);
 
 /// Stable facade used by both GPUI and CLI.
 pub struct KbApp {
     workspace: Workspace,
-    embedding: LocalHashEmbedding,
+    embedding: Box<dyn EmbeddingModel + Send + Sync>,
     worker: Option<WorkerClient>,
 }
 
@@ -37,7 +39,18 @@ impl KbApp {
     pub fn open(root: impl AsRef<Path>) -> Result<Self> {
         Ok(Self {
             workspace: Workspace::open(root)?,
-            embedding: LocalHashEmbedding::default(),
+            embedding: Box::new(LocalHashEmbedding::default()),
+            worker: None,
+        })
+    }
+
+    pub fn open_with_embedding(
+        root: impl AsRef<Path>,
+        embedding: Box<dyn EmbeddingModel + Send + Sync>,
+    ) -> Result<Self> {
+        Ok(Self {
+            workspace: Workspace::open(root)?,
+            embedding,
             worker: None,
         })
     }
@@ -79,11 +92,15 @@ impl KbApp {
     }
 
     pub async fn rebuild_index(&mut self) -> Result<GenerationId> {
-        self.workspace.rebuild_hybrid_index(&self.embedding).await
+        self.workspace
+            .rebuild_hybrid_index(self.embedding.as_ref())
+            .await
     }
 
     pub async fn search(&self, request: &SearchRequest) -> Result<SearchOutcome> {
-        self.workspace.search(request, &self.embedding).await
+        self.workspace
+            .search(request, self.embedding.as_ref())
+            .await
     }
 
     pub async fn search_now(&self, query: &str, limit: usize) -> Result<SearchOutcome> {

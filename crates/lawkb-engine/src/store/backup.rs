@@ -249,7 +249,10 @@ fn restore_staged(
              UPDATE index_generations
              SET status = 'retired', retired_at = COALESCE(retired_at, unixepoch())
              WHERE status IN ('active', 'verified', 'building');
-             DELETE FROM generation_leases;",
+             DELETE FROM generation_leases;
+             INSERT INTO meta(key, value) VALUES('generation_epoch', '1')
+             ON CONFLICT(key) DO UPDATE SET
+                 value = CAST(meta.value AS INTEGER) + 1;",
         )
         .map_err(storage)?;
     drop(connection);

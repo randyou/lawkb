@@ -410,8 +410,37 @@ impl Workspace {
         &mut self,
         model: &dyn EmbeddingModel,
     ) -> Result<GenerationId> {
-        let generation_id = GenerationId::new();
+        let generation_id = self.planned_hybrid_generation_id(model)?;
         self.rebuild_hybrid_generation(generation_id, model).await
+    }
+
+    pub fn planned_hybrid_generation_id(&self, model: &dyn EmbeddingModel) -> Result<GenerationId> {
+        let revision = self.library_revision()?;
+        let epoch = self.generation_epoch()?;
+        let key = format!(
+            "epoch:{epoch}:revision:{revision}:embedding:{}:{}:tokenizer:ngram-v1:rrf:k60-w1",
+            model.id(),
+            model.dimension()
+        );
+        Ok(GenerationId::from_uuid(stable_uuid(
+            "hybrid-generation",
+            &key,
+        )))
+    }
+
+    fn generation_epoch(&self) -> Result<u64> {
+        let value: Option<String> = self
+            .connection
+            .query_row(
+                "SELECT value FROM meta WHERE key = 'generation_epoch'",
+                [],
+                |row| row.get(0),
+            )
+            .optional()
+            .map_err(storage)?;
+        value
+            .and_then(|text| text.parse().ok())
+            .map_or(Ok(0), Ok)
     }
 
     pub async fn search_hybrid(
