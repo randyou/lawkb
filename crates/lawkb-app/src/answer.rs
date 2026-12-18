@@ -376,6 +376,8 @@ mod tests {
             format: "text/plain".into(),
             parser_version: "test-v1".into(),
             authority_status: AuthorityStatus::Effective,
+            effective_from: time::Date::from_calendar_date(2020, time::Month::January, 1).ok(),
+            effective_to: None,
         })
         .unwrap();
         app.rebuild_index().await.unwrap();

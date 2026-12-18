@@ -728,6 +728,8 @@ mod tests {
             format: "text/plain".into(),
             parser_version: "plain-v1".into(),
             authority_status: AuthorityStatus::Effective,
+            effective_from: None,
+            effective_to: None,
         }
     }
 

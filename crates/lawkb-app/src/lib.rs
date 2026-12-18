@@ -9,8 +9,9 @@ pub use answer::{
 };
 use lawkb_engine::retrieval::LocalHashEmbedding;
 pub use lawkb_engine::{
-    AuthorityStatus, BlockRevisionId, GenerationId, GenerationInfo, ImportOutcome, KbError,
-    NewDocument, Result, SearchOutcome, SearchRequest, SourceKind, StoredBlock, Workspace,
+    AuthorityFilter, AuthorityStatus, BlockRevisionId, GenerationId, GenerationInfo, ImportOutcome,
+    KbError, NewDocument, Result, RetrievalMode, SearchOutcome, SearchRequest, SourceKind,
+    StoredBlock, Workspace,
 };
 pub use lawkb_llm::{ChatBackend, ChatCompletionClient, ModelProfile, OutboundDataClass};
 pub use lawkb_llm::{StreamEvent, Usage};
@@ -38,7 +39,7 @@ impl KbApp {
     }
 
     pub async fn search(&self, request: &SearchRequest) -> Result<SearchOutcome> {
-        self.workspace.search_hybrid(request, &self.embedding).await
+        self.workspace.search(request, &self.embedding).await
     }
 
     pub async fn search_now(&self, query: &str, limit: usize) -> Result<SearchOutcome> {

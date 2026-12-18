@@ -1,0 +1,346 @@
+use time::Date;
+
+use crate::model::{AuthorityFilter, AuthorityStatus};
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub(crate) struct ParsedExactQuery {
+    pub title: String,
+    pub article: Option<String>,
+}
+
+pub(crate) fn parse_exact_query(query: &str) -> Option<ParsedExactQuery> {
+    let compact = compact_whitespace(query);
+    let article_span = find_last_article(&compact)?;
+    let article = normalize_article_key(&compact[article_span.start..article_span.end])?;
+    let remaining = format!(
+        "{}{}",
+        &compact[..article_span.start],
+        &compact[article_span.end..]
+    );
+    let title = normalize_title(&remaining);
+    if title.is_empty() {
+        return None;
+    }
+    Some(ParsedExactQuery {
+        title,
+        article: Some(article),
+    })
+}
+
+pub(crate) fn parse_title_only_query(query: &str) -> Option<String> {
+    let compact = compact_whitespace(query);
+    if find_last_article(&compact).is_some() {
+        return None;
+    }
+    let title = normalize_title(&compact);
+    (!title.is_empty()).then_some(title)
+}
+
+pub(crate) fn normalize_title(value: &str) -> String {
+    normalize_text(value)
+}
+
+pub(crate) fn normalize_article_key(value: &str) -> Option<String> {
+    let compact = compact_whitespace(value);
+    let span = find_article_at(&compact, 0)?;
+    if span.end != compact.len() {
+        return None;
+    }
+    Some(span.key)
+}
+
+fn compact_whitespace(value: &str) -> String {
+    value
+        .chars()
+        .filter(|character| !character.is_whitespace())
+        .collect()
+}
+
+pub(crate) fn title_matches(stored: &str, query_normalized: &str) -> bool {
+    let stored = normalize_title(stored);
+    let stored_short = stored.strip_prefix("中华人民共和国").unwrap_or(&stored);
+    let query_short = query_normalized
+        .strip_prefix("中华人民共和国")
+        .unwrap_or(query_normalized);
+    stored == query_normalized || stored_short == query_short
+}
+
+pub(crate) fn authority_is_visible(
+    status: AuthorityStatus,
+    effective_from: Option<Date>,
+    effective_to: Option<Date>,
+    as_of: Date,
+    filter: AuthorityFilter,
+) -> bool {
+    if filter == AuthorityFilter::IncludeAll {
+        return true;
+    }
+    if status != AuthorityStatus::Effective {
+        return false;
+    }
+    let Some(effective_from) = effective_from else {
+        return false;
+    };
+    effective_from <= as_of && effective_to.is_none_or(|end| as_of <= end)
+}
+
+fn normalize_text(value: &str) -> String {
+    value
+        .chars()
+        .filter_map(|character| {
+            let character = match character {
+                '０'..='９' => char::from_u32(character as u32 - '０' as u32 + '0' as u32)?,
+                other => other,
+            };
+            if character.is_ascii_alphanumeric() || is_cjk(character) {
+                Some(character.to_ascii_lowercase())
+            } else {
+                None
+            }
+        })
+        .collect()
+}
+
+fn is_cjk(character: char) -> bool {
+    matches!(
+        character as u32,
+        0x3400..=0x4dbf | 0x4e00..=0x9fff | 0xf900..=0xfaff
+    )
+}
+
+#[derive(Clone, Debug)]
+struct ArticleSpan {
+    start: usize,
+    end: usize,
+    key: String,
+}
+
+fn find_last_article(value: &str) -> Option<ArticleSpan> {
+    let mut best = None;
+    for (start, character) in value.char_indices() {
+        if character != '第' && !is_numeral_char(character) {
+            continue;
+        }
+        if let Some(span) = find_article_at(value, start) {
+            let replace = best.as_ref().is_none_or(|current: &ArticleSpan| {
+                span.end > current.end || (span.end == current.end && span.start < current.start)
+            });
+            if replace {
+                best = Some(span);
+            }
+        }
+    }
+    best
+}
+
+fn find_article_at(value: &str, start: usize) -> Option<ArticleSpan> {
+    let numeral_start = if value[start..].starts_with('第') {
+        start + '第'.len_utf8()
+    } else {
+        start
+    };
+    let mut numeral_end = numeral_start;
+    for (offset, character) in value[numeral_start..].char_indices() {
+        if character == '条' {
+            numeral_end = numeral_start + offset;
+            let number = parse_number(&value[numeral_start..numeral_end])?;
+            let after_article = numeral_end + '条'.len_utf8();
+            let (suffix, end) = parse_suffix(value, after_article);
+            let key = suffix.map_or_else(|| number.to_string(), |part| format!("{number}-{part}"));
+            return Some(ArticleSpan { start, end, key });
+        }
+        if !is_numeral_char(character) {
+            return None;
+        }
+        numeral_end = numeral_start + offset + character.len_utf8();
+    }
+    let _ = numeral_end;
+    None
+}
+
+fn parse_suffix(value: &str, start: usize) -> (Option<u32>, usize) {
+    let remaining = &value[start..];
+    let Some(rest) = remaining.strip_prefix('之') else {
+        return (None, start);
+    };
+    let mut consumed = '之'.len_utf8();
+    let mut numeral = String::new();
+    for character in rest.chars() {
+        if !is_numeral_char(character) {
+            break;
+        }
+        numeral.push(character);
+        consumed += character.len_utf8();
+    }
+    if numeral.is_empty() {
+        return (None, start);
+    }
+    match parse_number(&numeral) {
+        Some(part) if part > 0 => {
+            let numeral_end = start + consumed;
+            let end = if value[numeral_end..].starts_with('条') {
+                numeral_end + '条'.len_utf8()
+            } else {
+                numeral_end
+            };
+            (Some(part), end)
+        }
+        _ => (None, start),
+    }
+}
+
+fn is_numeral_char(character: char) -> bool {
+    character.is_ascii_digit()
+        || matches!(
+            character,
+            '零' | '〇'
+                | '一'
+                | '二'
+                | '两'
+                | '三'
+                | '四'
+                | '五'
+                | '六'
+                | '七'
+                | '八'
+                | '九'
+                | '十'
+                | '百'
+                | '千'
+        )
+}
+
+fn parse_number(value: &str) -> Option<u32> {
+    if value.is_empty() {
+        return None;
+    }
+    if value.chars().all(|character| character.is_ascii_digit()) {
+        return value.parse().ok().filter(|number| *number > 0);
+    }
+    let mut total = 0_u32;
+    let mut current_digit = None;
+    let mut saw_any = false;
+    for character in value.chars() {
+        if let Some(digit) = chinese_digit(character) {
+            if digit == 0 {
+                if current_digit.is_some() {
+                    return None;
+                }
+                saw_any = true;
+                continue;
+            }
+            if current_digit.is_some() {
+                return None;
+            }
+            current_digit = Some(digit);
+            saw_any = true;
+            continue;
+        }
+        let unit = match character {
+            '十' => 10,
+            '百' => 100,
+            '千' => 1000,
+            _ => return None,
+        };
+        let digit = current_digit.take().unwrap_or(1);
+        total = total.checked_add(digit.checked_mul(unit)?)?;
+        saw_any = true;
+    }
+    if let Some(digit) = current_digit {
+        total = total.checked_add(digit)?;
+    }
+    saw_any.then_some(total).filter(|number| *number > 0)
+}
+
+fn chinese_digit(character: char) -> Option<u32> {
+    match character {
+        '零' | '〇' => Some(0),
+        '一' => Some(1),
+        '二' | '两' => Some(2),
+        '三' => Some(3),
+        '四' => Some(4),
+        '五' => Some(5),
+        '六' => Some(6),
+        '七' => Some(7),
+        '八' => Some(8),
+        '九' => Some(9),
+        _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use time::Month;
+
+    #[test]
+    fn parses_common_article_forms() {
+        assert_eq!(
+            parse_exact_query("《中华人民共和国民法典》第五百六十三条"),
+            Some(ParsedExactQuery {
+                title: "中华人民共和国民法典".into(),
+                article: Some("563".into())
+            })
+        );
+        assert_eq!(
+            parse_exact_query("民法典 563 条")
+                .unwrap()
+                .article
+                .as_deref(),
+            Some("563")
+        );
+        assert_eq!(
+            parse_exact_query("民法典第五百六十三条之一")
+                .unwrap()
+                .article
+                .as_deref(),
+            Some("563-1")
+        );
+        assert_eq!(
+            normalize_article_key("第一百零五条").as_deref(),
+            Some("105")
+        );
+        assert_eq!(normalize_article_key("第十条").as_deref(), Some("10"));
+    }
+
+    #[test]
+    fn short_title_matches_only_the_expected_prefix_variant() {
+        assert!(title_matches("中华人民共和国民法典", "民法典"));
+        assert!(title_matches("劳动合同法", "中华人民共和国劳动合同法"));
+        assert!(!title_matches("中华人民共和国民事诉讼法", "民法典"));
+    }
+
+    #[test]
+    fn effective_filter_requires_a_proven_interval() {
+        let as_of = Date::from_calendar_date(2026, Month::December, 18).unwrap();
+        let from = Date::from_calendar_date(2020, Month::January, 1).unwrap();
+        assert!(authority_is_visible(
+            AuthorityStatus::Effective,
+            Some(from),
+            None,
+            as_of,
+            AuthorityFilter::EffectiveOnly
+        ));
+        assert!(!authority_is_visible(
+            AuthorityStatus::Effective,
+            None,
+            None,
+            as_of,
+            AuthorityFilter::EffectiveOnly
+        ));
+        assert!(!authority_is_visible(
+            AuthorityStatus::Unknown,
+            Some(from),
+            None,
+            as_of,
+            AuthorityFilter::EffectiveOnly
+        ));
+        assert!(authority_is_visible(
+            AuthorityStatus::Unknown,
+            None,
+            None,
+            as_of,
+            AuthorityFilter::IncludeAll
+        ));
+    }
+}
