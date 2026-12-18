@@ -7,14 +7,15 @@ Spec: [最小个人法律知识库架构设计 v0.2](../docs/architecture/minima
 
 ## Audit Snapshot — 2026-12-18
 
-审计基线：`main` / `d6799ad`（远程同步）。  
+审计基线：`main` / `1524504`（远程同步）。  
 状态图例：`[x]` 当前 v0.1 基线完成；`[~]` 部分完成；`[ ]` 尚未开始。  
 此矩阵是任务总体状态；下面卡片中原始验收复选框用于记录完整验收细节，不替代本审计结论。
 
-### 已完成：20 / 38
+### 已完成：23 / 38
 
 | ID | 交付证据 |
 |---|---|
+| FND-01 | 六包 workspace、自动依赖方向检查、GitHub core-ci workflow |
 | FND-02 | Contract v1、序列化模型、统一错误与 fake 路径 |
 | VAL-01 | 16 条合成查询、tuning/acceptance 划分、来源声明 |
 | VAL-02 | 锁定 LanceDB 0.42.1；真实 FTS+向量+RRF 与代际验证 |
@@ -23,6 +24,7 @@ Spec: [最小个人法律知识库架构设计 v0.2](../docs/architecture/minima
 | AUTH-02 | source/work/version、确定性 ID、导入幂等、来源冲突 |
 | AUTH-03 | 不可变笔记修订、legal-unit 锚点、引文消歧、待复核 |
 | AUTH-04 | 墓碑、恢复、权威引用检查和共享对象安全回收 |
+| GEN-03 | building→verified→active→retired/failed、幂等恢复、租约、安全 GC；6 个故障注入测试 |
 | GEN-02 | 行数/ID 校验、唯一 active、显式 Lance 版本读取、旧代际退役 |
 | RET-01 | LanceDB 代际表、BM25 ngram、向量列、固定版本打开 |
 | RET-02 | 混合检索、内置 RRF、去重、稳定排序和 explain |
@@ -35,12 +37,12 @@ Spec: [最小个人法律知识库架构设计 v0.2](../docs/architecture/minima
 | MOD-02 | 安全 OpenAI-compatible HTTP/SSE、超时/取消/脱敏测试 |
 | MOD-03 | 同意门、不可信证据包装、流式回答、来源成员边界 |
 | CLI-02 | hybrid/exact 搜索、index、ask、backup/restore 接线 |
+| UI-04 | GPUI 模型设置/同意、流式草稿、独立来源、无效引用与失败恢复；DXC 下构建/启动 |
 
 ### 部分完成：15 / 38
 
 | ID | 已有 | 尚缺 |
 |---|---|---|
-| FND-01 | 六包 workspace、fmt/test/clippy 可运行 | 无自动依赖方向检查、无 `.github` CI workflow |
 | VAL-03 | 离线 text parser 和 hashing baseline 已验证 | 最终语义嵌入模型、Docling/PDF/OCR 资源、许可与离线包未冻结 |
 | AUTH-01 | 写锁、SHA-256 对象、原子写、任务表 | 双 writer 并发测试、任务完整恢复状态机 |
 | ING-02 | plain text/Markdown 标题与条/章节解析 | Docling 适配、PDF/表格、完整父子块与人工修正 UI |
@@ -52,17 +54,14 @@ Spec: [最小个人法律知识库架构设计 v0.2](../docs/architecture/minima
 | MOD-01 | profile、环境变量密钥、consent fingerprint | OS 凭据库引用、配置 UI、持久化同意记录 |
 | UI-02 | workspace/import/index/search/read、错误与取消 | 笔记编辑、待复核、证据详情完整工作流 |
 | UI-03 | presenter 任务/错误恢复、真实 service | generation 恢复、租约、needs_review、全面降级状态 |
+| EMB-01 | 默认关闭的 feature、generate 协议/manifest、取消与 16 个 worker 默认测试 | 本机缺 libclang.dll，feature 开启后的原生后端未编译/未真实模型运行验证 |
 | REL-01 | Windows GPUI+DXC 构建与启动 smoke | macOS/Linux 构建、正式模型包、许可清单和离线安装器 |
 | REL-02 | 单元、协议、备份、隐私、合成评测已通过 | 跨进程/崩溃/租约故障注入、真实语料性能与总验收 |
 | REL-03 | README、架构限制、运行命令 | 完整发行说明、回退手册和最终用户文档 |
 
-### 尚未开始：3 / 38
+### 尚未开始：0 / 38
 
-| ID | 任务 |
-|---|---|
-| GEN-03 | 故障恢复、超时写入对账、读者/构建租约与 retired 回收 |
-| UI-04 | GPUI 模型配置、流式问答、独立来源与隐私同意界面 |
-| EMB-01 | worker 内 `embedded-llama`、GGUF 模型包和硬件矩阵 |
+当前清单中已无完全未开始的节点。下一阶段不再是打开新节点，而是关闭 15 个部分完成节点的缺口，优先处理真实语料/语义模型、检索过滤和跨平台发行。
 
 ### 已运行但未通过产品门槛的指标
 
@@ -70,7 +69,7 @@ Spec: [最小个人法律知识库架构设计 v0.2](../docs/architecture/minima
 
 ## Ordered Index
 
-- [~] FND-01 工程骨架与依赖方向检查
+- [x] FND-01 工程骨架与依赖方向检查
 - [x] FND-02 Contract v1
 - [x] VAL-01 法律小样与评测划分
 - [x] VAL-02 LanceDB 技术验证
@@ -85,7 +84,7 @@ Spec: [最小个人法律知识库架构设计 v0.2](../docs/architecture/minima
 - [x] AUTH-04 墓碑、引用查询与回收
 - [~] GEN-01 候选索引代际构建
 - [x] GEN-02 校验、发布与固定版本读取
-- [ ] GEN-03 故障恢复与租约回收
+- [x] GEN-03 故障恢复与租约回收
 - [x] RET-01 LanceDB 代际索引适配
 - [x] RET-02 混合检索与确定性 RRF
 - [x] RET-03 精确查找与时效过滤
@@ -103,8 +102,8 @@ Spec: [最小个人法律知识库架构设计 v0.2](../docs/architecture/minima
 - [~] UI-02 GPUI 资料、检索、阅读与笔记
 - [x] CLI-02 CLI 混合搜索、维护与备份
 - [~] UI-03 GPUI 任务、恢复与降级状态
-- [ ] UI-04 GPUI 模型设置、流式问答与来源
-- [ ] EMB-01 可选内嵌模型 worker
+- [x] UI-04 GPUI 模型设置、流式问答与来源
+- [~] EMB-01 可选内嵌模型 worker
 - [~] REL-01 三平台离线构建与资源包
 - [~] REL-02 跨进程、故障、隐私与性能总验收
 - [~] REL-03 v0.1 发行说明、限制与回退手册
