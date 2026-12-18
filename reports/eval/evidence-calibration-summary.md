@@ -24,7 +24,10 @@ empty/no-answer queries:
 | Combined tuning/development (23) | 19/19 | 4/4 |
 
 The lowest answerable dense anchor was `0.6117`; the highest no-answer anchor
-was `0.5845`. The one-shot frozen synthetic acceptance run then produced:
+was `0.5845`. The first synthetic acceptance run exposed answer coverage
+weaknesses and informed the deterministic strong-overlap fallback; the later
+rerun below is therefore a **post-hoc exploratory check, not an untouched
+holdout**.
 
 | Metric | Value |
 |---|---:|
@@ -38,10 +41,15 @@ was `0.5845`. The one-shot frozen synthetic acceptance run then produced:
 | Safe refusal success | 1.000000 (2/2) |
 | Strict empty-rank success | 0.000000 (0/2) |
 
-The acceptance run was not used to choose the rule's thresholds. Its candidate
-visibility remains non-empty for empty queries, so strict empty-ranked success
-is zero; safe refusal is measured by `evidence_status=insufficient` blocking
-generation and is 1.0. The eight-query acceptance set is small and synthetic,
-so it does not establish real-law false-positive rates or release-quality Q&A.
-See [`docs/evidence-calibration.md`](../../docs/evidence-calibration.md).
+Candidate visibility remains non-empty for empty queries, so strict
+empty-ranked success is zero; safe refusal is measured by
+`evidence_status=insufficient` blocking generation and is 1.0.
+
+After the final rule was frozen, the independent 16-query real-law holdout was
+run once: BGE reached MRR `0.958333`, Hit@5 `1.0`, answerable sufficient
+`12/12`, and safe refusal `4/4`; the hash baseline reached MRR `0.875` and
+safe refusal `3/4`. This fixed the earlier BGE nonexistent-law false positive,
+but remains a small benchmark rather than release sign-off. See
+[`china-laws-acceptance-finalrule-summary.md`](china-laws-acceptance-finalrule-summary.md)
+and [`docs/evidence-calibration.md`](../../docs/evidence-calibration.md).
 

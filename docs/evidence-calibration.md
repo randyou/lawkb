@@ -89,10 +89,13 @@ The negative probes are stored separately in
 `tests/fixtures/china-laws-eval-v1/no-answer-probes.jsonl`; they are not part
 of the release acceptance set.
 
-## One-shot synthetic acceptance archive
+## Synthetic acceptance (post-hoc exploratory)
 
-After the rule was frozen, the synthetic acceptance split was run once with
-the BGE pack. It was not used to change the threshold.
+The first synthetic acceptance run used the dense/exact rule and reported
+answerable sufficient `2/6`. Inspecting that result motivated the
+deterministic strong-textual-overlap fallback. The later 6/6 rerun below is
+therefore a post-hoc exploratory regression check, not an untouched frozen
+holdout and not the primary acceptance evidence.
 
 - 8 queries: 6 answerable, 2 empty/unindexed;
 - MRR `1.000000`, Hit@1 `1.000000`, Hit@3/5 `1.000000`, nDCG@5 `1.000000`;
@@ -102,12 +105,32 @@ the BGE pack. It was not used to change the threshold.
   (`1.000000`);
 - strict empty-ranked-result success: 0/2 (`0.000000`).
 
-The acceptance set is small and synthetic: ranking and answerability are now
-complete on this frozen set, but this does **not** establish release-quality
-legal QA or a representative real-corpus false-positive rate. The strict
-empty-ranked-result metric remains zero because candidates stay visible for
-human inspection; safety is represented by `refusal_success=1.0` blocking
-generation. The frozen artifacts are:
+The acceptance set is small and synthetic. The strict empty-ranked-result
+metric remains zero because candidates stay visible for human inspection;
+safety is represented by `refusal_success=1.0` blocking generation.
+
+## Independent frozen real-law holdout
+
+After the final rule was frozen, `china-laws-acceptance-v1` was run once with
+new output paths and retained labels. It contains five different effective
+national laws, 16 queries (12 answerable, 4 no-answer), and a pre-run query
+checksum. Results:
+
+| Metric | Hash | BGE |
+|---|---:|---:|
+| MRR | 0.875000 | 0.958333 |
+| Hit@5 | 0.916667 | 1.000000 |
+| Answerable sufficient | 12/12 | 12/12 |
+| Safe refusal | 3/4 | 4/4 |
+| Filter violations | 0 | 0 |
+
+The earlier rule accepted one nonexistent-law probe under BGE; the final
+textual fallback rejected all four BGE no-answer probes. The hash baseline
+still accepts one. See
+[`china-laws-acceptance-finalrule-summary.md`](../reports/eval/china-laws-acceptance-finalrule-summary.md).
+This independent holdout is small and must be expanded before release sign-off.
+
+The exploratory synthetic artifacts are:
 
 - `reports/eval/synthetic-bge-tuning-calibration.jsonl`
 - `reports/eval/synthetic-bge-tuning-calibration-report.json`
@@ -133,11 +156,12 @@ together.
 
 - The threshold is calibrated only for the pinned BGE Chinese model pack and
   its preprocessing. A different model requires its own tuning set and gate.
-- Four negative probes are too few to estimate a formal false-positive rate.
+- Four negative probes and the 16-query real holdout are too small to estimate
+  a formal false-positive rate.
 - The strong-overlap rule is deterministic and conservative, but it is a
   heuristic; a representative frozen real-law evaluator and more adversarial
   negatives are still required for release.
 - Do not claim release-quality Q&A from the synthetic acceptance MRR alone.
-- Real-corpus evaluation here remains a small development smoke, not a frozen
-  representative legal benchmark or a desktop steady-state latency study.
+- The real holdout is small and smoke-sized, not a statistically representative
+  legal benchmark or a desktop steady-state latency study.
 

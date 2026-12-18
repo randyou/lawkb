@@ -85,14 +85,14 @@ candidate with the calibrated strong-textual-overlap signal described in
 [evidence-calibration.md](evidence-calibration.md). Raw n-gram FTS rank alone
 does not grant answer permission to a calibrated hybrid result. Lexical-only
 fallback and uncalibrated models keep the exact/lexical gate. See
-[evidence-calibration.md](evidence-calibration.md) for the tuning-only
-calibration, the previous real-law holdout result (12/12 answerable
-sufficient, 3/4 safe refusal, including one nonexistent-law false positive),
-and the synthetic acceptance rerun. Because the textual fallback was expanded
-after the first synthetic acceptance result, that rerun is exploratory rather
-than a clean holdout; the independent real-law holdout must be run once under
-the final frozen rule. These small samples do not establish release-quality
-rates or Q&A.
+[evidence-calibration.md](evidence-calibration.md) for tuning/development
+calibration and the independent real-law holdout. Because the textual
+fallback was expanded after the first synthetic acceptance result, that
+synthetic rerun is exploratory rather than a clean holdout. The separately
+frozen five-law real holdout was run once under the final rule: BGE reached
+answerable sufficient `12/12`, safe refusal `4/4`, MRR `0.958333`, and Hit@5
+`1.0`; hash reached `12/12` answerable and `3/4` safe refusal. These small
+samples do not establish release-quality rates or Q&A.
 
 ## Build and runtime boundary
 

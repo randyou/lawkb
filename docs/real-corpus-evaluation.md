@@ -165,6 +165,22 @@ combined report is `reports/eval/china-laws-acceptance-frozen-summary.md`:
   `中华人民共和国星际航行税法第3条` probe as sufficient;
 - cold CLI latency p95 was about `0.30s` for hash and `4.37s` for BGE.
 
-The acceptance run therefore demonstrates a real BGE ranking benefit without
-filter regressions, but it does not close the refusal/release gate because of
-the nonexistent-law false positive and the small sample size.
+That first run demonstrated a real BGE ranking benefit without filter
+regressions, but it did not close the refusal gate because the BGE rule then
+accepted the nonexistent-law probe.
+
+After the deterministic strong-textual-overlap fallback was added and frozen,
+the same query labels and file hashes were run once into new result paths:
+`reports/eval/china-laws-acceptance-finalrule-summary.md`.
+
+- hash baseline: unchanged ranking under the lexical rule, safe refusal still
+  `3/4`;
+- BGE: MRR `0.958333`, Hit@5 `1.000000`, answerable sufficient `12/12`, safe
+  refusal `4/4`, filter violations `0`, cold P95 about `3.91s`;
+- the final BGE rule rejects all four no-answer probes, including the
+  nonexistent-law probe; candidates stay visible and strict empty ranking is
+  still `0/4`.
+
+This is stronger acceptance evidence for BGE, but five laws and sixteen
+queries are still a smoke-sized holdout, not a release-quality statistical
+benchmark.

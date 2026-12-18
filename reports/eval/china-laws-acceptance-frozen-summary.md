@@ -1,5 +1,10 @@
 # `china-laws` Frozen Acceptance Evaluation — 2026-12-19
 
+> Historical pre-fallback result. The final rule was run once into
+> `reports/eval/china-laws-acceptance-finalrule-*`; BGE safe refusal improved
+> from `3/4` to `4/4` while hash remained `3/4`. See
+> `china-laws-acceptance-finalrule-summary.md`.
+
 This is the first independently selected frozen real-law holdout for the
 local `china-laws` adapter. The query file and expected article keys were
 frozen before any retrieval run and were not changed after observing ranks.

@@ -14,10 +14,11 @@ Verified development baseline:
 Not production-complete:
 
 - `local-hash-char-ngram-v1` remains the no-download default; the verified
-  BGE Chinese pack is opt-in and has development, frozen synthetic, and first
-  small frozen real-corpus acceptance evidence. The real holdout improved
-  ranking, but both systems still accept one nonexistent-law probe as
-  sufficient evidence, and a representative frozen legal benchmark is still
+  BGE Chinese pack is opt-in and has development, exploratory synthetic, and
+  small frozen real-corpus acceptance evidence. Under the final BGE evidence
+  rule the real holdout reached 12/12 answerable sufficient and 4/4 safe
+  refusal; the hash baseline still accepts one nonexistent-law probe. A
+  representative frozen legal benchmark and adversarial negative set are still
   missing;
 - embedded `llama.cpp` was compiled and exercised with a real GGUF model on
   Windows GNU, but MSVC/macOS/Linux, general chat templates, and release
