@@ -1,4 +1,9 @@
-use lawkb_app::{AnswerEvent, AnswerOutcome, Note, SearchOutcome, StoredBlock};
+use std::fmt::Write as _;
+
+use lawkb_app::{
+    AnswerEvent, AnswerOutcome, CleanupReport, MaintenanceSnapshot, Note, RecoveryReport,
+    SearchOutcome, StoredBlock,
+};
 
 use crate::service::WorkerEvent;
 
@@ -24,6 +29,9 @@ pub struct Presenter {
     pub answer_outcome: Option<AnswerOutcome>,
     pub answer_streaming: bool,
     pub import_outcome: Option<String>,
+    pub maintenance: Option<MaintenanceSnapshot>,
+    pub last_recovery: Option<RecoveryReport>,
+    pub last_cleanup: Option<CleanupReport>,
 }
 
 impl Presenter {
@@ -51,6 +59,7 @@ impl Presenter {
             WorkerEvent::Opened {
                 path,
                 active_generation,
+                maintenance,
             } => {
                 self.phase = Some(Phase::Ready);
                 self.status = if active_generation {
@@ -70,10 +79,14 @@ impl Presenter {
                 self.answer_draft.clear();
                 self.answer_outcome = None;
                 self.answer_streaming = false;
+                self.maintenance = maintenance;
+                self.last_recovery = None;
+                self.last_cleanup = None;
             }
             WorkerEvent::Imported {
                 outcome,
                 generation,
+                maintenance,
             } => {
                 self.phase = Some(Phase::Ready);
                 self.error = None;
@@ -81,16 +94,55 @@ impl Presenter {
                     "Imported {} blocks; generation {}",
                     outcome.blocks_created, generation
                 ));
+                if maintenance.is_some() {
+                    self.maintenance = maintenance;
+                }
                 self.status = if outcome.duplicate {
                     "Document was already imported; index refreshed".into()
                 } else {
                     "Document imported and indexed".into()
                 };
             }
-            WorkerEvent::Indexed { generation } => {
+            WorkerEvent::Indexed {
+                generation,
+                maintenance,
+            } => {
                 self.phase = Some(Phase::Ready);
                 self.error = None;
                 self.status = format!("Hybrid index ready: {generation}");
+                if maintenance.is_some() {
+                    self.maintenance = maintenance;
+                }
+            }
+            WorkerEvent::Maintenance { snapshot } => {
+                self.phase = Some(Phase::Ready);
+                self.error = None;
+                self.maintenance = snapshot;
+                self.status = "Index maintenance state refreshed".into();
+            }
+            WorkerEvent::Recovered {
+                report,
+                maintenance,
+            } => {
+                self.phase = Some(Phase::Ready);
+                self.error = None;
+                if maintenance.is_some() {
+                    self.maintenance = maintenance;
+                }
+                self.status = format_recovery(&report);
+                self.last_recovery = Some(report);
+            }
+            WorkerEvent::Cleaned {
+                report,
+                maintenance,
+            } => {
+                self.phase = Some(Phase::Ready);
+                self.error = None;
+                if maintenance.is_some() {
+                    self.maintenance = maintenance;
+                }
+                self.status = format_cleanup(&report);
+                self.last_cleanup = Some(report);
             }
             WorkerEvent::Search {
                 request_id,
@@ -185,6 +237,34 @@ impl Presenter {
             }
         }
     }
+}
+
+fn format_recovery(report: &RecoveryReport) -> String {
+    let activated = report
+        .activated
+        .map_or_else(|| "none".into(), |generation| generation.to_string());
+    let mut message = format!(
+        "Recovery complete: {} verified, {} failed, {} recycled, activated {activated}",
+        report.verified.len(),
+        report.failed.len(),
+        report.recycled.len()
+    );
+    if !report.warnings.is_empty() {
+        let _ = write!(message, "; warnings: {}", report.warnings.join("; "));
+    }
+    message
+}
+
+fn format_cleanup(report: &CleanupReport) -> String {
+    let mut message = format!(
+        "Cleanup complete: {} recycled, {} kept by active leases",
+        report.recycled.len(),
+        report.kept_by_lease.len()
+    );
+    if !report.warnings.is_empty() {
+        let _ = write!(message, "; warnings: {}", report.warnings.join("; "));
+    }
+    message
 }
 
 #[cfg(test)]
@@ -397,5 +477,40 @@ mod tests {
         assert_eq!(presenter.selected_notes.len(), 1);
         assert_eq!(presenter.selected_notes[0].body, "Remember this rule");
         assert_eq!(presenter.review_notes.len(), 1);
+    }
+
+    #[test]
+    fn recovery_and_cleanup_reports_keep_leases_and_warnings_visible() {
+        let generation = lawkb_app::GenerationId::new();
+        let recovery = RecoveryReport {
+            verified: vec![generation],
+            failed: Vec::new(),
+            activated: Some(generation),
+            recycled: Vec::new(),
+            warnings: vec!["disabled table could not be removed".into()],
+        };
+        let mut presenter = Presenter::default();
+        presenter.begin_operation("Recovering");
+        presenter.apply(WorkerEvent::Recovered {
+            report: recovery.clone(),
+            maintenance: None,
+        });
+        assert_eq!(presenter.phase, Some(Phase::Ready));
+        assert_eq!(presenter.last_recovery, Some(recovery));
+        assert!(presenter.status.contains("1 verified"));
+        assert!(presenter.status.contains("disabled table"));
+
+        let cleanup = CleanupReport {
+            recycled: Vec::new(),
+            kept_by_lease: vec![generation],
+            warnings: Vec::new(),
+        };
+        presenter.apply(WorkerEvent::Cleaned {
+            report: cleanup.clone(),
+            maintenance: None,
+        });
+        assert_eq!(presenter.phase, Some(Phase::Ready));
+        assert_eq!(presenter.last_cleanup, Some(cleanup));
+        assert!(presenter.status.contains("kept by active leases"));
     }
 }

@@ -7,8 +7,9 @@ use std::thread;
 
 use lawkb_app::{
     AnswerError, AnswerEvent, AnswerRequest, AuthorityStatus, BlockRevisionId, ChatBackend,
-    ChatCompletionClient, ConsentGrant, GenerationId, ImportOutcome, KbApp, ModelProfile,
-    NewDocument, Note, NoteId, SearchOutcome, SourceKind, StoredBlock,
+    ChatCompletionClient, CleanupReport, ConsentGrant, GenerationId, ImportOutcome, KbApp,
+    MaintenanceSnapshot, ModelProfile, NewDocument, Note, NoteId, RecoveryReport, SearchOutcome,
+    SourceKind, StoredBlock,
 };
 use tokio::sync::mpsc::{UnboundedReceiver, unbounded_channel};
 
@@ -21,6 +22,9 @@ pub enum Command {
         path: PathBuf,
     },
     Rebuild,
+    RefreshMaintenance,
+    RecoverGenerations,
+    CleanupRetired,
     Search {
         request_id: u64,
         query: String,
@@ -52,13 +56,27 @@ pub enum WorkerEvent {
     Opened {
         path: PathBuf,
         active_generation: bool,
+        maintenance: Option<MaintenanceSnapshot>,
     },
     Imported {
         outcome: ImportOutcome,
         generation: GenerationId,
+        maintenance: Option<MaintenanceSnapshot>,
     },
     Indexed {
         generation: GenerationId,
+        maintenance: Option<MaintenanceSnapshot>,
+    },
+    Maintenance {
+        snapshot: Option<MaintenanceSnapshot>,
+    },
+    Recovered {
+        report: RecoveryReport,
+        maintenance: Option<MaintenanceSnapshot>,
+    },
+    Cleaned {
+        report: CleanupReport,
+        maintenance: Option<MaintenanceSnapshot>,
     },
     Search {
         request_id: u64,
@@ -163,10 +181,12 @@ fn handle_command(
             match KbApp::open(&path) {
                 Ok(opened) => {
                     let active_generation = opened.index_status().ok().flatten().is_some();
+                    let maintenance = opened.maintenance_snapshot().ok();
                     *app = Some(opened);
                     Some(WorkerEvent::Opened {
                         path,
                         active_generation,
+                        maintenance,
                     })
                 }
                 Err(error) => Some(failure(None, error)),
@@ -178,6 +198,7 @@ fn handle_command(
                 Ok((outcome, generation)) => Some(WorkerEvent::Imported {
                     outcome,
                     generation,
+                    maintenance: app.maintenance_snapshot().ok(),
                 }),
                 Err(error) => Some(failure(None, error)),
             },
@@ -185,7 +206,36 @@ fn handle_command(
         Command::Rebuild => match app.as_mut() {
             None => Some(failure(None, "open a workspace first")),
             Some(app) => match runtime.block_on(app.rebuild_index()) {
-                Ok(generation) => Some(WorkerEvent::Indexed { generation }),
+                Ok(generation) => Some(WorkerEvent::Indexed {
+                    generation,
+                    maintenance: app.maintenance_snapshot().ok(),
+                }),
+                Err(error) => Some(failure(None, error)),
+            },
+        },
+        Command::RefreshMaintenance => match app.as_ref() {
+            None => Some(failure(None, "open a workspace first")),
+            Some(app) => Some(WorkerEvent::Maintenance {
+                snapshot: app.maintenance_snapshot().ok(),
+            }),
+        },
+        Command::RecoverGenerations => match app.as_mut() {
+            None => Some(failure(None, "open a workspace first")),
+            Some(app) => match runtime.block_on(app.recover_generations()) {
+                Ok(report) => Some(WorkerEvent::Recovered {
+                    report,
+                    maintenance: app.maintenance_snapshot().ok(),
+                }),
+                Err(error) => Some(failure(None, error)),
+            },
+        },
+        Command::CleanupRetired => match app.as_ref() {
+            None => Some(failure(None, "open a workspace first")),
+            Some(app) => match runtime.block_on(app.cleanup_retired_generations()) {
+                Ok(report) => Some(WorkerEvent::Cleaned {
+                    report,
+                    maintenance: app.maintenance_snapshot().ok(),
+                }),
                 Err(error) => Some(failure(None, error)),
             },
         },

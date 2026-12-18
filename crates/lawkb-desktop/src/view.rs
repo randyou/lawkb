@@ -140,6 +140,30 @@ impl DesktopView {
         self.send("Rebuilding hybrid index...", Command::Rebuild, cx);
     }
 
+    fn refresh_maintenance(&mut self, cx: &mut Context<Self>) {
+        self.send(
+            "Refreshing index recovery state...",
+            Command::RefreshMaintenance,
+            cx,
+        );
+    }
+
+    fn recover_generations(&mut self, cx: &mut Context<Self>) {
+        self.send(
+            "Reconciling interrupted index generations...",
+            Command::RecoverGenerations,
+            cx,
+        );
+    }
+
+    fn cleanup_retired_generations(&mut self, cx: &mut Context<Self>) {
+        self.send(
+            "Cleaning retired index generations...",
+            Command::CleanupRetired,
+            cx,
+        );
+    }
+
     fn search(&mut self, cx: &mut Context<Self>) {
         let query = self.query_input.read(cx).value().trim().to_owned();
         if query.is_empty() {
@@ -394,6 +418,116 @@ impl Render for DesktopView {
                     ),
             );
 
+        let maintenance_panel = if let Some(snapshot) = &self.presenter.maintenance {
+            let active = snapshot
+                .index
+                .active()
+                .map_or_else(|| "none".into(), |generation| generation.id.to_string());
+            let mut generation_rows = div().flex().flex_col().gap_1();
+            if snapshot.index.generations.is_empty() {
+                generation_rows =
+                    generation_rows.child(Label::new("No index generations have been built."));
+            }
+            for (index, entry) in snapshot.index.generations.iter().enumerate() {
+                let status = match entry.info.status {
+                    lawkb_app::GenerationStatus::Building => "building",
+                    lawkb_app::GenerationStatus::Verified => "verified",
+                    lawkb_app::GenerationStatus::Active => "active",
+                    lawkb_app::GenerationStatus::Retired => "retired",
+                    lawkb_app::GenerationStatus::Failed => "failed",
+                };
+                let error = entry
+                    .info
+                    .last_error
+                    .as_ref()
+                    .map_or_else(String::new, |error| format!(" error={error}"));
+                generation_rows = generation_rows.child(
+                    Label::new(format!(
+                        "{status} {} items={} leases={}{error}",
+                        entry.info.id, entry.info.expected_items, entry.active_leases
+                    ))
+                    .id(("generation-row", index))
+                    .text_sm(),
+                );
+            }
+            div()
+                .flex()
+                .flex_col()
+                .gap_2()
+                .p_3()
+                .rounded_md()
+                .border_1()
+                .border_color(cx.theme().border)
+                .child(Label::new("Local index recovery").font_weight(FontWeight::SEMIBOLD))
+                .child(Label::new(format!(
+                    "Active generation: {active}; pending/unindexed estimate: {}; notes needing review: {}",
+                    snapshot.index.pending_items, snapshot.notes_needing_review
+                )))
+                .child(generation_rows)
+                .when(self.presenter.last_recovery.is_some(), |this| {
+                    let report = self
+                        .presenter
+                        .last_recovery
+                        .as_ref()
+                        .expect("checked above");
+                    this.child(Label::new(format!(
+                        "Last recovery: verified={} failed={} recycled={} activated={:?}",
+                        report.verified.len(),
+                        report.failed.len(),
+                        report.recycled.len(),
+                        report.activated
+                    )))
+                })
+                .when(self.presenter.last_cleanup.is_some(), |this| {
+                    let report = self.presenter.last_cleanup.as_ref().expect("checked above");
+                    this.child(Label::new(format!(
+                        "Last cleanup: recycled={} kept_by_active_lease={}",
+                        report.recycled.len(),
+                        report.kept_by_lease.len()
+                    )))
+                })
+                .child(
+                    div()
+                        .flex()
+                        .flex_row()
+                        .gap_2()
+                        .child(
+                            Button::new("refresh-maintenance")
+                                .label("Refresh state")
+                                .on_click(cx.listener(|view, _, _, cx| {
+                                    view.refresh_maintenance(cx);
+                                })),
+                        )
+                        .child(
+                            Button::new("recover-generations")
+                                .label("Recover interrupted")
+                                .on_click(cx.listener(|view, _, _, cx| {
+                                    view.recover_generations(cx);
+                                })),
+                        )
+                        .child(
+                            Button::new("cleanup-retired")
+                                .label("Clean retired")
+                                .on_click(cx.listener(|view, _, _, cx| {
+                                    view.cleanup_retired_generations(cx);
+                                })),
+                        ),
+                )
+        } else {
+            div()
+                .flex()
+                .flex_col()
+                .gap_2()
+                .p_3()
+                .rounded_md()
+                .border_1()
+                .border_color(cx.theme().border)
+                .child(Label::new("Local index recovery").font_weight(FontWeight::SEMIBOLD))
+                .child(Label::new(
+                    "Open a workspace to inspect active, retired, failed, and leased generations.",
+                ))
+        };
+
         let ask_panel = div()
             .flex()
             .flex_col()
@@ -568,6 +702,7 @@ impl Render for DesktopView {
                             .on_click(cx.listener(|view, _, _, cx| view.search(cx))),
                     ),
             )
+            .child(maintenance_panel)
             .child(ask_panel)
             .child(answer_panel)
             .child(
