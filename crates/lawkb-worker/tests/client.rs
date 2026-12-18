@@ -1,3 +1,4 @@
+use std::path::Path;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
@@ -43,4 +44,26 @@ fn cancel_returns_to_caller_and_client_can_recover() {
         )
         .unwrap();
     assert_eq!(parsed.blocks.len(), 1);
+}
+
+#[test]
+fn generate_request_is_rejected_without_partial_output_for_missing_model() {
+    let mut client = WorkerClient::spawn(worker_program()).unwrap();
+    let mut deltas = 0;
+    let result = client.generate(
+        Path::new("missing-model.gguf"),
+        "hello",
+        4,
+        Duration::from_secs(5),
+        || false,
+        |_| deltas += 1,
+    );
+    assert_eq!(deltas, 0);
+    assert!(matches!(
+        result,
+        Err(WorkerClientError::Rejected {
+            code: lawkb_worker::ErrorCode::InvalidModel,
+            ..
+        })
+    ));
 }

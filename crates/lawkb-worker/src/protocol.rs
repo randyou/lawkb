@@ -17,6 +17,13 @@ pub enum ClientFrame {
         #[serde(default)]
         parser_version: Option<String>,
     },
+    Generate {
+        protocol_version: u32,
+        job_id: String,
+        model_path: String,
+        prompt: String,
+        max_tokens: u32,
+    },
     Cancel {
         protocol_version: u32,
         job_id: String,
@@ -33,6 +40,9 @@ pub enum ErrorCode {
     JobBusy,
     JobNotActive,
     EmptyInput,
+    FeatureUnavailable,
+    InvalidModel,
+    InferenceFailed,
     Io,
     Internal,
 }
@@ -53,6 +63,22 @@ pub enum ServerFrame {
         protocol_version: u32,
         job_id: String,
         result: ParsedDocument,
+    },
+    GenerationStarted {
+        protocol_version: u32,
+        job_id: String,
+        model_id: String,
+    },
+    GenerationDelta {
+        protocol_version: u32,
+        job_id: String,
+        text: String,
+    },
+    GenerationCompleted {
+        protocol_version: u32,
+        job_id: String,
+        generated_tokens: u32,
+        finish_reason: String,
     },
     Cancelled {
         protocol_version: u32,

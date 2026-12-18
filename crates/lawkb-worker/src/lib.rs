@@ -1,6 +1,7 @@
 //! Local, offline worker protocol for document parsing and future native inference jobs.
 
 pub mod client;
+pub mod embedded;
 pub mod parser;
 pub mod protocol;
 
@@ -11,6 +12,10 @@ use std::sync::{Arc, Mutex, mpsc};
 use std::thread;
 
 pub use client::{WorkerClient, WorkerClientError};
+pub use embedded::{
+    EmbeddedError, GenerationRequest, GenerationResult, ModelManifest, generate, load_manifest,
+    manifest_path_for, validate_model_package,
+};
 pub use parser::{ParsedBlock, ParsedDocument, detect_heading, parse_text};
 pub use protocol::{ClientFrame, ErrorCode, PROTOCOL_VERSION, ServerFrame, parse_client_frame};
 
@@ -187,6 +192,93 @@ where
                         }
                     });
                 }
+                ClientFrame::Generate {
+                    protocol_version,
+                    job_id,
+                    model_path,
+                    prompt,
+                    max_tokens,
+                } => {
+                    if protocol_version != PROTOCOL_VERSION {
+                        send_version_error(&sender, Some(job_id), protocol_version);
+                        continue;
+                    }
+                    let mut jobs = active.lock().expect("active job mutex poisoned");
+                    if !jobs.is_empty() {
+                        let _ = sender.send(ServerFrame::Error {
+                            protocol_version: PROTOCOL_VERSION,
+                            job_id: Some(job_id),
+                            code: ErrorCode::JobBusy,
+                            message: "worker already has an active job".into(),
+                        });
+                        continue;
+                    }
+                    if job_id.trim().is_empty() {
+                        let _ = sender.send(ServerFrame::Error {
+                            protocol_version: PROTOCOL_VERSION,
+                            job_id: Some(job_id),
+                            code: ErrorCode::InvalidRequest,
+                            message: "job_id must not be empty".into(),
+                        });
+                        continue;
+                    }
+                    let cancel = Arc::new(AtomicBool::new(false));
+                    jobs.insert(job_id.clone(), Arc::clone(&cancel));
+                    drop(jobs);
+
+                    let sender_for_job = sender.clone();
+                    let active_for_job = Arc::clone(&active);
+                    let job_id_for_thread = job_id.clone();
+                    scope.spawn(move || {
+                        let request = GenerationRequest {
+                            model_path: model_path.into(),
+                            prompt,
+                            max_tokens,
+                        };
+                        let _ = sender_for_job.send(ServerFrame::GenerationStarted {
+                            protocol_version: PROTOCOL_VERSION,
+                            job_id: job_id_for_thread.clone(),
+                            model_id: "embedded-llama".into(),
+                        });
+                        let result = embedded::generate(
+                            &request,
+                            || cancel.load(Ordering::Acquire),
+                            |delta| {
+                                let _ = sender_for_job.send(ServerFrame::GenerationDelta {
+                                    protocol_version: PROTOCOL_VERSION,
+                                    job_id: job_id_for_thread.clone(),
+                                    text: delta.to_owned(),
+                                });
+                            },
+                        );
+                        let still_active = active_for_job
+                            .lock()
+                            .expect("active job mutex poisoned")
+                            .remove(&job_id_for_thread)
+                            .is_some();
+                        if !still_active || cancel.load(Ordering::Acquire) {
+                            return;
+                        }
+                        match result {
+                            Ok(result) => {
+                                let _ = sender_for_job.send(ServerFrame::GenerationCompleted {
+                                    protocol_version: PROTOCOL_VERSION,
+                                    job_id: job_id_for_thread,
+                                    generated_tokens: result.generated_tokens,
+                                    finish_reason: result.finish_reason,
+                                });
+                            }
+                            Err(error) => {
+                                let _ = sender_for_job.send(ServerFrame::Error {
+                                    protocol_version: PROTOCOL_VERSION,
+                                    job_id: Some(job_id_for_thread),
+                                    code: embedded_error_code(&error),
+                                    message: error.to_string(),
+                                });
+                            }
+                        }
+                    });
+                }
             }
         }
         drop(sender);
@@ -195,6 +287,19 @@ where
             Err(_) => Err(io::Error::other("worker writer thread panicked")),
         }
     })
+}
+
+fn embedded_error_code(error: &EmbeddedError) -> ErrorCode {
+    match error {
+        EmbeddedError::FeatureUnavailable => ErrorCode::FeatureUnavailable,
+        EmbeddedError::InvalidRequest(_) => ErrorCode::InvalidRequest,
+        EmbeddedError::ManifestMissing(_)
+        | EmbeddedError::InvalidManifest(_)
+        | EmbeddedError::ModelMissing(_)
+        | EmbeddedError::Integrity(_) => ErrorCode::InvalidModel,
+        EmbeddedError::Cancelled => ErrorCode::JobNotActive,
+        EmbeddedError::Backend(_) => ErrorCode::InferenceFailed,
+    }
 }
 
 fn send_version_error(sender: &mpsc::Sender<ServerFrame>, job_id: Option<String>, actual: u32) {

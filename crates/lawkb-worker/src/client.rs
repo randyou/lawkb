@@ -8,6 +8,7 @@ use std::time::{Duration, Instant};
 
 use thiserror::Error;
 
+use crate::embedded::GenerationResult;
 use crate::parser::ParsedDocument;
 use crate::protocol::{ClientFrame, ErrorCode, PROTOCOL_VERSION, ServerFrame};
 
@@ -186,6 +187,137 @@ impl WorkerClient {
                     Err(mpsc::RecvTimeoutError::Disconnected) => {
                         self.kill();
                         if allow_crash_retry {
+                            allow_crash_retry = false;
+                            self.force_restart();
+                            break;
+                        }
+                        return Err(WorkerClientError::Disconnected);
+                    }
+                }
+            }
+        }
+    }
+
+    /// Runs an embedded generation job and forwards text deltas as they arrive.
+    ///
+    /// A worker crash before any output may be retried once because generation
+    /// is stateless. Once a delta has been delivered, retrying would duplicate
+    /// partial text, so the client fails instead.
+    pub fn generate<C, D>(
+        &mut self,
+        model_path: &std::path::Path,
+        prompt: &str,
+        max_tokens: u32,
+        timeout: Duration,
+        mut cancelled: C,
+        mut on_delta: D,
+    ) -> Result<GenerationResult, WorkerClientError>
+    where
+        C: FnMut() -> bool,
+        D: FnMut(&str),
+    {
+        let mut allow_crash_retry = true;
+        loop {
+            self.ensure_alive()?;
+            let job_id = self.next_job_id.to_string();
+            self.next_job_id = self.next_job_id.saturating_add(1);
+            let frame = ClientFrame::Generate {
+                protocol_version: PROTOCOL_VERSION,
+                job_id: job_id.clone(),
+                model_path: model_path.to_string_lossy().into_owned(),
+                prompt: prompt.to_owned(),
+                max_tokens,
+            };
+            if let Err(error) = self.write_frame(&frame) {
+                if allow_crash_retry {
+                    allow_crash_retry = false;
+                    self.force_restart();
+                    continue;
+                }
+                return Err(error);
+            }
+            let deadline = Instant::now() + timeout;
+            let mut text = String::new();
+            let mut model_id = None;
+            let mut received_delta = false;
+            loop {
+                if cancelled() {
+                    let _ = self.write_frame(&ClientFrame::Cancel {
+                        protocol_version: PROTOCOL_VERSION,
+                        job_id: job_id.clone(),
+                    });
+                    let cancel_deadline = Instant::now() + Duration::from_secs(2);
+                    loop {
+                        match recv_until(&self.receiver, cancel_deadline) {
+                            Ok(ServerFrame::Cancelled { .. }) => {
+                                return Err(WorkerClientError::Cancelled);
+                            }
+                            Ok(_) => {}
+                            Err(_) => {
+                                self.kill();
+                                return Err(WorkerClientError::Cancelled);
+                            }
+                        }
+                    }
+                }
+                let now = Instant::now();
+                if now >= deadline {
+                    self.kill();
+                    return Err(WorkerClientError::Timeout(timeout));
+                }
+                let wait = (deadline - now).min(Duration::from_millis(25));
+                match self.receiver.recv_timeout(wait) {
+                    Ok(Ok(ServerFrame::GenerationStarted {
+                        job_id: id,
+                        model_id: found,
+                        ..
+                    })) if id == job_id => model_id = Some(found),
+                    Ok(Ok(ServerFrame::GenerationDelta {
+                        job_id: id,
+                        text: delta,
+                        ..
+                    })) if id == job_id => {
+                        received_delta = true;
+                        text.push_str(&delta);
+                        on_delta(&delta);
+                    }
+                    Ok(Ok(ServerFrame::GenerationCompleted {
+                        job_id: id,
+                        generated_tokens,
+                        finish_reason,
+                        ..
+                    })) if id == job_id => {
+                        return Ok(GenerationResult {
+                            model_id: model_id.unwrap_or_else(|| "embedded-llama".into()),
+                            text,
+                            generated_tokens,
+                            finish_reason,
+                        });
+                    }
+                    Ok(Ok(ServerFrame::Error {
+                        job_id: id,
+                        code,
+                        message,
+                        ..
+                    })) if id.as_deref() == Some(job_id.as_str()) || id.is_none() => {
+                        return Err(WorkerClientError::Rejected { code, message });
+                    }
+                    Ok(Ok(ServerFrame::Cancelled { .. })) => {
+                        return Err(WorkerClientError::Cancelled);
+                    }
+                    Ok(Ok(_)) | Err(mpsc::RecvTimeoutError::Timeout) => {}
+                    Ok(Err(message)) => {
+                        self.kill();
+                        if allow_crash_retry && !received_delta {
+                            allow_crash_retry = false;
+                            self.force_restart();
+                            break;
+                        }
+                        return Err(WorkerClientError::Protocol(message));
+                    }
+                    Err(mpsc::RecvTimeoutError::Disconnected) => {
+                        self.kill();
+                        if allow_crash_retry && !received_delta {
                             allow_crash_retry = false;
                             self.force_restart();
                             break;
