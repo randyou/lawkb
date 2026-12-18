@@ -24,6 +24,7 @@ pub struct DesktopView {
     model_input: Entity<InputState>,
     api_key_env_input: Entity<InputState>,
     ask_input: Entity<InputState>,
+    note_input: Entity<InputState>,
     ask_consent: bool,
     service: DesktopService,
     presenter: Presenter,
@@ -58,6 +59,10 @@ impl DesktopView {
             InputState::new(window, cx)
                 .placeholder("Ask a question grounded only in retrieved evidence")
         });
+        let note_input = cx.new(|cx| {
+            InputState::new(window, cx)
+                .placeholder("Write a note for the selected legal unit, or append a revision")
+        });
         let (service, mut events) = DesktopService::start();
         let event_task = cx.spawn(async move |this, cx| {
             while let Some(event) = events.recv().await {
@@ -80,6 +85,7 @@ impl DesktopView {
             model_input,
             api_key_env_input,
             ask_input,
+            note_input,
             ask_consent: false,
             service,
             presenter: Presenter::default(),
@@ -208,12 +214,58 @@ impl DesktopView {
         }
         cx.notify();
     }
+
+    fn create_note(&mut self, cx: &mut Context<Self>) {
+        let Some(block) = &self.presenter.selected_block else {
+            self.presenter.apply(WorkerEvent::Failed {
+                request_id: None,
+                message: "open a search result before creating a note".into(),
+            });
+            cx.notify();
+            return;
+        };
+        let block_id = block.block_id;
+        let body = self.note_input.read(cx).value().trim().to_owned();
+        self.send(
+            "Saving note revision...",
+            Command::CreateNote { block_id, body },
+            cx,
+        );
+    }
+
+    fn append_note(&mut self, note_id: lawkb_app::NoteId, cx: &mut Context<Self>) {
+        let body = self.note_input.read(cx).value().trim().to_owned();
+        self.send(
+            "Appending immutable note revision...",
+            Command::AppendNote { note_id, body },
+            cx,
+        );
+    }
 }
 
 impl Render for DesktopView {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let mut results = div().flex().flex_col().gap_2();
         if let Some(outcome) = &self.presenter.search {
+            let mut summary = format!(
+                "{} · pending index {}{}",
+                match outcome.mode {
+                    lawkb_app::RetrievalMode::Hybrid => "hybrid",
+                    lawkb_app::RetrievalMode::LexicalOnly => "lexical-only",
+                    lawkb_app::RetrievalMode::ExactOnly => "exact",
+                },
+                outcome.pending_index,
+                if self.presenter.review_notes.is_empty() {
+                    String::new()
+                } else {
+                    format!(" · {} notes need review", self.presenter.review_notes.len())
+                }
+            );
+            for notice in &outcome.notices {
+                summary.push_str(" · ");
+                summary.push_str(notice);
+            }
+            results = results.child(Label::new(summary).text_color(cx.theme().muted_foreground));
             for (index, hit) in outcome.hits.iter().enumerate() {
                 let block_id = hit.block_id;
                 results = results.child(
@@ -271,6 +323,76 @@ impl Render for DesktopView {
                     .child(div().whitespace_normal().child(block.text.clone()))
             },
         );
+
+        let mut note_rows = div().flex().flex_col().gap_2();
+        for (index, note) in self.presenter.selected_notes.iter().enumerate() {
+            let note_id = note.id;
+            let anchor = match note.status {
+                lawkb_app::AnchorStatus::Resolved => "resolved",
+                lawkb_app::AnchorStatus::NeedsReview => "needs review",
+            };
+            note_rows = note_rows.child(
+                div()
+                    .flex()
+                    .flex_row()
+                    .items_start()
+                    .gap_2()
+                    .p_2()
+                    .rounded_md()
+                    .border_1()
+                    .border_color(cx.theme().border)
+                    .child(
+                        div()
+                            .flex()
+                            .flex_col()
+                            .min_w_0()
+                            .flex_1()
+                            .gap_1()
+                            .child(Label::new(format!("[{anchor}] {}", note.body)))
+                            .child(
+                                Label::new(format!("Revision {}", note.revision_id))
+                                    .text_sm()
+                                    .text_color(cx.theme().muted_foreground),
+                            ),
+                    )
+                    .child(
+                        Button::new(("append-note", index))
+                            .label("Append revision")
+                            .on_click(cx.listener(move |view, _, _, cx| {
+                                view.append_note(note_id, cx);
+                            })),
+                    ),
+            );
+        }
+        let note_panel = div()
+            .flex()
+            .flex_col()
+            .gap_2()
+            .p_3()
+            .rounded_md()
+            .border_1()
+            .border_color(cx.theme().border)
+            .child(
+                Label::new("Notes anchored to this legal unit").font_weight(FontWeight::SEMIBOLD),
+            )
+            .child(Label::new(format!(
+                "Notes needing review across the workspace: {}",
+                self.presenter.review_notes.len()
+            )))
+            .child(note_rows)
+            .child(
+                div()
+                    .flex()
+                    .flex_row()
+                    .items_center()
+                    .gap_2()
+                    .child(div().flex_1().child(Input::new(&self.note_input)))
+                    .child(
+                        Button::new("create-note")
+                            .label("Create note")
+                            .on_click(cx.listener(|view, _, _, cx| view.create_note(cx))),
+                    ),
+            );
 
         let ask_panel = div()
             .flex()
@@ -497,7 +619,8 @@ impl Render for DesktopView {
                             .id("reader-scroll")
                             .overflow_y_scroll()
                             .child(Label::new("权威原文").font_weight(FontWeight::SEMIBOLD))
-                            .child(reader),
+                            .child(reader)
+                            .child(note_panel),
                     ),
             )
     }
