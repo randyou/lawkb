@@ -50,10 +50,10 @@ The packaged CLI was then run without the source-tree worker on `PATH`:
 An ignored package including the verified MIT BGE Chinese model and official
 ONNX Runtime 1.31.0 DLL was assembled from dummy host binaries:
 
-- package size: `112,511,584` bytes;
+- package size: `112,511,613` bytes;
 - five embedding-pack files and the runtime DLL declared and hash-verified;
 - package ZIP SHA-256:
-  `21af67b298c45aaa0860ecc4704b35a7e6090e9424820548160a1216440d9850`;
+  `7b7e84d0469bd602185b46fcd6a5eec768ffe7807bd154745e809737ce4eca72`;
 - default package path remains free of model weights/runtime DLLs.
 
 ## Remaining limits
