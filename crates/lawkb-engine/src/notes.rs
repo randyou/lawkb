@@ -199,6 +199,29 @@ impl Workspace {
         }))
     }
 
+    /// Lists current revisions for all non-deleted notes, newest first.
+    pub fn list_notes(&self) -> Result<Vec<Note>> {
+        let mut statement = self
+            .connection
+            .prepare("SELECT id FROM notes WHERE deleted_at IS NULL ORDER BY updated_at DESC, id")
+            .map_err(storage)?;
+        let ids = statement
+            .query_map([], |row| row.get::<_, String>(0))
+            .map_err(storage)?
+            .collect::<std::result::Result<Vec<_>, _>>()
+            .map_err(storage)?;
+        let mut notes = Vec::with_capacity(ids.len());
+        for id in ids {
+            let note_id = id
+                .parse::<NoteId>()
+                .map_err(|error| KbError::Storage(error.to_string()))?;
+            if let Some(note) = self.get_note(note_id)? {
+                notes.push(note);
+            }
+        }
+        Ok(notes)
+    }
+
     /// Reconciles anchors after a parser produces new block revisions for a
     /// version. Bound units stay bound while their block revisions exist.
     /// Quote anchors are resolved only when the quote matches exactly one unit.

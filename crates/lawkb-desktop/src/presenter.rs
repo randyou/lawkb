@@ -1,4 +1,4 @@
-use lawkb_app::{AnswerEvent, AnswerOutcome, SearchOutcome, StoredBlock};
+use lawkb_app::{AnswerEvent, AnswerOutcome, Note, SearchOutcome, StoredBlock};
 
 use crate::service::WorkerEvent;
 
@@ -16,6 +16,8 @@ pub struct Presenter {
     pub error: Option<String>,
     pub search: Option<SearchOutcome>,
     pub selected_block: Option<StoredBlock>,
+    pub selected_notes: Vec<Note>,
+    pub review_notes: Vec<Note>,
     pub last_search_request: u64,
     pub last_answer_request: u64,
     pub answer_draft: String,
@@ -62,6 +64,8 @@ impl Presenter {
                 self.error = None;
                 self.search = None;
                 self.selected_block = None;
+                self.selected_notes.clear();
+                self.review_notes.clear();
                 self.import_outcome = None;
                 self.answer_draft.clear();
                 self.answer_outcome = None;
@@ -101,11 +105,37 @@ impl Presenter {
                 self.search = Some(outcome);
                 self.selected_block = None;
             }
-            WorkerEvent::Block { block } => {
+            WorkerEvent::Block {
+                block,
+                notes,
+                review_notes,
+            } => {
                 self.phase = Some(Phase::Ready);
                 self.error = None;
                 self.status = format!("Showing {}", block.title);
                 self.selected_block = Some(block);
+                self.selected_notes = notes;
+                self.review_notes = review_notes;
+            }
+            WorkerEvent::NoteSaved {
+                note,
+                block_id,
+                notes,
+                review_notes,
+            } => {
+                self.phase = Some(Phase::Ready);
+                self.error = None;
+                self.review_notes = review_notes;
+                if block_id.is_some()
+                    && block_id == self.selected_block.as_ref().map(|block| block.block_id)
+                {
+                    self.selected_notes = notes;
+                }
+                self.status = if note.status == lawkb_app::AnchorStatus::NeedsReview {
+                    "Note saved; its anchor needs review".into()
+                } else {
+                    format!("Note revision {} saved", note.revision_id)
+                };
             }
             WorkerEvent::Answer { request_id, event } => {
                 if request_id != self.last_answer_request {
@@ -160,7 +190,10 @@ impl Presenter {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use lawkb_app::{AnswerEvidence, BlockRevisionId, LegalVersionId, RetrievalMode};
+    use lawkb_app::{
+        AnchorStatus, AnswerEvidence, BlockRevisionId, LegalVersionId, Note, NoteId,
+        NoteRevisionId, NoteTarget, RetrievalMode, SourceKind, StoredBlock,
+    };
 
     #[test]
     fn stale_search_results_and_errors_are_ignored() {
@@ -305,5 +338,60 @@ mod tests {
         assert_eq!(presenter.phase, Some(Phase::Error));
         assert!(presenter.search.is_some());
         assert_eq!(presenter.error.as_deref(), Some("no evidence"));
+    }
+
+    #[test]
+    fn note_revision_updates_selected_anchor_and_review_count() {
+        let block_id = "00000000-0000-0000-0000-000000000001"
+            .parse::<BlockRevisionId>()
+            .unwrap();
+        let version_id = "00000000-0000-0000-0000-000000000002"
+            .parse::<LegalVersionId>()
+            .unwrap();
+        let block = StoredBlock {
+            block_id,
+            legal_unit_id: None,
+            version_id,
+            title: "Example".into(),
+            text: "Authoritative text".into(),
+            source_kind: SourceKind::Regulation,
+            unit_key: Some("article-1".into()),
+            source_url: None,
+            parser_version: "test".into(),
+            authority_status: lawkb_app::AuthorityStatus::Effective,
+            effective_from: None,
+            effective_to: None,
+        };
+        let note = Note {
+            id: NoteId::new(),
+            revision_id: NoteRevisionId::new(),
+            body: "Remember this rule".into(),
+            target: NoteTarget::Version { version_id },
+            status: AnchorStatus::Resolved,
+            resolved_block_id: Some(block_id),
+            created_at: 1,
+            updated_at: 2,
+        };
+        let mut presenter = Presenter::default();
+        presenter.apply(WorkerEvent::Block {
+            block,
+            notes: Vec::new(),
+            review_notes: Vec::new(),
+        });
+        let mut review_note = note.clone();
+        review_note.id = NoteId::new();
+        review_note.status = AnchorStatus::NeedsReview;
+        review_note.resolved_block_id = None;
+        presenter.apply(WorkerEvent::NoteSaved {
+            note: note.clone(),
+            block_id: Some(block_id),
+            notes: vec![note.clone()],
+            review_notes: vec![review_note],
+        });
+        assert_eq!(presenter.phase, Some(Phase::Ready));
+        assert!(presenter.error.is_none());
+        assert_eq!(presenter.selected_notes.len(), 1);
+        assert_eq!(presenter.selected_notes[0].body, "Remember this rule");
+        assert_eq!(presenter.review_notes.len(), 1);
     }
 }

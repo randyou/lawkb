@@ -8,11 +8,13 @@ mod answer;
 pub use answer::{
     AnswerError, AnswerEvent, AnswerEvidence, AnswerOutcome, AnswerRequest, ConsentGrant,
 };
+pub use lawkb_engine::notes::{AnchorStatus, Note, NoteTarget};
 use lawkb_engine::retrieval::LocalHashEmbedding;
 pub use lawkb_engine::{
     AuthorityFilter, AuthorityStatus, BackupOutcome, BlockRevisionId, GenerationId, GenerationInfo,
-    ImportOutcome, KbError, LegalVersionId, NewDocument, ParsedBlockInput, RestoreOutcome, Result,
-    RetrievalMode, SearchOutcome, SearchRequest, SourceKind, StoredBlock, Workspace,
+    ImportOutcome, KbError, LegalVersionId, NewDocument, NoteId, NoteRevisionId, ParsedBlockInput,
+    RestoreOutcome, Result, RetrievalMode, SearchOutcome, SearchRequest, SourceKind, StoredBlock,
+    Workspace,
 };
 pub use lawkb_llm::{ChatBackend, ChatCompletionClient, ModelProfile, OutboundDataClass};
 pub use lawkb_llm::{StreamEvent, Usage};
@@ -102,12 +104,68 @@ impl KbApp {
         self.workspace.active_generation()
     }
 
+    pub fn notes_for_block(&self, block_id: BlockRevisionId) -> Result<Vec<Note>> {
+        let Some(block) = self.workspace.block(block_id)? else {
+            return Ok(Vec::new());
+        };
+        Ok(self
+            .workspace
+            .list_notes()?
+            .into_iter()
+            .filter(|note| notes_match_block(note, &block))
+            .collect())
+    }
+
+    pub fn review_notes(&self) -> Result<Vec<Note>> {
+        Ok(self
+            .workspace
+            .list_notes()?
+            .into_iter()
+            .filter(|note| note.status == AnchorStatus::NeedsReview)
+            .collect())
+    }
+
+    pub fn create_note_for_block(&mut self, block_id: BlockRevisionId, body: &str) -> Result<Note> {
+        let block = self
+            .workspace
+            .block(block_id)?
+            .ok_or_else(|| KbError::MissingResource(format!("block {block_id}")))?;
+        let target = match block.legal_unit_id {
+            Some(legal_unit_id) => NoteTarget::LegalUnit {
+                version_id: block.version_id,
+                legal_unit_id,
+            },
+            None => NoteTarget::Version {
+                version_id: block.version_id,
+            },
+        };
+        self.workspace.create_note(target, body)
+    }
+
+    pub fn append_note_revision(&mut self, note_id: NoteId, body: &str) -> Result<Note> {
+        self.workspace.update_note(note_id, body)
+    }
+
     pub fn create_backup(&self, destination: &Path) -> Result<BackupOutcome> {
         self.workspace.create_backup(destination)
     }
 
     pub fn restore_backup(backup_dir: &Path, destination: &Path) -> Result<RestoreOutcome> {
         Workspace::restore_backup(backup_dir, destination)
+    }
+}
+
+fn notes_match_block(note: &Note, block: &StoredBlock) -> bool {
+    if note.resolved_block_id == Some(block.block_id) {
+        return true;
+    }
+    match &note.target {
+        NoteTarget::LegalUnit {
+            version_id,
+            legal_unit_id,
+        } => *version_id == block.version_id && Some(*legal_unit_id) == block.legal_unit_id,
+        NoteTarget::Version { version_id } => *version_id == block.version_id,
+        NoteTarget::Work { .. } | NoteTarget::Quote { .. } => false,
     }
 }
 

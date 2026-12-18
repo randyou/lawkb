@@ -8,7 +8,7 @@ use std::thread;
 use lawkb_app::{
     AnswerError, AnswerEvent, AnswerRequest, AuthorityStatus, BlockRevisionId, ChatBackend,
     ChatCompletionClient, ConsentGrant, GenerationId, ImportOutcome, KbApp, ModelProfile,
-    NewDocument, SearchOutcome, SourceKind, StoredBlock,
+    NewDocument, Note, NoteId, SearchOutcome, SourceKind, StoredBlock,
 };
 use tokio::sync::mpsc::{UnboundedReceiver, unbounded_channel};
 
@@ -27,6 +27,14 @@ pub enum Command {
     },
     Show {
         block_id: BlockRevisionId,
+    },
+    CreateNote {
+        block_id: BlockRevisionId,
+        body: String,
+    },
+    AppendNote {
+        note_id: NoteId,
+        body: String,
     },
     Ask {
         request_id: u64,
@@ -58,6 +66,14 @@ pub enum WorkerEvent {
     },
     Block {
         block: StoredBlock,
+        notes: Vec<Note>,
+        review_notes: Vec<Note>,
+    },
+    NoteSaved {
+        note: Note,
+        block_id: Option<BlockRevisionId>,
+        notes: Vec<Note>,
+        review_notes: Vec<Note>,
     },
     Answer {
         request_id: u64,
@@ -186,8 +202,50 @@ fn handle_command(
         Command::Show { block_id } => match app.as_ref() {
             None => Some(failure(None, "open a workspace first")),
             Some(app) => match app.show(block_id) {
-                Ok(Some(block)) => Some(WorkerEvent::Block { block }),
+                Ok(Some(block)) => {
+                    let notes = app.notes_for_block(block_id).unwrap_or_default();
+                    let review_notes = app.review_notes().unwrap_or_default();
+                    Some(WorkerEvent::Block {
+                        block,
+                        notes,
+                        review_notes,
+                    })
+                }
                 Ok(None) => Some(failure(None, "block no longer exists")),
+                Err(error) => Some(failure(None, error)),
+            },
+        },
+        Command::CreateNote { block_id, body } => match app.as_mut() {
+            None => Some(failure(None, "open a workspace first")),
+            Some(app) => match app.create_note_for_block(block_id, &body) {
+                Ok(note) => {
+                    let resolved = note.resolved_block_id;
+                    Some(WorkerEvent::NoteSaved {
+                        note,
+                        block_id: resolved,
+                        notes: resolved
+                            .and_then(|id| app.notes_for_block(id).ok())
+                            .unwrap_or_default(),
+                        review_notes: app.review_notes().unwrap_or_default(),
+                    })
+                }
+                Err(error) => Some(failure(None, error)),
+            },
+        },
+        Command::AppendNote { note_id, body } => match app.as_mut() {
+            None => Some(failure(None, "open a workspace first")),
+            Some(app) => match app.append_note_revision(note_id, &body) {
+                Ok(note) => {
+                    let resolved = note.resolved_block_id;
+                    Some(WorkerEvent::NoteSaved {
+                        note,
+                        block_id: resolved,
+                        notes: resolved
+                            .and_then(|id| app.notes_for_block(id).ok())
+                            .unwrap_or_default(),
+                        review_notes: app.review_notes().unwrap_or_default(),
+                    })
+                }
                 Err(error) => Some(failure(None, error)),
             },
         },
