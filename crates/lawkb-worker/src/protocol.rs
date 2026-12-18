@@ -4,7 +4,7 @@ use crate::parser::ParsedDocument;
 
 pub const PROTOCOL_VERSION: u32 = 1;
 
-#[derive(Clone, Debug, Deserialize, Eq, PartialEq)]
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum ClientFrame {
     Ping {

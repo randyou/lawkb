@@ -1,6 +1,7 @@
 //! Public application facade consumed by the desktop and CLI.
 
 use std::path::Path;
+use std::time::Duration;
 
 mod answer;
 
@@ -10,15 +11,20 @@ pub use answer::{
 use lawkb_engine::retrieval::LocalHashEmbedding;
 pub use lawkb_engine::{
     AuthorityStatus, BlockRevisionId, GenerationId, GenerationInfo, ImportOutcome, KbError,
-    NewDocument, Result, SearchOutcome, SearchRequest, SourceKind, StoredBlock, Workspace,
+    NewDocument, ParsedBlockInput, Result, SearchOutcome, SearchRequest, SourceKind, StoredBlock,
+    Workspace,
 };
 pub use lawkb_llm::{ChatBackend, ChatCompletionClient, ModelProfile, OutboundDataClass};
 pub use lawkb_llm::{StreamEvent, Usage};
+use lawkb_worker::{ErrorCode, WorkerClient, WorkerClientError};
+
+const WORKER_TIMEOUT: Duration = Duration::from_secs(30);
 
 /// Stable facade used by both GPUI and CLI.
 pub struct KbApp {
     workspace: Workspace,
     embedding: LocalHashEmbedding,
+    worker: Option<WorkerClient>,
 }
 
 impl KbApp {
@@ -26,11 +32,44 @@ impl KbApp {
         Ok(Self {
             workspace: Workspace::open(root)?,
             embedding: LocalHashEmbedding::default(),
+            worker: None,
         })
     }
 
     pub fn import(&mut self, document: &NewDocument) -> Result<ImportOutcome> {
         self.workspace.import_document(document)
+    }
+
+    /// Imports through the managed worker process. There is no silent fallback.
+    pub fn import_with_worker(&mut self, document: &NewDocument) -> Result<ImportOutcome> {
+        if self.worker.is_none() {
+            self.worker = Some(WorkerClient::spawn_default().map_err(worker_error)?);
+        }
+        let worker = self
+            .worker
+            .as_mut()
+            .ok_or_else(|| KbError::WorkerFailed("worker client was not initialized".into()))?;
+        let parsed = worker
+            .parse_text(
+                &document.text,
+                Some(&document.parser_version),
+                WORKER_TIMEOUT,
+                || false,
+            )
+            .map_err(worker_error)?;
+        let blocks = parsed
+            .blocks
+            .into_iter()
+            .map(|block| ParsedBlockInput {
+                ordinal: block.ordinal,
+                title: block.title,
+                text: block.text,
+                unit_key: block.unit_key,
+            })
+            .collect::<Vec<_>>();
+        let mut normalized = document.clone();
+        normalized.parser_version = parsed.parser_version;
+        self.workspace.import_parsed_document(&normalized, &blocks)
     }
 
     pub async fn rebuild_index(&mut self) -> Result<GenerationId> {
@@ -52,5 +91,15 @@ impl KbApp {
 
     pub fn index_status(&self) -> Result<Option<GenerationInfo>> {
         self.workspace.active_generation()
+    }
+}
+
+fn worker_error(error: WorkerClientError) -> KbError {
+    match error {
+        WorkerClientError::Rejected {
+            code: ErrorCode::EmptyInput | ErrorCode::InvalidRequest | ErrorCode::InvalidFrame,
+            message,
+        } => KbError::InvalidInput(message),
+        other => KbError::WorkerFailed(other.to_string()),
     }
 }
