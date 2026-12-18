@@ -19,6 +19,8 @@ CREATE TABLE IF NOT EXISTS legal_versions (
     identity_key TEXT NOT NULL UNIQUE,
     title TEXT NOT NULL,
     authority_status TEXT NOT NULL,
+    effective_from TEXT,
+    effective_to TEXT,
     created_at INTEGER NOT NULL,
     deleted_at INTEGER
 );

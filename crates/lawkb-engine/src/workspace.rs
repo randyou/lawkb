@@ -1,16 +1,23 @@
+use std::collections::HashSet;
 use std::fs::{self, File, OpenOptions};
 use std::path::{Path, PathBuf};
 
 use fs2::FileExt;
 use rusqlite::{Connection, OptionalExtension, params};
 use sha2::{Digest, Sha256};
-use time::OffsetDateTime;
+use time::format_description::well_known::Iso8601;
+use time::{Date, OffsetDateTime};
 use uuid::Uuid;
 
+use crate::exact::{
+    authority_is_visible, normalize_article_key, parse_exact_query, parse_title_only_query,
+    title_matches,
+};
 use crate::model::{
-    BlockRevisionId, GenerationId, GenerationInfo, GenerationStatus, ImportOutcome, KbError,
-    LegalUnitId, LegalVersionId, NewDocument, ParsedBlockInput, RepresentationId, Result,
-    RetrievalMode, SearchHit, SearchOutcome, SearchRequest, SourceKind, StoredBlock, WorkId,
+    AuthorityStatus, BlockRevisionId, GenerationId, GenerationInfo, GenerationStatus,
+    ImportOutcome, KbError, LegalUnitId, LegalVersionId, NewDocument, ParsedBlockInput,
+    RepresentationId, Result, RetrievalMode, SearchHit, SearchOutcome, SearchRequest, SourceKind,
+    StoredBlock, WorkId,
 };
 use crate::object_store;
 use crate::retrieval::{EmbeddingModel, build_table, hybrid_search};
@@ -159,8 +166,8 @@ impl Workspace {
                 .execute(
                     "INSERT INTO legal_versions(
                         id, work_id, source_id, external_version_id, identity_key,
-                        title, authority_status, created_at
-                     ) VALUES(?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+                        title, authority_status, effective_from, effective_to, created_at
+                     ) VALUES(?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
                     params![
                         version_id.to_string(),
                         work_id.to_string(),
@@ -169,6 +176,8 @@ impl Workspace {
                         identity_key,
                         document.title.trim(),
                         document.authority_status.as_str(),
+                        document.effective_from.map(format_date),
+                        document.effective_to.map(format_date),
                         now
                     ],
                 )
@@ -253,7 +262,7 @@ impl Workspace {
                     b.source_kind, u.unit_key,
                     (SELECT r.source_url FROM representations r
                      WHERE r.version_id = v.id ORDER BY r.imported_at, r.id LIMIT 1),
-                    b.parser_version
+                    b.parser_version, v.authority_status, v.effective_from, v.effective_to
                  FROM block_revisions b
                  JOIN legal_versions v ON v.id = b.version_id
                  JOIN works w ON w.id = v.work_id
@@ -263,22 +272,7 @@ impl Workspace {
             )
             .map_err(storage)?;
         let mapped = statement
-            .query_map([version_id.to_string()], |row| {
-                Ok(StoredBlock {
-                    block_id: BlockRevisionId::from_str_checked(&row.get::<_, String>(0)?)?,
-                    legal_unit_id: row
-                        .get::<_, Option<String>>(1)?
-                        .map(|value| LegalUnitId::from_str_checked(&value))
-                        .transpose()?,
-                    version_id: LegalVersionId::from_str_checked(&row.get::<_, String>(2)?)?,
-                    title: row.get(3)?,
-                    text: row.get(4)?,
-                    source_kind: parse_source_kind(row.get::<_, String>(5)?.as_str())?,
-                    unit_key: row.get(6)?,
-                    source_url: row.get(7)?,
-                    parser_version: row.get(8)?,
-                })
-            })
+            .query_map([version_id.to_string()], row_to_stored_block)
             .map_err(storage)?;
         mapped
             .collect::<std::result::Result<Vec<_>, _>>()
@@ -434,7 +428,7 @@ impl Workspace {
             &table_name,
             version,
             request.query.trim(),
-            request.limit,
+            request.limit.saturating_mul(4).max(20),
             model,
         )
         .await?;
@@ -444,21 +438,36 @@ impl Workspace {
             let Some(block) = self.canonical_block(raw.block_id)? else {
                 continue;
             };
+            if !authority_is_visible(
+                block.authority_status,
+                block.effective_from,
+                block.effective_to,
+                request.as_of,
+                request.authority_filter,
+            ) {
+                continue;
+            }
             hits.push(SearchHit {
                 block_id: block.block_id,
                 legal_unit_id: block.legal_unit_id,
                 version_id: block.version_id,
-                generation_id,
+                generation_id: Some(generation_id),
                 excerpt: truncate_chars(&block.text, 400),
                 title: block.title,
                 excerpt_highlight: None,
                 source_kind: block.source_kind,
                 source_url: block.source_url,
+                authority_status: block.authority_status,
+                effective_from: block.effective_from,
+                effective_to: block.effective_to,
                 exact_match: false,
                 lexical_rank: raw.lexical_rank,
                 dense_rank: raw.dense_rank,
                 fused_score: Some(raw.fused_score),
             });
+            if hits.len() >= request.limit {
+                break;
+            }
         }
         Ok(SearchOutcome {
             mode: RetrievalMode::Hybrid,
@@ -467,6 +476,232 @@ impl Workspace {
             pending_index: 0,
             notices: Vec::new(),
         })
+    }
+
+    pub async fn search(
+        &self,
+        request: &SearchRequest,
+        model: &dyn EmbeddingModel,
+    ) -> Result<SearchOutcome> {
+        if request.query.trim().is_empty() {
+            return Err(KbError::InvalidInput("query must not be empty".into()));
+        }
+        let (mut exact_hits, mut notices) = self.exact_search(request)?;
+        exact_hits.truncate(request.limit);
+        if exact_hits.len() >= request.limit {
+            return Ok(SearchOutcome {
+                mode: RetrievalMode::ExactOnly,
+                generation_id: exact_hits.first().and_then(|hit| hit.generation_id),
+                hits: exact_hits,
+                pending_index: 0,
+                notices,
+            });
+        }
+
+        let remaining = request.limit - exact_hits.len();
+        let hybrid_request = SearchRequest {
+            query: request.query.clone(),
+            limit: remaining,
+            as_of: request.as_of,
+            authority_filter: request.authority_filter,
+        };
+        let hybrid = match self.search_hybrid(&hybrid_request, model).await {
+            Ok(outcome) => Some(outcome),
+            Err(KbError::RetrievalUnavailable(reason)) if !exact_hits.is_empty() => {
+                notices.push(format!("hybrid retrieval unavailable: {reason}"));
+                None
+            }
+            Err(error) => return Err(error),
+        };
+        let Some(hybrid) = hybrid else {
+            return Ok(SearchOutcome {
+                mode: RetrievalMode::ExactOnly,
+                generation_id: exact_hits.first().and_then(|hit| hit.generation_id),
+                hits: exact_hits,
+                pending_index: 0,
+                notices,
+            });
+        };
+
+        let mut seen: HashSet<_> = exact_hits.iter().map(|hit| hit.block_id).collect();
+        for hit in hybrid.hits {
+            if seen.insert(hit.block_id) {
+                exact_hits.push(hit);
+            }
+        }
+        notices.extend(hybrid.notices);
+        Ok(SearchOutcome {
+            mode: RetrievalMode::Hybrid,
+            generation_id: hybrid.generation_id,
+            hits: exact_hits,
+            pending_index: hybrid.pending_index,
+            notices,
+        })
+    }
+
+    fn exact_search(&self, request: &SearchRequest) -> Result<(Vec<SearchHit>, Vec<String>)> {
+        let parsed = parse_exact_query(&request.query);
+        let title_only = parse_title_only_query(&request.query);
+        let Some((query_title, query_article)) = parsed
+            .map(|value| (value.title, value.article))
+            .or_else(|| title_only.map(|title| (title, None)))
+        else {
+            return Ok((Vec::new(), Vec::new()));
+        };
+
+        let generation_id: Option<String> = self
+            .connection
+            .query_row(
+                "SELECT id FROM index_generations WHERE status = 'active' LIMIT 1",
+                [],
+                |row| row.get(0),
+            )
+            .optional()
+            .map_err(storage)?;
+        let generation_id = generation_id
+            .map(|value| GenerationId::from_str_checked(&value))
+            .transpose()
+            .map_err(storage)?;
+
+        let mut statement = self
+            .connection
+            .prepare(
+                "SELECT v.id, v.title, v.authority_status, v.effective_from, v.effective_to
+                 FROM legal_versions v
+                 JOIN works w ON w.id = v.work_id
+                 WHERE v.deleted_at IS NULL AND w.deleted_at IS NULL
+                 ORDER BY v.id",
+            )
+            .map_err(storage)?;
+        let candidates = statement
+            .query_map([], |row| {
+                Ok((
+                    row.get::<_, String>(0)?,
+                    row.get::<_, String>(1)?,
+                    row.get::<_, String>(2)?,
+                    row.get::<_, Option<String>>(3)?,
+                    row.get::<_, Option<String>>(4)?,
+                ))
+            })
+            .map_err(storage)?
+            .collect::<std::result::Result<Vec<_>, _>>()
+            .map_err(storage)?;
+
+        let mut matched_versions = Vec::new();
+        for (id, version_title, status, effective_from, effective_to) in candidates {
+            if !title_matches(&version_title, &query_title) {
+                continue;
+            }
+            let status = parse_authority_status(&status).map_err(storage)?;
+            let effective_from = effective_from
+                .as_deref()
+                .map(parse_date)
+                .transpose()
+                .map_err(storage)?;
+            let effective_to = effective_to
+                .as_deref()
+                .map(parse_date)
+                .transpose()
+                .map_err(storage)?;
+            if authority_is_visible(
+                status,
+                effective_from,
+                effective_to,
+                request.as_of,
+                request.authority_filter,
+            ) {
+                matched_versions.push(LegalVersionId::from_str_checked(&id).map_err(storage)?);
+            }
+        }
+        if matched_versions.is_empty() {
+            return Ok((Vec::new(), Vec::new()));
+        }
+
+        let mut notices = Vec::new();
+        if matched_versions.len() > 1 {
+            notices.push(format!(
+                "ambiguous exact match: {} versions match the title; refine the title or date",
+                matched_versions.len()
+            ));
+        }
+        let mut hits = Vec::new();
+        let mut seen = HashSet::new();
+        let mut found_article = query_article.is_none();
+        for version_id in matched_versions {
+            let blocks = if let Some(article) = &query_article {
+                self.blocks_for_article(version_id, article)?
+            } else {
+                self.blocks_for_version(version_id)?
+            };
+            found_article |= !blocks.is_empty();
+            for block in blocks {
+                if !seen.insert(block.block_id) {
+                    continue;
+                }
+                hits.push(SearchHit {
+                    block_id: block.block_id,
+                    legal_unit_id: block.legal_unit_id,
+                    version_id: block.version_id,
+                    generation_id,
+                    excerpt: truncate_chars(&block.text, 400),
+                    title: block.title,
+                    excerpt_highlight: None,
+                    source_kind: block.source_kind,
+                    source_url: block.source_url,
+                    exact_match: true,
+                    lexical_rank: None,
+                    dense_rank: None,
+                    fused_score: None,
+                    authority_status: block.authority_status,
+                    effective_from: block.effective_from,
+                    effective_to: block.effective_to,
+                });
+            }
+        }
+        if !found_article {
+            notices.push("exact title matched, but the requested article was not found".into());
+        }
+        hits.sort_by(|left, right| {
+            left.version_id
+                .cmp(&right.version_id)
+                .then_with(|| left.block_id.cmp(&right.block_id))
+        });
+        Ok((hits, notices))
+    }
+
+    fn blocks_for_article(
+        &self,
+        version_id: LegalVersionId,
+        article: &str,
+    ) -> Result<Vec<StoredBlock>> {
+        let mut statement = self
+            .connection
+            .prepare(
+                "SELECT DISTINCT u.unit_key, b.id
+                 FROM legal_units u
+                 JOIN block_revisions b ON b.legal_unit_id = u.id
+                 WHERE u.version_id = ?1
+                 ORDER BY b.id",
+            )
+            .map_err(storage)?;
+        let rows = statement
+            .query_map([version_id.to_string()], |row| {
+                Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
+            })
+            .map_err(storage)?
+            .collect::<std::result::Result<Vec<_>, _>>()
+            .map_err(storage)?;
+        let mut blocks = Vec::new();
+        for (unit_key, block_id) in rows {
+            if normalize_article_key(&unit_key).as_deref() != Some(article) {
+                continue;
+            }
+            let block_id = BlockRevisionId::from_str_checked(&block_id).map_err(storage)?;
+            if let Some(block) = self.canonical_block(block_id)? {
+                blocks.push(block);
+            }
+        }
+        Ok(blocks)
     }
 
     #[must_use]
@@ -483,7 +718,7 @@ impl Workspace {
                     b.source_kind, u.unit_key,
                     (SELECT r.source_url FROM representations r
                      WHERE r.version_id = v.id ORDER BY r.imported_at, r.id LIMIT 1),
-                    b.parser_version
+                    b.parser_version, v.authority_status, v.effective_from, v.effective_to
                  FROM block_revisions b
                  JOIN legal_versions v ON v.id = b.version_id
                  JOIN works w ON w.id = v.work_id
@@ -508,7 +743,7 @@ impl Workspace {
                     b.source_kind, u.unit_key,
                     (SELECT r.source_url FROM representations r
                      WHERE r.version_id = v.id ORDER BY r.imported_at, r.id LIMIT 1),
-                    b.parser_version
+                    b.parser_version, v.authority_status, v.effective_from, v.effective_to
                  FROM block_revisions b
                  JOIN legal_versions v ON v.id = b.version_id
                  JOIN works w ON w.id = v.work_id
@@ -536,6 +771,15 @@ fn row_to_stored_block(row: &rusqlite::Row<'_>) -> rusqlite::Result<StoredBlock>
         unit_key: row.get(6)?,
         source_url: row.get(7)?,
         parser_version: row.get(8)?,
+        authority_status: parse_authority_status(row.get::<_, String>(9)?.as_str())?,
+        effective_from: row
+            .get::<_, Option<String>>(10)?
+            .map(|value| parse_date(&value))
+            .transpose()?,
+        effective_to: row
+            .get::<_, Option<String>>(11)?
+            .map(|value| parse_date(&value))
+            .transpose()?,
     })
 }
 
@@ -647,7 +891,7 @@ fn detect_article_key(line: &str) -> Option<String> {
     }
     let article_start = trimmed.find('条')?;
     let article_end = article_start + '条'.len_utf8();
-    if article_start > 16 {
+    if trimmed[..article_end].chars().count() > 16 {
         return None;
     }
     Some(trimmed[..article_end].to_owned())
@@ -735,6 +979,38 @@ fn parse_source_kind(value: &str) -> rusqlite::Result<SourceKind> {
     }
 }
 
+fn parse_authority_status(value: &str) -> rusqlite::Result<AuthorityStatus> {
+    match value {
+        "effective" => Ok(AuthorityStatus::Effective),
+        "not_yet_effective" => Ok(AuthorityStatus::NotYetEffective),
+        "repealed_or_amended" => Ok(AuthorityStatus::RepealedOrAmended),
+        "unknown" => Ok(AuthorityStatus::Unknown),
+        "conflicting" => Ok(AuthorityStatus::Conflicting),
+        other => conversion_error(format!("unknown authority status {other}")),
+    }
+}
+
+fn parse_date(value: &str) -> rusqlite::Result<Date> {
+    Date::parse(value, &Iso8601::DEFAULT).map_err(|error| {
+        rusqlite::Error::FromSqlConversionFailure(0, rusqlite::types::Type::Text, Box::new(error))
+    })
+}
+
+fn format_date(value: Date) -> String {
+    value.to_string()
+}
+
+fn conversion_error<T>(message: impl Into<String>) -> rusqlite::Result<T> {
+    Err(rusqlite::Error::FromSqlConversionFailure(
+        0,
+        rusqlite::types::Type::Text,
+        Box::new(std::io::Error::new(
+            std::io::ErrorKind::InvalidData,
+            message.into(),
+        )),
+    ))
+}
+
 fn parse_generation_status(value: &str) -> rusqlite::Result<GenerationStatus> {
     match value {
         "building" => Ok(GenerationStatus::Building),
@@ -801,8 +1077,8 @@ fn io(error: std::io::Error) -> KbError {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::AuthorityStatus;
     use crate::retrieval::LocalHashEmbedding;
+    use crate::{AuthorityFilter, AuthorityStatus};
     use tempfile::tempdir;
 
     fn document(text: &str) -> NewDocument {
@@ -816,6 +1092,8 @@ mod tests {
             format: "text/plain".into(),
             parser_version: "plain-v1".into(),
             authority_status: AuthorityStatus::Effective,
+            effective_from: Date::from_calendar_date(2020, time::Month::January, 1).ok(),
+            effective_to: None,
         }
     }
 
@@ -963,7 +1241,7 @@ mod tests {
             result
                 .hits
                 .iter()
-                .all(|hit| hit.generation_id == first_generation)
+                .all(|hit| hit.generation_id == Some(first_generation))
         );
         assert!(
             result
@@ -1014,6 +1292,98 @@ mod tests {
                 .iter()
                 .any(|hit| hit.version_id == employment_result.version_id
                     || hit.title.contains("个人信息处理"))
+        );
+    }
+
+    #[tokio::test]
+    async fn exact_article_forms_and_temporal_filters_are_enforced() {
+        let directory = tempdir().unwrap();
+        let mut workspace = Workspace::open(directory.path()).unwrap();
+        let model = LocalHashEmbedding::default();
+
+        let mut active = document(
+            "第一条 总则\n合同应当依法履行。\n\n第五百六十三条 合同解除\n当事人可以依法解除合同。",
+        );
+        active.title = "中华人民共和国民法典".into();
+        active.external_version_id = Some("civil-active".into());
+        active.authority_status = AuthorityStatus::Effective;
+        active.effective_from = Date::from_calendar_date(2021, time::Month::January, 1).ok();
+        active.effective_to = None;
+        let active_result = workspace.import_document(&active).unwrap();
+
+        let mut future = active.clone();
+        future.external_version_id = Some("civil-future".into());
+        future.effective_from = Date::from_calendar_date(2030, time::Month::January, 1).ok();
+        workspace.import_document(&future).unwrap();
+
+        let mut repealed = active.clone();
+        repealed.external_version_id = Some("civil-repealed".into());
+        repealed.authority_status = AuthorityStatus::RepealedOrAmended;
+        workspace.import_document(&repealed).unwrap();
+
+        let mut unknown = active.clone();
+        unknown.external_version_id = Some("civil-unknown".into());
+        unknown.authority_status = AuthorityStatus::Unknown;
+        unknown.effective_from = None;
+        workspace.import_document(&unknown).unwrap();
+
+        let mut expired = active.clone();
+        expired.external_version_id = Some("civil-expired".into());
+        expired.effective_to =
+            Some(Date::from_calendar_date(2024, time::Month::December, 31).unwrap());
+        workspace.import_document(&expired).unwrap();
+
+        let as_of = Date::from_calendar_date(2026, time::Month::December, 18).unwrap();
+        workspace.rebuild_hybrid_index(&model).await.unwrap();
+
+        for query in [
+            "《中华人民共和国民法典》第五百六十三条",
+            "民法典 563 条",
+            "民 法 典 第五百六十三条",
+        ] {
+            let request = SearchRequest::new(query, 5, as_of);
+            let outcome = workspace.search(&request, &model).await.unwrap();
+            assert_eq!(outcome.hits[0].version_id, active_result.version_id);
+            assert!(
+                outcome.hits[0].exact_match,
+                "query {query:?} did not produce an exact hit; notices={:?}",
+                outcome.notices
+            );
+            assert_eq!(outcome.hits[0].lexical_rank, None);
+            assert_eq!(outcome.hits[0].dense_rank, None);
+        }
+
+        let all_request = SearchRequest::new("民法典第五百六十三条", 10, as_of)
+            .with_authority_filter(AuthorityFilter::IncludeAll);
+        let all = workspace.search(&all_request, &model).await.unwrap();
+        assert!(all.hits.len() >= 5);
+        assert!(all.hits.iter().all(|hit| hit.exact_match));
+        assert!(
+            all.notices
+                .iter()
+                .any(|notice| notice.contains("ambiguous"))
+        );
+
+        let missing_suffix = SearchRequest::new("民法典第五百六十三条之一", 5, as_of);
+        let missing = workspace.search(&missing_suffix, &model).await.unwrap();
+        assert!(!missing.hits.iter().any(|hit| hit.exact_match));
+        assert!(
+            missing
+                .notices
+                .iter()
+                .any(|notice| notice.contains("article was not found"))
+        );
+
+        let hybrid = workspace
+            .search_hybrid(&SearchRequest::new("合同解除", 20, as_of), &model)
+            .await
+            .unwrap();
+        assert_ne!(hybrid.hits.len(), 0);
+        assert!(
+            hybrid
+                .hits
+                .iter()
+                .all(|hit| hit.version_id == active_result.version_id)
         );
     }
 }

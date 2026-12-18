@@ -5,9 +5,11 @@ use std::path::{Path, PathBuf};
 
 use clap::{Parser, Subcommand, ValueEnum};
 use lawkb_app::{
-    AnswerEvent, AnswerRequest, AuthorityStatus, ChatCompletionClient, ConsentGrant, KbApp,
-    ModelProfile, NewDocument, SourceKind,
+    AnswerEvent, AnswerRequest, AuthorityFilter, AuthorityStatus, ChatCompletionClient,
+    ConsentGrant, KbApp, ModelProfile, NewDocument, SearchRequest, SourceKind,
 };
+use time::Date;
+use time::format_description::well_known::Iso8601;
 
 #[derive(Debug, Parser)]
 #[command(name = "lawkb", version, about = "Offline legal knowledge base")]
@@ -41,6 +43,12 @@ enum Command {
         /// Explicitly use the engine's small built-in parser instead of lawkb-worker.
         #[arg(long)]
         inline_parser: bool,
+        /// First date on which this version applies, in YYYY-MM-DD form.
+        #[arg(long)]
+        effective_from: Option<String>,
+        /// Last date on which this version applies, in YYYY-MM-DD form.
+        #[arg(long)]
+        effective_to: Option<String>,
     },
     /// Build, inspect, or verify the local hybrid index.
     Index {
@@ -56,6 +64,12 @@ enum Command {
         json: bool,
         #[arg(long)]
         explain: bool,
+        /// Restrict by authority status and effective dates; defaults to effective-only.
+        #[arg(long, value_enum, default_value = "effective")]
+        authority: AuthorityFilterArg,
+        /// Evaluate applicability on this date (YYYY-MM-DD); defaults to today.
+        #[arg(long)]
+        as_of: Option<String>,
     },
     /// Show one authoritative block.
     Show {
@@ -126,6 +140,21 @@ enum AuthorityStatusArg {
     Conflicting,
 }
 
+#[derive(Clone, Copy, Debug, ValueEnum)]
+enum AuthorityFilterArg {
+    Effective,
+    All,
+}
+
+impl From<AuthorityFilterArg> for AuthorityFilter {
+    fn from(value: AuthorityFilterArg) -> Self {
+        match value {
+            AuthorityFilterArg::Effective => Self::EffectiveOnly,
+            AuthorityFilterArg::All => Self::IncludeAll,
+        }
+    }
+}
+
 impl From<AuthorityStatusArg> for AuthorityStatus {
     fn from(value: AuthorityStatusArg) -> Self {
         match value {
@@ -169,6 +198,8 @@ async fn run(cli: Cli) -> Result<(), Box<dyn Error>> {
             source_url,
             status,
             inline_parser,
+            effective_from,
+            effective_to,
         } => {
             let format = format_for(&file)?;
             let text = fs::read_to_string(&file)?;
@@ -183,6 +214,8 @@ async fn run(cli: Cli) -> Result<(), Box<dyn Error>> {
                 format,
                 parser_version: "lawkb-text-parser-v1".into(),
                 authority_status: status.into(),
+                effective_from: effective_from.as_deref().map(parse_cli_date).transpose()?,
+                effective_to: effective_to.as_deref().map(parse_cli_date).transpose()?,
             };
             let result = if inline_parser {
                 app.import(&document)?
@@ -206,8 +239,17 @@ async fn run(cli: Cli) -> Result<(), Box<dyn Error>> {
             limit,
             json,
             explain,
+            authority,
+            as_of,
         } => {
-            let outcome = app.search_now(&query, limit).await?;
+            let as_of = as_of
+                .as_deref()
+                .map(parse_cli_date)
+                .transpose()?
+                .unwrap_or_else(|| time::OffsetDateTime::now_utc().date());
+            let request =
+                SearchRequest::new(query, limit, as_of).with_authority_filter(authority.into());
+            let outcome = app.search(&request).await?;
             if json {
                 println!("{}", serde_json::to_string_pretty(&outcome)?);
             } else {
@@ -320,6 +362,11 @@ fn default_title(path: &Path) -> String {
         .to_owned()
 }
 
+fn parse_cli_date(value: &str) -> Result<Date, Box<dyn Error>> {
+    Date::parse(value, &Iso8601::DEFAULT)
+        .map_err(|error| format!("invalid date {value:?}; expected YYYY-MM-DD: {error}").into())
+}
+
 fn print_search(outcome: &lawkb_app::SearchOutcome, explain: bool) {
     println!(
         "mode={:?} generation={} pending={}",
@@ -329,6 +376,9 @@ fn print_search(outcome: &lawkb_app::SearchOutcome, explain: bool) {
             .map_or_else(|| "-".into(), |value| value.to_string()),
         outcome.pending_index
     );
+    for notice in &outcome.notices {
+        println!("notice: {notice}");
+    }
     for (index, hit) in outcome.hits.iter().enumerate() {
         println!("{}. {} [{}]", index + 1, hit.title, hit.block_id);
         println!("   {}", hit.excerpt.replace('\n', " "));

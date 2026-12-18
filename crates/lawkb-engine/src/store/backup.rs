@@ -554,6 +554,10 @@ mod tests {
             format: "text/plain".into(),
             parser_version: "plain-v1".into(),
             authority_status: AuthorityStatus::Effective,
+            effective_from: Some(
+                time::Date::from_calendar_date(2020, time::Month::January, 1).unwrap(),
+            ),
+            effective_to: None,
         }
     }
 
@@ -577,7 +581,10 @@ mod tests {
         assert!(!backup_dir.join("models").exists());
 
         let restored = restore(&backup_dir, &restore_dir).unwrap();
-        assert_eq!(restored.schema_version, 1);
+        assert_eq!(
+            restored.schema_version,
+            u32::try_from(crate::store::SCHEMA_VERSION).unwrap()
+        );
         assert_eq!(restored.library_revision, revision);
         assert!(restored.needs_index_rebuild);
         drop(workspace);

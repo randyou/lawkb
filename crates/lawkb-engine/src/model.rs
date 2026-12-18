@@ -112,6 +112,15 @@ impl AuthorityStatus {
 pub enum RetrievalMode {
     Hybrid,
     LexicalOnly,
+    ExactOnly,
+}
+
+#[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AuthorityFilter {
+    #[default]
+    EffectiveOnly,
+    IncludeAll,
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
@@ -139,6 +148,7 @@ pub struct SearchRequest {
     pub query: String,
     pub limit: usize,
     pub as_of: Date,
+    pub authority_filter: AuthorityFilter,
 }
 
 impl SearchRequest {
@@ -148,7 +158,14 @@ impl SearchRequest {
             query: query.into(),
             limit: limit.clamp(1, 100),
             as_of,
+            authority_filter: AuthorityFilter::EffectiveOnly,
         }
+    }
+
+    #[must_use]
+    pub const fn with_authority_filter(mut self, filter: AuthorityFilter) -> Self {
+        self.authority_filter = filter;
+        self
     }
 }
 
@@ -157,12 +174,15 @@ pub struct SearchHit {
     pub block_id: BlockRevisionId,
     pub legal_unit_id: Option<LegalUnitId>,
     pub version_id: LegalVersionId,
-    pub generation_id: GenerationId,
+    pub generation_id: Option<GenerationId>,
     pub title: String,
     pub excerpt: String,
     pub excerpt_highlight: Option<String>,
     pub source_kind: SourceKind,
     pub source_url: Option<String>,
+    pub authority_status: AuthorityStatus,
+    pub effective_from: Option<Date>,
+    pub effective_to: Option<Date>,
     pub exact_match: bool,
     pub lexical_rank: Option<usize>,
     pub dense_rank: Option<usize>,
@@ -200,6 +220,9 @@ pub struct StoredBlock {
     pub unit_key: Option<String>,
     pub source_url: Option<String>,
     pub parser_version: String,
+    pub authority_status: AuthorityStatus,
+    pub effective_from: Option<Date>,
+    pub effective_to: Option<Date>,
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
@@ -213,6 +236,8 @@ pub struct NewDocument {
     pub format: String,
     pub parser_version: String,
     pub authority_status: AuthorityStatus,
+    pub effective_from: Option<Date>,
+    pub effective_to: Option<Date>,
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
