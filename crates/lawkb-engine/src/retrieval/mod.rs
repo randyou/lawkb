@@ -1,7 +1,12 @@
 pub mod embedding;
+pub mod embedding_manifest;
 mod lancedb;
 
 pub use embedding::{EmbeddingError, EmbeddingModel, LocalHashEmbedding};
+pub use embedding_manifest::{
+    EMBEDDING_MANIFEST_FILE, EMBEDDING_MANIFEST_VERSION, EmbeddingModelFile,
+    EmbeddingModelManifest, EmbeddingPackError, VerifiedEmbeddingPack,
+};
 
 #[allow(unused_imports)]
 pub(crate) use lancedb::TableProbe;
