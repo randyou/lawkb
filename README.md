@@ -8,11 +8,12 @@ Working on `main`:
 
 - SQLite authority store with versioned identities, immutable object storage, deterministic IDs, import idempotency, and source-conflict preservation.
 - LanceDB Embedded hybrid retrieval with BM25 (`ngram` tokenizer), vector retrieval, built-in RRF fusion, deterministic tie-breaking, and generation activation/retirement.
-- Rust CLI for `init`, `import`, `index rebuild|status|verify`, hybrid `search --explain`, and `show`.
+- Rust CLI for `init`, managed-worker `import`, `index rebuild|status|verify`, hybrid or effective-only `search --explain`, `show`, `ask`, and verified `backup create|restore`.
 - Consent-gated `ask` flow in `lawkb-app`/`lawkb-cli`, backed by the safe OpenAI-compatible HTTP/SSE adapter in `lawkb-llm`. Calls require an explicit `--consent-remote`; evidence is sent as untrusted quoted material; only retrieved evidence IDs are retained in final citations.
 - Immutable note revisions, stable legal-unit anchors, quote disambiguation, tombstones, restore, and object-GC protection in `lawkb-engine`.
 - Authority-only backup directories with SQLite snapshot, referenced object hashes, strict restore validation, and forced post-restore index rebuild.
-- Isolated worker protocol and offline plain-text/Markdown parser in `lawkb-worker`. Import still uses the engine's simple text parser; worker integration is pending.
+- Managed `lawkb-worker` subprocess parsing with timeout, cancellation, crash recovery, and no partial SQLite imports on failure.
+- Exact legal-name/article lookup with numeric normalization, ambiguity reporting, `as_of`, and authority/effective-date filtering. Missing dates and unknown/conflicting status never count as effective.
 - Synthetic legal evaluation fixtures and a standard-library Python evaluator in `tests/fixtures` and `tools/eval.py`.
 
 Important limits:
@@ -31,10 +32,12 @@ lawkb --workspace .tmp/demo init
 lawkb --workspace .tmp/demo import .tmp/smoke-labor.md `
   --kind regulation `
   --external-version-id labor-v1 `
-  --status effective
+  --status effective `
+  --effective-from 2020-01-01 `
+  --effective-to 2099-12-31
 lawkb --workspace .tmp/demo index rebuild
-lawkb --workspace .tmp/demo search "劳动合同解除 经济补偿" --explain
-lawkb --workspace .tmp/demo search "劳动合同解除 经济补偿" --json
+lawkb --workspace .tmp/demo search "劳动合同解除 经济补偿" --authority effective --as-of 2026-12-18 --explain
+lawkb --workspace .tmp/demo search "劳动合同解除 经济补偿" --authority all --json
 
 lawkb --workspace .tmp/demo backup create --output .tmp/demo-backup
 lawkb --workspace .tmp/demo-restored backup restore --backup .tmp/demo-backup
@@ -65,7 +68,8 @@ lawkb --workspace .tmp/demo ask "劳动合同解除后是否应当支付经济�
 cargo test -p lawkb-engine --lib
 cargo test -p lawkb-llm
 cargo test -p lawkb-worker
-cargo clippy -p lawkb-engine --all-targets -- -D warnings
+cargo test --workspace --offline
+cargo clippy --workspace --all-targets --offline -- -D warnings
 python -m unittest discover -s tools -p "test_*.py" -v
 ```
 

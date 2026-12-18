@@ -5,6 +5,26 @@ Spec: [最小个人法律知识库架构设计 v0.2](../docs/architecture/minima
 
 > 约定：路径是实施时的建议位置，不是已存在代码。每个任务由一个 owner 在独立 worktree 完成；共享清单、公共枚举和 migration registry 由 Integrator 合并。任务关闭前必须勾选验收与验证项。
 
+## Current Implementation Status
+
+已合并并在 `main` 验证的主干能力：
+
+- Foundation contracts、SQLite authority workspace、对象哈希存储和幂等导入。
+- LanceDB BM25 + 向量 + RRF、索引 generation 发布/退役与 explain。
+- `lawkb-cli`：init/import/index/search/show/ask/backup，含精确条号与 `as_of`/效力过滤。
+- 安全 OpenAI-compatible 流式适配器与显式同意的证据回答流程。
+- notes/tombstones/restore/object-GC 基础协议。
+- worker JSONL 协议、取消/恢复、parser，以及 CLI 默认经 managed worker 导入。
+- authority-only 备份、严格恢复校验和恢复后强制重建索引。
+- 合成评测夹具与 Python 标准库指标工具。
+
+仍未关闭：
+
+- GPUI 可运行构建在 `feature/desktop-gpui`；headless presenter 测试通过，但当前机器缺少 Windows SDK shader compiler，尚未合并。
+- 最终本地语义嵌入模型/许可/离线资源包尚未冻结；当前为离线 hashing baseline。
+- 真实法律语料的 BM25/dense/RRF 验收 benchmark、PDF/OCR、来源授权同步和完整崩溃/租约故障注入。
+- Cargo.toml 中各任务的细粒度验收项尚未全部回勾；以集成测试和本状态摘要为准，后续关闭任务时再逐项勾选。
+
 ## Ordered Index
 
 - [ ] FND-01 工程骨架与依赖方向检查
