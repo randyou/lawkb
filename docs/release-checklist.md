@@ -1,0 +1,115 @@
+# Release and Offline Packaging Checklist
+
+This checklist separates what is verified in the repository from what a signed
+distribution must still prove. It must not be used to claim that an unverified
+platform or model is shipped.
+
+## 1. Source and CI Gates
+
+Run from a clean checkout of the release tag:
+
+```powershell
+cargo fmt --all -- --check
+python tools/check_dependency_directions.py
+cargo test --workspace --offline
+cargo clippy --workspace --all-targets --offline -- -D warnings
+python -m unittest discover -s tools -p "test_*.py" -v
+```
+
+The core CI workflow performs these checks on Linux. A green local Windows run
+does not replace observing that workflow result.
+
+## 2. Release Inventory
+
+`release/manifest.dev.json` is an auditable development inventory, not a signed
+artifact manifest.
+
+```powershell
+python tools/check_release_manifest.py release/manifest.dev.json --mode development
+```
+
+Development mode intentionally reports unresolved items as warnings. Release
+mode is fail-closed:
+
+```powershell
+python tools/check_release_manifest.py release/manifest.dev.json --mode release
+```
+
+The current example is expected to fail release mode because the production
+embedding pack and Linux/macOS validation remain unresolved. Before a real
+release:
+
+1. replace `artifact: null` with packaged relative paths, sizes, and SHA-256;
+2. mark only tested platforms `verified` and attach evidence;
+3. freeze the embedding model/runtime/license and remove the blocking
+   `production-embedding-model-pack` entry;
+4. include dictionary/parser/runtime files required by that model;
+5. keep optional embedded generation separate if it is not part of the package;
+6. run `--mode release` successfully against a staging release directory.
+
+Model weights, dictionaries, native libraries, and binaries are not stored in
+Git. They must be versioned and checksummed as release inputs.
+
+## 3. Build and Package
+
+- CLI: build `lawkb-cli` and `lawkb-worker` for the target.
+- Desktop: build `lawkb-desktop --features gpui-ui`.
+- Windows shaders: expose FXC-compatible DXC as `GPUI_FXC_PATH`; an ordinary
+  `PATH` entry alone is insufficient because the upstream build script does not
+  search `PATH`.
+- Linux: capture a clean build and GPUI startup on a supported Wayland/X11 +
+  Vulkan target.
+- macOS: capture a clean build, app bundle, signing/notarization, and startup.
+- Confirm the installed CLI can locate `lawkb-worker` through an adjacent
+  binary or `LAWKB_WORKER_BIN`.
+- Scan licenses, produce an SBOM, and sign binaries and the installer.
+
+The repository currently has no production installer, auto-updater, signing
+key, or notarization pipeline.
+
+## 4. Offline Acceptance
+
+On each claimed platform, disconnect networking and verify:
+
+1. initialize a workspace;
+2. import `.md`/`.txt` through the adjacent worker;
+3. build and search an index;
+4. open results and read original objects;
+5. create/edit a note and show its anchor/review state;
+6. create and restore an authority backup into a new directory;
+7. rebuild the index after restore;
+8. start the desktop app and exercise import/search/read/backup;
+9. verify no implicit model download occurs.
+
+The current default hybrid uses `local-hash-char-ngram-v1`. Passing pipeline
+tests does not establish that this baseline has adequate semantic retrieval
+quality.
+
+## 5. Optional Model Resources
+
+- Embedding packs follow `docs/embedding-model.md`; file hashes, license,
+  dimension, preprocessing, and runtime must be fixed.
+- Embedded GGUF packs follow `docs/embedded-model.md`.
+- `embedded-llama` is default-off and has not yet been built with
+  `libclang.dll`/a real model in the current environment.
+- Keys are stored in the OS credential store or environment variables, not in
+  workspace backup/manifests.
+
+## 6. Upgrade, Rollback, and Incident Response
+
+Before upgrading, create an authority backup. Never use a raw directory copy
+while import or index work is running.
+
+If a new binary cannot open or migrate a workspace:
+
+1. stop the app and any worker;
+2. preserve the failed workspace and migration logs;
+3. restore the pre-upgrade authority backup into a new directory;
+4. open the restored directory and rebuild the derived index;
+5. do not downgrade the SQLite database in place or delete authoritative
+   objects.
+
+If retrieval is unavailable, keep authority browsing available. Do not present
+dense-only neighbours as sufficient evidence. An index failure must remain
+`pending` or `failed`; use recovery/cleanup only on non-active generations.
+
