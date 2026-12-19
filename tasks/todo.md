@@ -7,11 +7,11 @@ Spec: [最小个人法律知识库架构设计 v0.2](../docs/architecture/minima
 
 ## Audit Snapshot — 2026-12-19
 
-审计基线：`main` / `d5804c6`（包含拒答 v2、可配置策略资源，以及第十七波 Windows x64 自签名/BGE 本地验收包）。
+审计基线：`main` / `5147c2f`（包含拒答 v2、可配置策略资源、Windows x64 自签名/BGE 验收包，以及第十七波后的 GUI 子系统启动修复）。
 状态图例：`[x]` 当前 v0.1 基线完成；`[~]` 部分完成；`[ ]` 尚未开始。  
 此矩阵是任务总体状态；下面卡片中原始验收复选框用于记录完整验收细节，不替代本审计结论。
 
-### 累计新增证据（截至第十七波，2026-12-19）
+### 累计新增证据（截至第十八波，2026-12-19）
 
 - **故障验收**：新增 6 个真实子进程/崩溃/租约场景，`lawkb-engine` 39 个测试通过；见 `reports/acceptance/fault-acceptance.md`。
 - **语料导入**：新增 `lawkb import-corpus`，可选导入用户本地 `china-laws` Markdown/frontmatter 树并整批只发布一次索引；未打包上游法规全文，并记录上游两层授权边界；见 `docs/china-laws-corpus-import.md`。
@@ -36,7 +36,7 @@ Spec: [最小个人法律知识库架构设计 v0.2](../docs/architecture/minima
 - **Release-profile BGE 常驻 worker**：在 Windows x86_64 上构建 release worker/example，三次独立冷工作区、每次 5 法/465 块/160 warm samples；三次中位 P50 `116.328ms`、P95 `314.224ms`、P99 `441.241ms`，P95 范围 `237.680–479.362ms`，cold index 中位 `19.238s`。相较 debug 基线中位 P50 降约 51%、P95 降约 14%，但 P99 高约 5% 且尾部随主机活动波动；报告没有把最佳一轮当保证。仍是一台 Windows 主机、5 法小集、CLI/应用门面近似，不含 GPUI 渲染、RAM 或三平台 P95；见 `reports/acceptance/desktop-steady-bge-release.md`。
 - **拒答策略 v2 与新独立冻结 holdout**：只在 tuning/development 与新增对抗开发探针上设计分层证据门：未解析法名/条号、纯泛词、辖区和极性冲突先 fail-closed；校准 dense 高置信可放行，边界 dense 需强文本支持，lexical-only/未校准路径需确定性显著文本证据。规则冻结后新取 12 部与旧 5/10 法不重叠的有效国家法律、1416 块、36 查询（24 可回答、12 对抗/无答案）并只运行一次：Hash `24/24` 可回答 sufficient、`12/12` 安全拒绝、MRR `0.861111`、Hit@5 `0.958333`；BGE `24/24`、`12/12`、MRR `0.888889`、Hit@5 `1.0`、过滤违规 `0`。安全拒绝继续保留候选供人工检查而阻断生成，strict empty 仍为 `0/12`；旧十法 holdout 的 v1 失败只作历史动机，未用于调参或重跑；见 `reports/eval/china-laws-refusal-v2-holdout-summary.md`。
 - **可配置拒答调优（app 发布资源）**：拒答 v2 的阈值、margin、覆盖率、标题规则、泛词/停用词、辖区别名与极性词表统一外置到 `config/evidence-policy.json`；内置默认与该文件同源，避免双重维护。配置使用严格 schema/边界/重复项校验，默认指纹为 `sha256:ac5d921d943ebacc142c22928b3a48b5e109159469de82616097e5e31e8f791c`；显式 `--evidence-policy`/`LAWKB_EVIDENCE_POLICY`、可执行文件旁或包内 `config/evidence-policy.json` 可运行期覆盖，非法/缺失的显式文件 fail-closed，外部来源在搜索 notices 记录 id/指纹/路径。策略只影响证据门，不改变索引 generation；dense 阈值覆盖只对已校准模型生效，hash 不能被配置伪装成 calibrated。便携包将配置列为 required `configuration` component 并校验大小/SHA-256，升级整包替换；它不是用户设置，桌面不热监听但重启即可生效。117 项 Rust、48 项 Python、GPUI check、fmt/clippy、Windows 打包与显式/包内/非法配置 smoke 通过；未重复运行已观察过的 frozen holdout；见 `docs/evidence-policy-config.md`。
-- **Windows x64 自签名语义验收包**：本地 release 构建 CLI、`fastembed-embeddings` worker、GPUI desktop，打包真实 BGE-small ONNX（94,781,076 bytes）与 ONNX Runtime 1.31.0（17,253,176 bytes），worker 由脚本按资源启用 fastembed；CLI/桌面会自动发现包内 `models/embedding`，显式参数/环境仍优先。`0.1.0-acceptance.1-windows-x64.zip` 为 314,006,003 bytes、SHA-256 `5a6afcada336a3c7f1a57e944cc307699046e0b15ef5bda4af278434ae4bae69`；PowerShell/Python 双 verifier、ZIP 重新解压校验、三份 Authenticode SHA-256 自签名、无环境变量自动 BGE 建索引/检索、备份恢复重建和桌面 8 秒启动烟测通过。证书为 `CN=LawKB Local Acceptance`、thumbprint `BAA5C6958FB91A275C27162334178B625E48080F`，未时间戳、链不受公共信任也不导出私钥；仍是本地验收包，不是正式 CA 签名发行版；见 `reports/acceptance/windows-x64-selfsigned-acceptance-0.1.0-acceptance.1.md`。
+- **Windows x64 自签名语义验收包（GUI 启动修复版）**：本地 release 构建 CLI、`fastembed-embeddings` worker、GPUI desktop，打包真实 BGE-small ONNX（94,781,076 bytes）与 ONNX Runtime 1.31.0（17,253,176 bytes），worker 由脚本按资源启用 fastembed；CLI/桌面会自动发现包内 `models/embedding`，显式参数/环境仍优先。首次验收发现 release desktop 被链接为 CUI 子系统并占用黑色 Windows Terminal；`72f1ec7` 将 Windows release 改为 `IMAGE_SUBSYSTEM_WINDOWS_GUI (2)` 并设置窗口标题。最终 ZIP 为 314,008,921 bytes、SHA-256 `f7a86b595ac1cc7ab3b7bc49419e9a5c39cbabf37dc9805c0e313904bc7bc257`；PE 子系统、PowerShell/Python 双 verifier、三份 Authenticode SHA-256 自签名、无环境变量自动 BGE 建索引/检索、备份恢复重建及修复版启动进程烟测通过。证书为 `CN=LawKB Local Acceptance`、thumbprint `BAA5C6958FB91A275C27162334178B625E48080F`，未时间戳、链不受公共信任也不导出私钥；仍待用户交互验收与正式 CA/安装器；见 `reports/acceptance/windows-x64-selfsigned-acceptance-0.1.0-acceptance.1.md`。
 
 本波交付的是 Windows 本地验收候选，不新增 roadmap 节点，也没有把任何部分完成节点整体上调为完成：拒答证据门槛、Windows release 性能和内置 BGE 自签名验收包已完成，但正式 Windows CA 签名/时间戳/安装器、桌面交互验收、Linux/macOS 包与 clean-machine 矩阵、文档布局/OCR、法律专家评审和最终资源许可仍未闭合。下一优先项等待用户在 Windows 实机验收后修正问题，再做安装器、正式签名与三平台总验收。
 
