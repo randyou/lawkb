@@ -136,7 +136,10 @@ cargo run -p lawkb-app --example retrieval_latency -- `
 
 It separates cold open/import/index timings from warm p50/p95/p99 retrieval
 latency and reports model fingerprints plus workspace/index sizes. The
-2026-12-19 Windows result and limits are in
+2026-12-19 Windows release-profile result (three runs, 160 warm samples each)
+and limits are in
+[`reports/acceptance/desktop-steady-bge-release.md`](../reports/acceptance/desktop-steady-bge-release.md).
+The earlier debug-profile baseline is in
 [`reports/acceptance/desktop-steady-bge.md`](../reports/acceptance/desktop-steady-bge.md).
 
 ## Real-Corpus Development and Frozen Acceptance Evaluation

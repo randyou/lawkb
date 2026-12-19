@@ -1,0 +1,230 @@
+{
+  "schema_version": 1,
+  "profile": "release",
+  "date": "2026-12-19",
+  "source_revision": "eec8db8a1c0baea06664394b026d3b26cf535013",
+  "environment": {
+    "os": "Windows 11 build 26100, x86_64",
+    "cpu": "Intel Core i9-12900H, 14 cores / 20 logical processors",
+    "memory_gib": 15.75,
+    "rustc": "1.100.0 (0ef1bc386 2026-11-09)",
+    "cargo": "1.100.0 (3acc79c0f 2026-11-05)"
+  },
+  "artifacts": {
+    "worker": {
+      "profile": "release",
+      "features": [
+        "fastembed-embeddings"
+      ],
+      "bytes": 12512510,
+      "sha256": "4a042e8519cee14f0b8175c7f3753823ce8748e70c1d6f21baeb0138f749f1d7"
+    },
+    "benchmark_example": {
+      "profile": "release",
+      "bytes": 390579100,
+      "sha256": "9eea0e9f4e8b5e840b334fe751ea67a7c9fbb4d8b3a2af702bc9904151d4a53b"
+    },
+    "embedding_model": {
+      "id": "BAAI/bge-small-zh-v1.5",
+      "version": "1.0.0-qdrant-46fbe35f",
+      "file": "model.onnx",
+      "sha256": "1294ea4b6331115a353d81f96b85e8c8d7fdcc284453d5b2fab5b016230aad38"
+    },
+    "onnx_runtime": {
+      "version": "1.31.0",
+      "provider": "CPU",
+      "sha256": "0c42dc4e278f0968fdf9ebf1b1e54a74c657a9942e70803e453c91993451cf4c"
+    }
+  },
+  "benchmark": {
+    "documents": 5,
+    "blocks_created": 465,
+    "queries": 16,
+    "iterations": 10,
+    "warmup_passes": 2,
+    "warm_samples_per_run": 160,
+    "limit": 5,
+    "as_of": "2026-12-18",
+    "fresh_workspace_per_run": true
+  },
+  "configurations": {
+    "worker": "LAWKB_WORKER_BIN points to the pinned release fastembed worker",
+    "onnx_runtime": "ORT_DYLIB_PATH points to ONNX Runtime 1.31.0 C API DLL",
+    "embedding_pack": "pinned BAAI/bge-small-zh-v1.5 pack"
+  },
+  "runs": [
+    {
+      "schema_version": 1,
+      "workspace": "D:\\Workspace\\lawyer\\.tmp\\release-bge-run1",
+      "documents": 5,
+      "blocks_created": 465,
+      "queries": 16,
+      "iterations": 10,
+      "warmup_passes": 2,
+      "warm_samples": 160,
+      "limit": 5,
+      "open_ms": 2061.631,
+      "import_ms": 161.799,
+      "index_build_ms": 26905.871,
+      "first_query_ms": 118.182,
+      "warmup_ms": 6211.95,
+      "warm_p50_ms": 116.328,
+      "warm_p95_ms": 479.362,
+      "warm_p99_ms": 696.88,
+      "warm_min_ms": 56.493,
+      "warm_max_ms": 803.013,
+      "warm_p50_us": 116328,
+      "warm_p95_us": 479362,
+      "warm_p99_us": 696880,
+      "workspace_bytes": 6454092,
+      "index_bytes": 1467701,
+      "generation_id": "9dd61c1a-2273-58a2-9e91-d497912be7b0",
+      "embedding_fingerprint": "BAAI/bge-small-zh-v1.5@1.0.0-qdrant-46fbe35f:fastembed-8.0.0-ort-dynamic-cpu:aa8a96c766c6:512",
+      "tokenizer_fingerprint": "fastembed-tokenizer-json:48cea5d44424912a:512",
+      "configured_embedding": "BAAI/bge-small-zh-v1.5@1.0.0-qdrant-46fbe35f:fastembed-8.0.0-ort-dynamic-cpu:aa8a96c766c6:512",
+      "configured_tokenizer": "fastembed-tokenizer-json:48cea5d44424912a:512",
+      "total_hits": 800,
+      "sufficient_outcomes": 120,
+      "insufficient_outcomes": 40
+    },
+    {
+      "schema_version": 1,
+      "workspace": "D:\\Workspace\\lawyer\\.tmp\\release-bge-run2",
+      "documents": 5,
+      "blocks_created": 465,
+      "queries": 16,
+      "iterations": 10,
+      "warmup_passes": 2,
+      "warm_samples": 160,
+      "limit": 5,
+      "open_ms": 170.964,
+      "import_ms": 96.7,
+      "index_build_ms": 19238.232,
+      "first_query_ms": 544.413,
+      "warmup_ms": 5043.691,
+      "warm_p50_ms": 111.877,
+      "warm_p95_ms": 314.224,
+      "warm_p99_ms": 441.241,
+      "warm_min_ms": 58.018,
+      "warm_max_ms": 539.457,
+      "warm_p50_us": 111877,
+      "warm_p95_us": 314224,
+      "warm_p99_us": 441241,
+      "workspace_bytes": 6454093,
+      "index_bytes": 1467702,
+      "generation_id": "9dd61c1a-2273-58a2-9e91-d497912be7b0",
+      "embedding_fingerprint": "BAAI/bge-small-zh-v1.5@1.0.0-qdrant-46fbe35f:fastembed-8.0.0-ort-dynamic-cpu:aa8a96c766c6:512",
+      "tokenizer_fingerprint": "fastembed-tokenizer-json:48cea5d44424912a:512",
+      "configured_embedding": "BAAI/bge-small-zh-v1.5@1.0.0-qdrant-46fbe35f:fastembed-8.0.0-ort-dynamic-cpu:aa8a96c766c6:512",
+      "configured_tokenizer": "fastembed-tokenizer-json:48cea5d44424912a:512",
+      "total_hits": 800,
+      "sufficient_outcomes": 120,
+      "insufficient_outcomes": 40
+    },
+    {
+      "schema_version": 1,
+      "workspace": "D:\\Workspace\\lawyer\\.tmp\\release-bge-run3",
+      "documents": 5,
+      "blocks_created": 465,
+      "queries": 16,
+      "iterations": 10,
+      "warmup_passes": 2,
+      "warm_samples": 160,
+      "limit": 5,
+      "open_ms": 191.356,
+      "import_ms": 114.306,
+      "index_build_ms": 17188.776,
+      "first_query_ms": 74.222,
+      "warmup_ms": 4127.288,
+      "warm_p50_ms": 122.525,
+      "warm_p95_ms": 237.68,
+      "warm_p99_ms": 374.169,
+      "warm_min_ms": 44.68,
+      "warm_max_ms": 380.751,
+      "warm_p50_us": 122525,
+      "warm_p95_us": 237680,
+      "warm_p99_us": 374169,
+      "workspace_bytes": 6454093,
+      "index_bytes": 1467702,
+      "generation_id": "9dd61c1a-2273-58a2-9e91-d497912be7b0",
+      "embedding_fingerprint": "BAAI/bge-small-zh-v1.5@1.0.0-qdrant-46fbe35f:fastembed-8.0.0-ort-dynamic-cpu:aa8a96c766c6:512",
+      "tokenizer_fingerprint": "fastembed-tokenizer-json:48cea5d44424912a:512",
+      "configured_embedding": "BAAI/bge-small-zh-v1.5@1.0.0-qdrant-46fbe35f:fastembed-8.0.0-ort-dynamic-cpu:aa8a96c766c6:512",
+      "configured_tokenizer": "fastembed-tokenizer-json:48cea5d44424912a:512",
+      "total_hits": 800,
+      "sufficient_outcomes": 120,
+      "insufficient_outcomes": 40
+    }
+  ],
+  "summary": {
+    "aggregation": "median and range of the three per-run summary metrics; warm samples are not pooled",
+    "open_ms": {
+      "median": 191.356,
+      "min": 170.964,
+      "max": 2061.631
+    },
+    "import_ms": {
+      "median": 114.306,
+      "min": 96.7,
+      "max": 161.799
+    },
+    "index_build_ms": {
+      "median": 19238.232,
+      "min": 17188.776,
+      "max": 26905.871
+    },
+    "first_query_ms": {
+      "median": 118.182,
+      "min": 74.222,
+      "max": 544.413
+    },
+    "warmup_ms": {
+      "median": 5043.691,
+      "min": 4127.288,
+      "max": 6211.95
+    },
+    "warm_p50_ms": {
+      "median": 116.328,
+      "min": 111.877,
+      "max": 122.525
+    },
+    "warm_p95_ms": {
+      "median": 314.224,
+      "min": 237.68,
+      "max": 479.362
+    },
+    "warm_p99_ms": {
+      "median": 441.241,
+      "min": 374.169,
+      "max": 696.88
+    },
+    "warm_min_ms": {
+      "median": 56.493,
+      "min": 44.68,
+      "max": 58.018
+    },
+    "warm_max_ms": {
+      "median": 539.457,
+      "min": 380.751,
+      "max": 803.013
+    },
+    "workspace_bytes": {
+      "median": 6454093,
+      "min": 6454092,
+      "max": 6454093
+    },
+    "index_bytes": {
+      "median": 1467702,
+      "min": 1467701,
+      "max": 1467702
+    }
+  },
+  "invariants_across_runs": {
+    "generation_id": "9dd61c1a-2273-58a2-9e91-d497912be7b0",
+    "embedding_fingerprint": "BAAI/bge-small-zh-v1.5@1.0.0-qdrant-46fbe35f:fastembed-8.0.0-ort-dynamic-cpu:aa8a96c766c6:512",
+    "tokenizer_fingerprint": "fastembed-tokenizer-json:48cea5d44424912a:512",
+    "total_hits_per_run": 800,
+    "sufficient_outcomes_per_run": 120,
+    "insufficient_outcomes_per_run": 40
+  }
+}
