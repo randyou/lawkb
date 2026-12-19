@@ -1,0 +1,55 @@
+{
+  "schema_version": 1,
+  "kind": "development-smoke",
+  "upstream_repository": "https://github.com/whthomas/china-laws",
+  "upstream_revision": "2b6c33a75773795d9f6201bb90894bdbce1d872e",
+  "data_bundled": false,
+  "license_note": "Upstream scripts and documentation are MIT; legal-text data is outside that grant and is supplied locally by the operator.",
+  "query_file": "queries.jsonl",
+  "query_file_sha256": "a29c9405d467202883e655eb1dfa758d9aacd3b15388ee70ba1fba48d8ac7066",
+  "query_count": 42,
+  "query_split": "tuning",
+  "selection_note": "Development-only laws and project-authored labels for designing refusal-v3; not frozen release acceptance evidence.",
+  "files": [
+    {
+      "path": "法律/中华人民共和国企业破产法.md",
+      "size": 48680,
+      "sha256": "3a2f99a017bb2f05ea5b5837b6dd066861845728eed3ce0895e2603990b8203a"
+    },
+    {
+      "path": "法律/中华人民共和国反垄断法.md",
+      "size": 26048,
+      "sha256": "94b3f4f8a2f3622ebb1c594bcc70f10391034d753cc997964419577faf46b374"
+    },
+    {
+      "path": "法律/中华人民共和国商业银行法.md",
+      "size": 32572,
+      "sha256": "4da8f4ee18a77c1041567e6bdcb77d5daaed799893ca59e227cf7b30e2dd37e7"
+    },
+    {
+      "path": "法律/中华人民共和国商标法.md",
+      "size": 36328,
+      "sha256": "c4779c31f76aed8427d9fa28d03e1734902404b0591c17c556dae60ce3bc5e6b"
+    },
+    {
+      "path": "法律/中华人民共和国家庭教育促进法.md",
+      "size": 18835,
+      "sha256": "28ae4a034caf92a3d1059a8843e5587b8a1025dae3b34e1f7f62469b93f2558f"
+    },
+    {
+      "path": "法律/中华人民共和国政府采购法.md",
+      "size": 30090,
+      "sha256": "38134e01eda6011aca562cec94d18bd8c207f7bbd0aa2bbd9ce9521e0eb9209b"
+    },
+    {
+      "path": "法律/中华人民共和国森林法.md",
+      "size": 32022,
+      "sha256": "600ae31e3b910464af647eff6e0ae779a3f9c94a731e393c12d71a7d38eeb8b1"
+    },
+    {
+      "path": "法律/中华人民共和国矿产资源法（2024）.md",
+      "size": 35584,
+      "sha256": "bd4d8965ea85dc9d79231a4c2313d78792a5fb9a977c53eb45d420ce7a68dfce"
+    }
+  ]
+}

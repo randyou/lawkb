@@ -1274,6 +1274,7 @@ enum EvidenceReason {
     UnresolvedLegalReference,
     GenericQuery,
     JurisdictionMismatch,
+    ImpossibleScenario,
     PolarityMismatch,
 }
 
@@ -1418,7 +1419,14 @@ fn assess_evidence_with_policy(
     query: &str,
     policy: &EvidencePolicy,
 ) -> EvidenceDecision {
-    if hits.iter().any(|hit| hit.exact_match) {
+    let dense_anchor_similarity = dense_anchor_hint.or_else(|| {
+        hits.iter()
+            .filter(|hit| hit.dense_rank == Some(1))
+            .filter_map(|hit| hit.dense_similarity)
+            .max_by(f64::total_cmp)
+    });
+    let impossible_scenario = impossible_scenario_is_claimed(query, policy);
+    if !impossible_scenario && hits.iter().any(|hit| hit.exact_match) {
         return EvidenceDecision {
             status: EvidenceStatus::Sufficient,
             reason: EvidenceReason::ExactMatch,
@@ -1427,12 +1435,6 @@ fn assess_evidence_with_policy(
             overlap: None,
         };
     }
-    let dense_anchor_similarity = dense_anchor_hint.or_else(|| {
-        hits.iter()
-            .filter(|hit| hit.dense_rank == Some(1))
-            .filter_map(|hit| hit.dense_similarity)
-            .max_by(f64::total_cmp)
-    });
     if hits.is_empty() {
         return EvidenceDecision {
             status: EvidenceStatus::Insufficient,
@@ -1464,6 +1466,15 @@ fn assess_evidence_with_policy(
         return EvidenceDecision {
             status: EvidenceStatus::Insufficient,
             reason: EvidenceReason::UnresolvedLegalReference,
+            dense_anchor_similarity,
+            threshold,
+            overlap: None,
+        };
+    }
+    if impossible_scenario {
+        return EvidenceDecision {
+            status: EvidenceStatus::Insufficient,
+            reason: EvidenceReason::ImpossibleScenario,
             dense_anchor_similarity,
             threshold,
             overlap: None,
@@ -2097,6 +2108,15 @@ fn jurisdiction_evidence_is_missing(
     })
 }
 
+fn impossible_scenario_is_claimed(query: &str, policy: &EvidencePolicy) -> bool {
+    let lower = query.to_lowercase();
+    policy
+        .lexicons
+        .impossible_scenario_cues
+        .iter()
+        .any(|cue| lower.contains(cue))
+}
+
 fn jurisdiction_hit_matches(hit: &SearchHit, code: &str, aliases: &[String]) -> bool {
     let metadata_matches = hit
         .jurisdiction
@@ -2343,6 +2363,11 @@ fn push_evidence_notice(
         EvidenceReason::JurisdictionMismatch => {
             "insufficient evidence: query names a jurisdiction that retrieved evidence does \
              not support"
+                .into()
+        }
+        EvidenceReason::ImpossibleScenario => {
+            "insufficient evidence: query describes an impossible, extraterrestrial, or fictional \
+             scenario that the legal corpus cannot support"
                 .into()
         }
         EvidenceReason::PolarityMismatch => {
@@ -3186,7 +3211,7 @@ mod tests {
             "火星土地登记需要哪些地球法律文件",
         );
         assert_eq!(rejected.status, EvidenceStatus::Insufficient);
-        assert_eq!(rejected.reason, EvidenceReason::DenseBelowThreshold);
+        assert_eq!(rejected.reason, EvidenceReason::ImpossibleScenario);
         assert!(
             !rejected
                 .overlap
@@ -3297,6 +3322,48 @@ mod tests {
             "California notice period",
         );
         assert_eq!(matched.status, EvidenceStatus::Sufficient);
+    }
+
+    #[test]
+    fn impossible_scenarios_fail_closed_even_with_exact_or_dense_support() {
+        let mut exact = evidence_hit(true, None, None, None);
+        exact.document_title = "中华人民共和国安全生产法".into();
+        exact.title = "第四条 生产经营单位必须遵守本法和其他有关安全生产的法律、法规。".into();
+        exact.excerpt = exact.title.clone();
+        let decision = assess_evidence_with_anchor(
+            &[exact],
+            Some(0.605),
+            Some(0.96),
+            "安全生产法要求企业每周开展火星重力应急演练吗",
+        );
+        assert_eq!(decision.status, EvidenceStatus::Insufficient);
+        assert_eq!(decision.reason, EvidenceReason::ImpossibleScenario);
+
+        let mut dense = evidence_hit(false, None, Some(1), Some(0.96));
+        dense.document_title = "中华人民共和国疫苗管理法".into();
+        dense.title = "疫苗追溯制度".into();
+        dense.excerpt = "国家实行疫苗全程电子追溯制度。".into();
+        let decision = assess_evidence_with_anchor(
+            &[dense],
+            Some(0.605),
+            Some(0.96),
+            "火星殖民区疫苗追溯需要上传到哪个星际平台",
+        );
+        assert_eq!(decision.status, EvidenceStatus::Insufficient);
+        assert_eq!(decision.reason, EvidenceReason::ImpossibleScenario);
+
+        let mut lawful = evidence_hit(false, None, Some(1), Some(0.96));
+        lawful.document_title = "中华人民共和国疫苗管理法".into();
+        lawful.title = "疫苗追溯制度".into();
+        lawful.excerpt = "国家实行疫苗全程电子追溯制度。".into();
+        let accepted = assess_evidence_with_anchor(
+            &[lawful],
+            Some(0.605),
+            Some(0.96),
+            "疫苗追溯制度需要记录哪些信息",
+        );
+        assert_eq!(accepted.status, EvidenceStatus::Sufficient);
+        assert_ne!(accepted.reason, EvidenceReason::ImpossibleScenario);
     }
 
     #[test]
