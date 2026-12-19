@@ -30,6 +30,10 @@ jobs:
         run: python tools/check_dependency_directions.py
       - name: Release inventory (development)
         run: python tools/check_release_manifest.py release/manifest.dev.json --mode development
+      - name: Fetch locked SBOM inputs
+        run: cargo fetch --locked
+      - name: SBOM reproducibility
+        run: python tools/generate_sbom.py --check
       - name: Workspace tests
         run: cargo test --workspace
       - name: Workspace clippy
