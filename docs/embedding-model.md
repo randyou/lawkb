@@ -134,6 +134,30 @@ $env:LAWKB_EMBEDDING_PACK = "D:\LegalModels\bge-small-zh-v1.5"
 
 `--embedding-pack` takes precedence over the environment variable.
 
+## Persistent-worker benchmark
+
+The reusable example keeps one `KbApp`, one loaded worker, and one ONNX session
+for the full benchmark instead of paying CLI/model cold-start cost per query:
+
+```powershell
+$env:LAWKB_WORKER_BIN = "D:\path\to\fastembed-enabled\lawkb-worker.exe"
+$env:ORT_DYLIB_PATH = "D:\path\to\onnxruntime.dll"
+cargo run -p lawkb-app --example retrieval_latency -- `
+  --workspace .tmp\steady-benchmark `
+  --docs D:\LegalCorpora\sample\markdown `
+  --queries tests\fixtures\china-laws-acceptance-v1\queries.jsonl `
+  --embedding-pack D:\LegalModels\bge-small-zh-v1.5 `
+  --iterations 10 --warmup-passes 2 --limit 5 `
+  --as-of 2026-12-18
+```
+
+The command requires a fresh workspace and prints a JSON report containing
+cold open/import/index timings, first-query and warm p50/p95/p99 latency,
+workspace/index size, model fingerprints, and evidence-status counts. The
+2026-12-19 Windows result (`p50 239 ms`, `p95 366 ms`, 160 warm samples) and
+its limits are recorded in
+[desktop-steady-bge.md](../reports/acceptance/desktop-steady-bge.md).
+
 ## Worker behavior and limits
 
 - The app sends at most 32 input texts per worker job and batches them for
@@ -156,9 +180,9 @@ $env:LAWKB_EMBEDDING_PACK = "D:\LegalModels\bge-small-zh-v1.5"
 
 ## Remaining validation gates
 
-The selected pack still needs full acceptance-split quality measurements and
-P95 latency/disk/RAM measurements on the three target platforms. GPU execution
-providers, model download automation, model redistribution notices, and
-release packaging remain separate work; no model weights are bundled by this
-repository.
+Windows persistent-worker latency and disk measurements are captured above, but
+the selected pack still needs release-profile/RAM measurements and repeatable
+Windows/macOS/Linux results. GPU execution providers, model download
+automation, model redistribution notices, and final model packaging remain
+separate work; no model weights are bundled by this repository.
 
