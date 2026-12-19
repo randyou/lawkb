@@ -42,30 +42,31 @@ jobs:
             libxkbcommon-dev \
             libxkbcommon-x11-dev \
             pkg-config
-      - name: Locate Windows DXC
+      - name: Locate Windows FXC
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
           $candidates = @()
-          $command = Get-Command dxc.exe -ErrorAction SilentlyContinue
+          $command = Get-Command fxc.exe -ErrorAction SilentlyContinue
           if ($command) {
             $candidates += $command.Source
           }
           foreach ($root in @(
             "${env:ProgramFiles(x86)}\Windows Kits\10\bin",
-            "C:\tools\dxc\bin\x64"
+            "$env:ProgramFiles\Windows Kits\10\bin"
           )) {
             if (Test-Path $root) {
-              $candidates += Get-ChildItem $root -Filter dxc.exe -Recurse -ErrorAction SilentlyContinue |
+              $candidates += Get-ChildItem $root -Filter fxc.exe -Recurse -ErrorAction SilentlyContinue |
+                Where-Object { $_.Directory.Name -ieq "x64" } |
                 Sort-Object FullName -Descending |
                 Select-Object -First 1 -ExpandProperty FullName
             }
           }
-          $dxc = $candidates | Where-Object { $_ -and (Test-Path $_) } | Select-Object -First 1
-          if (-not $dxc) {
-            throw "dxc.exe was not found in the Windows SDK or C:\tools\dxc\bin\x64."
+          $fxc = $candidates | Where-Object { $_ -and (Test-Path $_) } | Select-Object -First 1
+          if (-not $fxc) {
+            throw "Microsoft fxc.exe (x64) was not found in PATH or the Windows SDK. DXC is not runtime-compatible with GPUI's D3D11 shaders."
           }
-          "GPUI_FXC_PATH=$dxc" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
-          Write-Host "Using GPUI_FXC_PATH=$dxc"
+          "GPUI_FXC_PATH=$fxc" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          Write-Host "Using GPUI_FXC_PATH=$fxc"
       - name: Build native GPUI desktop
         run: cargo build -p lawkb-desktop --features gpui-ui

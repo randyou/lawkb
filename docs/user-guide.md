@@ -163,12 +163,19 @@ hash-vs-BGE results.
 
 ## Notes and Maintenance in Desktop
 
-Build on Windows with DXC:
+Build GPUI on Windows with Microsoft's x64 `fxc.exe`. The helper discovers it
+from `PATH` or the Windows SDK; `dxc.exe` is rejected because its DXIL shader
+output cannot be consumed by GPUI's D3D11 renderer.
 
 ```powershell
 .\scripts\build-desktop.ps1
 .\target\debug\lawkb-desktop.exe
 ```
+
+Release builds use the Windows GUI subsystem. To diagnose a launch that has a
+live process but no window, set `LAWKB_DESKTOP_STARTUP_LOG` to a file path
+before launch; the log records event-loop entry and whether `open_window`
+succeeded or returned its DirectX error.
 
 The desktop can open a workspace, import, search/read, create immutable note
 revisions, show anchor/review state, and recover/clean generations. The
@@ -177,8 +184,9 @@ generations and reports leases that prevent cleanup.
 
 The optional **Embedding model pack** field accepts a local directory containing
 the verified `embedding-pack.json` and model/tokenizer files; leave it empty to
-use `LAWKB_EMBEDDING_PACK` or the deterministic hashing default. Enter the
-workspace and pack path, then click open. An invalid pack is reported without
+use `LAWKB_EMBEDDING_PACK`, a verified pack bundled at `models/embedding`, or
+the deterministic hashing default. Enter the workspace and pack path, then
+click open. An invalid pack is reported without
 replacing the currently open workspace/search session. Switching to a model
 whose fingerprint differs from the active index shows a rebuild-required
 warning; click **Rebuild index** before searching that generation.
