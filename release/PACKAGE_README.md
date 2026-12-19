@@ -1,8 +1,8 @@
 # lawkb {{VERSION}} offline package for Windows x64
 
-This is an **unsigned development package**. It was assembled from profile
-`{{PROFILE}}` and hash-verified by the packaging script. It is not a signed
-release and does not imply production acceptance.
+This is a **{{SIGNING_LABEL}} package**. It was assembled from profile
+`{{PROFILE}}` and hash-verified by the packaging script.
+{{SIGNING_DESCRIPTION}}
 
 ## Contents
 
@@ -10,13 +10,13 @@ release and does not imply production acceptance.
 - `bin\lawkb-worker.exe`: isolated parsing and optional model worker;
 - `bin\lawkb-desktop.exe`: GPUI desktop application;
 - `config\evidence-policy.json`: versioned app-owned evidence-gate tuning;
+{{SELF_SIGNED_CERTIFICATE_LINE}}
 - `release-manifest.json`: file sizes, SHA-256 hashes, licenses and package
   configuration;
 - `verify-package.ps1`: offline integrity and package-boundary verification;
 - `LICENSE` and `THIRD_PARTY_NOTICES.md`: license and provenance notices.
 
 Optional resources are present only when declared in `release-manifest.json`.
-The default package contains no downloaded model weights or ONNX Runtime DLL.
 
 ## Start the desktop app
 
@@ -45,8 +45,9 @@ or `LAWKB_EVIDENCE_POLICY`; these do not persist a user preference.
 
 ## Optional Chinese semantic embedding pack
 
-If the package includes `models\embedding\embedding-pack.json` and
-`bin\onnxruntime.dll`, enable it explicitly:
+{{EMBEDDING_DISCOVERY_NOTE}}
+
+The explicit embeddings options remain available:
 
 ```powershell
 $env:ORT_DYLIB_PATH = (Resolve-Path .\bin\onnxruntime.dll).Path
@@ -73,7 +74,7 @@ binaries, DLLs, or model files.
 
 ## Important limits
 
-- The package is unsigned; obtain it through a channel you trust.
+{{SIGNING_LIMIT}}
 - PDF support is text-layer only. OCR is not included.
 - `embedded-llama` and a GGUF pack appear only when explicitly packaged with an
   embedded-enabled worker and declared runtime DLLs.

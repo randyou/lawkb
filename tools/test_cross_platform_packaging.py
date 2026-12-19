@@ -397,6 +397,37 @@ class CrossPlatformPackagingTests(unittest.TestCase):
                 (missing_policy.stdout + missing_policy.stderr).lower(),
             )
 
+    def test_windows_powershell_verifier_is_accepted_but_a_verifier_is_required(self):
+        with tempfile.TemporaryDirectory() as raw:
+            package_dir, _manifest = self.package_default(Path(raw), "windows")
+            python_verifier = package_dir / "verify-package.py"
+            powershell_verifier = package_dir / "verify-package.ps1"
+            python_verifier.rename(powershell_verifier)
+            checked = subprocess.run(
+                [sys.executable, str(VERIFY_TOOL), str(package_dir)],
+                check=False,
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+            )
+            self.assertEqual(checked.returncode, 0, msg=checked.stderr)
+
+            powershell_verifier.unlink()
+            missing = subprocess.run(
+                [sys.executable, str(VERIFY_TOOL), str(package_dir)],
+                check=False,
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+            )
+            self.assertNotEqual(missing.returncode, 0)
+            self.assertIn(
+                "verify-package.py or verify-package.ps1",
+                (missing.stdout + missing.stderr).lower(),
+            )
+
     def test_signing_and_notarization_hooks_without_secret_output(self) -> None:
         with tempfile.TemporaryDirectory() as raw:
             root = Path(raw)

@@ -377,11 +377,14 @@ impl KbApp {
 }
 
 fn resolve_embedding(pack_root: Option<&Path>) -> Result<Box<dyn EmbeddingModel + Send + Sync>> {
-    if let Some(pack_root) = pack_root {
+    let environment = std::env::var_os("LAWKB_EMBEDDING_PACK").filter(|value| !value.is_empty());
+    let executable = std::env::current_exe().ok();
+    if let Some(pack_root) = embedding::resolve_embedding_pack_path(
+        pack_root,
+        environment.as_deref().map(Path::new),
+        executable.as_deref(),
+    ) {
         return Ok(Box::new(WorkerEmbedding::open(pack_root)?));
-    }
-    if let Some(pack) = std::env::var_os("LAWKB_EMBEDDING_PACK").filter(|value| !value.is_empty()) {
-        return Ok(Box::new(WorkerEmbedding::open(Path::new(&pack))?));
     }
     Ok(Box::new(LocalHashEmbedding::default()))
 }

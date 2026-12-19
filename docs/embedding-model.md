@@ -109,6 +109,7 @@ process. Build the opt-in worker:
 
 ```powershell
 cargo build -p lawkb-worker --features fastembed-embeddings
+cargo build -p lawkb-cli
 ```
 
 Because this build uses ORT dynamic loading, install the official Microsoft
@@ -116,11 +117,10 @@ ONNX Runtime 1.31.0 runtime library separately. Put `onnxruntime.dll` beside
 `lawkb-worker.exe` (or set `ORT_DYLIB_PATH` to its absolute path) before
 starting the worker.
 
-Build the normal worker and CLI too:
-
-```powershell
-cargo build -p lawkb-worker -p lawkb-cli
-```
+Keep the feature-enabled worker when invoking the CLI. On Windows the
+packaging script performs these two builds separately when
+`-EmbeddingPack` is supplied, so the packaged worker cannot be replaced by a
+non-fastembed build.
 
 Enable the verified pack explicitly:
 
@@ -139,7 +139,11 @@ The equivalent environment-only setting for CLI or desktop is:
 $env:LAWKB_EMBEDDING_PACK = "D:\LegalModels\bge-small-zh-v1.5"
 ```
 
-`--embedding-pack` takes precedence over the environment variable.
+`--embedding-pack` takes precedence over the environment variable. The
+packaged CLI and desktop also look for `models/embedding/embedding-pack.json`
+beside their package root and discover a verified bundled pack automatically;
+explicit arguments and the environment variable take precedence over that
+app resource.
 
 ## Persistent-worker benchmark
 

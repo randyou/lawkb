@@ -230,7 +230,7 @@ lawkb --workspace .tmp/restored index rebuild
 
 ## Offline Packages
 
-On Windows, create an unsigned portable package from the workspace:
+On Windows, create a portable package from the workspace:
 
 ```powershell
 .\scripts\package-windows.ps1 -Profile release
@@ -247,8 +247,12 @@ powershell -NoProfile -ExecutionPolicy Bypass `
 
 The default package contains no model weights or ONNX Runtime DLL. Pass
 `-EmbeddingPack` and `-OnnxRuntimeDll` together to include the verified Chinese
-embedding resources, or `-EmbeddedModelPath` with an embedded-enabled worker
-and runtime directory for optional GGUF generation. See
+embedding resources; the script then builds the worker with
+`fastembed-embeddings`, and the packaged CLI/desktop discover
+`models/embedding` automatically. Alternatively, pass `-EmbeddedModelPath`
+with an embedded-enabled worker and runtime directory for optional GGUF
+generation. `-SelfSign -SignToolPath <path>` performs explicit local
+Authenticode acceptance signing and records that it is self-signed. See
 [offline-packaging.md](offline-packaging.md) for the full layout, boundaries,
 and remaining signing/installer work.
 
