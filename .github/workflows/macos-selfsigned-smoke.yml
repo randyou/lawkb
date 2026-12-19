@@ -9,20 +9,30 @@ on:
       - "release/PACKAGE_README_CROSS_PLATFORM.md"
       - "scripts/package-macos-self-signed.sh"
       - "scripts/sign-macos-self-signed.sh"
+      - "tools/package_macos_app_dmg.py"
       - "tools/package_release.py"
       - "tools/verify_release_package.py"
       - "tools/write_macos_self_signed_evidence.py"
+      - "tools/test_macos_app_dmg.py"
       - "tools/test_macos_self_signed.py"
+      - "crates/lawkb-app/src/embedding.rs"
+      - "crates/lawkb-app/src/evidence_policy.rs"
+      - "crates/lawkb-worker/src/client.rs"
   pull_request:
     paths:
       - ".github/workflows/macos-selfsigned-smoke.yml"
       - "release/PACKAGE_README_CROSS_PLATFORM.md"
       - "scripts/package-macos-self-signed.sh"
       - "scripts/sign-macos-self-signed.sh"
+      - "tools/package_macos_app_dmg.py"
       - "tools/package_release.py"
       - "tools/verify_release_package.py"
       - "tools/write_macos_self_signed_evidence.py"
+      - "tools/test_macos_app_dmg.py"
       - "tools/test_macos_self_signed.py"
+      - "crates/lawkb-app/src/embedding.rs"
+      - "crates/lawkb-app/src/evidence_policy.rs"
+      - "crates/lawkb-worker/src/client.rs"
   workflow_dispatch:
 
 jobs:
@@ -38,7 +48,8 @@ jobs:
         run: |
           bash -n scripts/package-macos-self-signed.sh
           bash -n scripts/sign-macos-self-signed.sh
-          python -m unittest discover -s tools -p "test_macos_self_signed.py" -v
+          python -m py_compile tools/package_macos_app_dmg.py
+          python -m unittest discover -s tools -p "test_macos*.py" -v
       - name: Build a real self-signed macOS package
         env:
           LAWKB_PACKAGER_HOOK_DEBUG: "1"
@@ -51,6 +62,41 @@ jobs:
             printf '#include <unistd.h>\nint main(void){return getpid() ? 0 : 1;}\n' |
               clang -x c - -o "$fixture/$name"
           done
+          printf 'int lawkb_smoke(void){return 0;}\n' |
+            clang -x c - -dynamiclib -o "$fixture/libonnxruntime.dylib"
+          pack="$RUNNER_TEMP/embedding-pack"
+          mkdir -p "$pack"
+          printf 'synthetic-onnx-model' > "$pack/model.onnx"
+          printf 'synthetic-tokenizer' > "$pack/tokenizer.json"
+          python3 - "$pack" <<'PY'
+          from pathlib import Path
+          import hashlib
+          import json
+          import sys
+          pack = Path(sys.argv[1])
+          files = []
+          for name in ("model.onnx", "tokenizer.json"):
+              path = pack / name
+              files.append({
+                  "path": name,
+                  "sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
+                  "size": path.stat().st_size,
+              })
+          manifest = {
+              "format_version": 1,
+              "id": "smoke/embedding",
+              "version": "1.0.0",
+              "dimension": 2,
+              "max_input_tokens": 32,
+              "preprocessing": "smoke",
+              "runtime": "smoke-runtime",
+              "license": "MIT",
+              "files": files,
+          }
+          (pack / "embedding-pack.json").write_text(
+              json.dumps(manifest, indent=2) + "\n", encoding="utf-8"
+          )
+          PY
           bash scripts/package-macos-self-signed.sh \
             --version 0.1.0-smoke \
             --arch auto \
@@ -58,10 +104,16 @@ jobs:
             --skip-build \
             --cli "$fixture/lawkb-cli" \
             --worker "$fixture/lawkb-worker" \
-            --desktop "$fixture/lawkb-desktop"
+            --desktop "$fixture/lawkb-desktop" \
+            --embedding-pack "$pack" \
+            --onnx-runtime-lib "$fixture/libonnxruntime.dylib"
           archive="$output/lawkb-v0.1.0-smoke-macos-$(uname -m | sed 's/x86_64/x86_64/;s/arm64/arm64/').tar.gz"
+          dmg="$output/lawkb-v0.1.0-smoke-macos-$(uname -m | sed 's/x86_64/x86_64/;s/arm64/arm64/').dmg"
           test -f "$archive"
           test -f "$archive.sha256"
+          test -f "$dmg"
+          test -f "$dmg.sha256"
+          (cd "$output" && shasum -a 256 -c "$(basename "$dmg").sha256")
           mkdir -p "$RUNNER_TEMP/extracted"
           tar -xzf "$archive" -C "$RUNNER_TEMP/extracted"
           package="$(find "$RUNNER_TEMP/extracted" -type f -name release-manifest.json -print -quit | xargs dirname)"
@@ -96,6 +148,68 @@ jobs:
             codesign --verify --strict --verbose=2 "$binary"
             codesign -dv --verbose=4 "$binary" 2>&1 | grep -E '^(Identifier|CDHash|TeamIdentifier|Authority|Timestamp)='
           done
+          app="$output/lawkb-v0.1.0-smoke-macos-$(uname -m | sed 's/x86_64/x86_64/;s/arm64/arm64/')-app/LawKB.app"
+          test -d "$app"
+          test -f "$app/Contents/Info.plist"
+          test -x "$app/Contents/MacOS/lawkb-cli"
+          test -x "$app/Contents/MacOS/lawkb-worker"
+          test -x "$app/Contents/MacOS/lawkb-desktop"
+          test -f "$app/Contents/MacOS/libonnxruntime.dylib"
+          test -f "$app/Contents/Resources/config/evidence-policy.json"
+          test -f "$app/Contents/Resources/models/embedding/embedding-pack.json"
+          test -f "$app/Contents/Resources/trust/lawkb-self-signed.cer"
+          codesign --verify --deep --strict --verbose=4 "$app"
+          codesign -dv --verbose=4 "$app" 2>&1 | grep -E '^(Identifier|CDHash|TeamIdentifier|Authority|Timestamp)='
+          "$app/Contents/MacOS/lawkb-cli" --version
+          mkdir -p "$RUNNER_TEMP/dmg-mount"
+          hdiutil attach -nobrowse -readonly -mountpoint "$RUNNER_TEMP/dmg-mount" "$dmg" >/dev/null
+          trap 'hdiutil detach "$RUNNER_TEMP/dmg-mount" -quiet >/dev/null 2>&1 || true' EXIT
+          test -d "$RUNNER_TEMP/dmg-mount/LawKB.app"
+          test -f "$RUNNER_TEMP/dmg-mount/app-evidence.json"
+          test -f "$RUNNER_TEMP/dmg-mount/SHA256SUMS"
+          codesign --verify --deep --strict --verbose=2 "$RUNNER_TEMP/dmg-mount/LawKB.app"
+          hdiutil detach "$RUNNER_TEMP/dmg-mount" -quiet
+          trap - EXIT
+          python3 - "$output" "$app" <<'PY'
+          from pathlib import Path
+          import hashlib
+          import json
+          import plistlib
+          import sys
+          sys.path.insert(0, "tools")
+          from package_macos_app_dmg import tree_sha256
+          output = Path(sys.argv[1])
+          app = Path(sys.argv[2])
+          evidence_path = next(output.glob("*-app-dmg-evidence.json"))
+          evidence = json.loads(evidence_path.read_text(encoding="utf-8"))
+          assert evidence["mode"] == "self-signed-local-acceptance"
+          assert evidence["bundle"]["identifier"] == "io.github.randyou.lawkb"
+          assert evidence["bundle"]["tree_sha256"] == tree_sha256(app)
+          assert evidence["bundle"]["embedding_pack_included"] is True
+          assert evidence["bundle"]["onnx_runtime_included"] is True
+          assert evidence["signing"]["notarized"] is False
+          assert evidence["signing"]["timestamped"] is False
+          assert evidence["signing"]["full_chain_trusted"] is False
+          assert evidence["signing"]["code_signature_verified"] is True
+          assert evidence["signing"]["deep_strict_verified"] is True
+          dmg = output / evidence["dmg"]["file"]
+          assert evidence["dmg"]["sha256"] == hashlib.sha256(dmg.read_bytes()).hexdigest()
+          assert evidence["dmg"]["hdiutil_verified"] is True
+          assert evidence["dmg"]["mounted_codesign_verified"] is True
+          info = plistlib.loads((app / "Contents/Info.plist").read_bytes())
+          assert info["CFBundleExecutable"] == "lawkb-desktop"
+          assert info["CFBundleIdentifier"] == "io.github.randyou.lawkb"
+          assert info["LawKBPackageVersion"] == "0.1.0-smoke"
+          forbidden = [
+              path for path in output.rglob("*")
+              if path.is_file() and (
+                  path.suffix in {".pem", ".p12", ".key"}
+                  or "keychain" in path.name.lower()
+                  or path.name == "identity.p12"
+              )
+          ]
+          assert not forbidden, forbidden
+          PY
           if python3 tools/verify_release_package.py "$package" --mode release; then
             echo "self-signed package must not pass production release mode" >&2
             exit 1
@@ -103,8 +217,11 @@ jobs:
       - name: Archive smoke evidence
         run: |
           archive="$(find "$RUNNER_TEMP/dist" -maxdepth 1 -name '*.tar.gz' -print -quit)"
+          dmg="$(find "$RUNNER_TEMP/dist" -maxdepth 1 -name '*.dmg' -print -quit)"
           mkdir -p reports/acceptance/macos-selfsigned-smoke
           cp "$archive.sha256" reports/acceptance/macos-selfsigned-smoke/
+          cp "$dmg.sha256" reports/acceptance/macos-selfsigned-smoke/
+          cp "$RUNNER_TEMP/dist"/*-app-dmg-evidence.json reports/acceptance/macos-selfsigned-smoke/
           cp "$RUNNER_TEMP/extracted"/*/release-manifest.json reports/acceptance/macos-selfsigned-smoke/
       - uses: actions/upload-artifact@v4
         with:

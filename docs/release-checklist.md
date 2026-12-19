@@ -70,9 +70,12 @@ Git. They must be versioned and checksummed as release inputs.
   with `E_INVALIDARG`, leaving a live process with no window.
 - Linux: capture a clean build and GPUI startup on a supported Wayland/X11 +
   Vulkan target.
-- macOS local acceptance may use `scripts/package-macos-self-signed.sh` with
-  ephemeral self-signed codesign evidence; production still requires a clean
-  `.app` bundle, Developer ID signing/notarization, and startup acceptance.
+- macOS local acceptance may use `scripts/package-macos-self-signed.sh` to
+  produce the portable tar.gz plus a self-signed `LawKB.app` and un-notarized
+  DMG with deep `codesign` and mounted-image evidence; production still
+  requires Developer ID signing/notarization, a clean-Mac GPUI/BGE startup
+  acceptance on real hardware, and removal of all local-acceptance trust
+  caveats.
 - Confirm the installed CLI can locate `lawkb-worker` through an adjacent
   binary or `LAWKB_WORKER_BIN`.
 - Scan licenses, produce an SBOM, and sign binaries and the installer.

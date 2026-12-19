@@ -24,9 +24,10 @@ usage() {
 Usage: scripts/package-macos-self-signed.sh --version VERSION [options]
 
 Builds or packages macOS binaries, creates an ephemeral local self-signed
-code-signing identity in a temporary keychain, signs CLI/worker/desktop, and
-assembles a verified local-acceptance tar.gz. The private key and keychain
-are removed on exit and are never placed in the package.
+code-signing identity in a temporary keychain, signs CLI/worker/desktop,
+assembles a verified local-acceptance tar.gz, and wraps the signed binaries in
+a standard LawKB.app plus an un-notarized local-acceptance DMG. The private
+key and keychain are removed on exit and are never placed in either artifact.
 
 Options:
   --version VERSION
@@ -183,4 +184,21 @@ if [[ -n "$onnx_runtime" ]]; then
   arguments+=(--onnx-runtime-lib "$onnx_runtime")
 fi
 
-"$python" "${arguments[@]}"
+package_output="$("$python" "${arguments[@]}")"
+printf '%s\n' "$package_output"
+package_dir="$(
+  printf '%s\n' "$package_output" |
+    sed -n 's/^package_dir=//p' |
+    tail -n 1
+)"
+if [[ -z "$package_dir" || ! -d "$package_dir" ]]; then
+  echo "package-macos-self-signed: could not resolve the packaged directory" >&2
+  exit 1
+fi
+
+"$python" "$repo/tools/package_macos_app_dmg.py" \
+  --package-dir "$package_dir" \
+  --output-root "$output_root" \
+  --identity "$identity" \
+  --keychain "$keychain" \
+  --codesign "$codesign"

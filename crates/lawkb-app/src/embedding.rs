@@ -176,12 +176,18 @@ pub(crate) fn resolve_embedding_pack_path(
     }
     let executable = executable?;
     let directory = executable.parent()?;
-    let candidates = [
-        directory.join("models").join("embedding"),
-        directory
-            .parent()
-            .map(|root| root.join("models").join("embedding"))?,
-    ];
+    let mut candidates = vec![directory.join("models").join("embedding")];
+    if let Some(package_root) = directory.parent() {
+        candidates.push(package_root.join("models").join("embedding"));
+        // A macOS application bundle keeps code in Contents/MacOS and
+        // app-owned resources in Contents/Resources.
+        candidates.push(
+            package_root
+                .join("Resources")
+                .join("models")
+                .join("embedding"),
+        );
+    }
     candidates
         .into_iter()
         .find(|candidate| candidate.join("embedding-pack.json").is_file())
@@ -269,5 +275,20 @@ mod tests {
             None
         );
         assert_eq!(resolve_embedding_pack_path(None, None, None), None);
+    }
+
+    #[test]
+    fn packaged_embedding_pack_is_discovered_inside_a_macos_app_bundle() {
+        let directory = tempdir().unwrap();
+        let contents = directory.path().join("LawKB.app").join("Contents");
+        let executable = contents.join("MacOS").join("lawkb-desktop");
+        let pack = contents.join("Resources").join("models").join("embedding");
+        fs::create_dir_all(&pack).unwrap();
+        fs::write(pack.join("embedding-pack.json"), b"{}").unwrap();
+
+        assert_eq!(
+            resolve_embedding_pack_path(None, None, Some(&executable)),
+            Some(pack)
+        );
     }
 }

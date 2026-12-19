@@ -66,6 +66,14 @@ impl WorkerClient {
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::null());
+        if std::env::var_os("ORT_DYLIB_PATH").is_none_or(|value| value.is_empty())
+            && let Some(runtime) = resolve_adjacent_onnx_runtime(&program)
+        {
+            // Packaged macOS bundles place code in Contents/MacOS and keep
+            // portable layouts in bin/. Point ONNX Runtime at the verified
+            // dylib beside the managed worker for both layouts.
+            command.env("ORT_DYLIB_PATH", runtime);
+        }
         #[cfg(windows)]
         command.creation_flags(CREATE_NO_WINDOW);
         let mut child = command.spawn().map_err(|source| WorkerClientError::Spawn {
@@ -683,5 +691,45 @@ fn worker_executable_name() -> OsString {
         OsString::from("lawkb-worker.exe")
     } else {
         OsString::from("lawkb-worker")
+    }
+}
+
+fn resolve_adjacent_onnx_runtime(program: &Path) -> Option<PathBuf> {
+    let parent = program.parent()?;
+    if parent.as_os_str().is_empty() {
+        return None;
+    }
+    let candidate = parent.join(onnx_runtime_library_name());
+    candidate.is_file().then_some(candidate)
+}
+
+fn onnx_runtime_library_name() -> &'static str {
+    if cfg!(windows) {
+        "onnxruntime.dll"
+    } else if cfg!(target_os = "macos") {
+        "libonnxruntime.dylib"
+    } else {
+        "libonnxruntime.so"
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::resolve_adjacent_onnx_runtime;
+    use std::fs;
+    use tempfile::tempdir;
+
+    #[test]
+    fn adjacent_onnx_runtime_is_resolved_from_the_managed_worker_directory() {
+        let directory = tempdir().unwrap();
+        let worker = directory.path().join(super::worker_executable_name());
+        let runtime = directory.path().join(super::onnx_runtime_library_name());
+        assert_eq!(resolve_adjacent_onnx_runtime(&worker), None);
+        fs::write(&runtime, b"runtime").unwrap();
+        assert_eq!(resolve_adjacent_onnx_runtime(&worker), Some(runtime));
+        assert_eq!(
+            resolve_adjacent_onnx_runtime(std::path::Path::new("lawkb-worker")),
+            None
+        );
     }
 }
