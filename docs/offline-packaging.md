@@ -218,6 +218,10 @@ artifacts from the matrix jobs. No model weights, ONNX Runtime, or credentials
 are added by default, and published archives are explicitly unsigned. The
 workflow does not replace installer, signing, notarization, or clean-machine
 offline acceptance work.
+Each package job has a 180-minute timeout because the first runner-hosted
+release builds of LanceDB and GPUI can exceed one hour; Ubuntu completed in
+about 49 minutes while Windows/macOS were cancelled at the earlier 60-minute
+limit.
 
 ## Remaining release work
 

@@ -89,6 +89,8 @@ builds release `lawkb-cli`, default `lawkb-worker`, and GPUI
 archives with `tools/package_release.py`, verifies each archive hash, and
 uploads artifacts for 30 days. A `v*` tag also publishes the verified unsigned
 archives and `.sha256` sidecars to a GitHub Release.
+Package jobs use a 180-minute timeout to cover cold release builds on hosted
+runners; a 60-minute timeout was too short for the Windows/macOS matrix jobs.
 
 These artifacts do not contain model weights, ONNX Runtime, or a code-signing
 identity. Artifact download is not a substitute for clean-machine offline
