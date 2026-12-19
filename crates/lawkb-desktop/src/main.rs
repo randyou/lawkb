@@ -12,7 +12,8 @@ mod view;
 
 #[cfg(feature = "gpui-ui")]
 use gpui_kit::{
-    AppContext as _, TitlebarOptions, WindowOptions, application, assets, init, open_window,
+    AppContext as _, TitlebarOptions, WindowBounds, WindowOptions, application, assets, init,
+    open_window, px, size,
 };
 #[cfg(feature = "gpui-ui")]
 use view::DesktopView;
@@ -45,11 +46,17 @@ fn main() {
         init(cx);
         startup_log("GPUI initialization completed");
         let options = WindowOptions {
+            window_bounds: Some(WindowBounds::centered(
+                None,
+                size(px(1200.0), px(800.0)),
+                cx,
+            )),
             titlebar: Some(TitlebarOptions {
                 title: Some("LawKB · 离线法律知识库".into()),
                 appears_transparent: false,
                 traffic_light_position: None,
             }),
+            window_min_size: Some(size(px(760.0), px(520.0))),
             ..WindowOptions::default()
         };
         let opening = open_window(options, cx, |window, cx| {
