@@ -503,4 +503,18 @@ mod tests {
         );
         assert_eq!(expand_lexical_query("电子商务经营者"), "电子商务经营者");
     }
+
+    #[test]
+    fn ecommerce_recommendation_regression_covers_article18_statutory_terms() {
+        let query = "电商按兴趣推荐商品时是否要给消费者非个性化选项";
+        let expanded = expand_lexical_query(query);
+        assert!(expanded.starts_with(query));
+        for term in ["电子商务", "兴趣爱好", "消费习惯", "不针对其个人特征的选项"]
+        {
+            assert!(
+                expanded.contains(term),
+                "expanded query must retain article-18 lexical signal {term:?}"
+            );
+        }
+    }
 }

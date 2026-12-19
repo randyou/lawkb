@@ -226,3 +226,21 @@ explain the guard or threshold that refused each row. See
 and [`evidence-calibration.md`](evidence-calibration.md). The fixture is still
 smoke-sized and project-authored; Hit@1 shows that ranking and final answer
 quality remain separate work.
+
+### Ranking alias post-change regression and new holdout
+
+After the BM25-only legal alias/phrase expansion was frozen, the previously
+observed five-law set was rerun only as a post-change regression. BGE reached
+MRR/Hit@1/Hit@5 `1.0/1.0/1.0`, answerable sufficient `12/12`, and safe refusal
+`4/4`; Hash reached MRR/Hit@1/Hit@5 `0.916667/0.833333/1.0`, answerable
+sufficient `12/12`, safe refusal `4/4`.
+
+`china-laws-ranking-holdout-v1` then pinned a newer upstream revision and
+eight effective laws absent from all earlier fixtures. Its 40 untouched
+labels (30 answerable, 10 no-answer/adversarial) were run once: Hash MRR
+`0.811111`, Hit@5 `0.866667`, answerable sufficient `28/30`, safe refusal
+`8/10`; BGE MRR `0.827778`, Hit@5 `0.900000`, answerable sufficient `29/30`,
+safe refusal `8/10`. Both missed or refused some new-law paraphrases and
+both falsely admitted two impossible Mars scenarios. Those observations were
+not used to retune the frozen rule. See
+[`ranking-regression-v1-summary.md`](../reports/eval/ranking-regression-v1-summary.md).

@@ -1,0 +1,56 @@
+{
+  "schema_version": 1,
+  "kind": "frozen-acceptance",
+  "frozen_on": "2026-12-19",
+  "upstream_repository": "https://github.com/whthomas/china-laws",
+  "upstream_revision": "2b6c33a75773795d9f6201bb90894bdbce1d872e",
+  "data_bundled": false,
+  "license_note": "Upstream scripts and documentation are MIT; legal-text data is outside that grant and is supplied locally by the operator.",
+  "query_file": "queries.jsonl",
+  "query_file_sha256": "2e8392b8cd50583c1dec883e65f270aef3841c407c84404254ad931907771519",
+  "query_count": 40,
+  "query_split": "acceptance",
+  "selection_note": "Eight effective national laws absent from the earlier five-law, ten-law, and twelve-law fixtures were selected at a newly pinned upstream revision. Thirty answerable queries and ten no-answer/adversarial probes were authored and frozen before any retrieval run with the current lexical expansion. Labels and checksums must not change after rankings are observed.",
+  "files": [
+    {
+      "path": "法律/中华人民共和国期货和衍生品法.md",
+      "size": 70408,
+      "sha256": "835c7aa16f24863f300ef9b1054a21b5218a53070c2d9bd95da325a26dcc0dc9"
+    },
+    {
+      "path": "法律/中华人民共和国证券投资基金法.md",
+      "size": 68582,
+      "sha256": "caa68f06b3e1a9d7e9d5cadd654289ef184df1608279c841d98d1c1cd793d00f"
+    },
+    {
+      "path": "法律/中华人民共和国药品管理法.md",
+      "size": 64255,
+      "sha256": "d73a0dc444d73c61423e63be41b3e55283d7f3078fbbcfe61e68747219d664ea"
+    },
+    {
+      "path": "法律/中华人民共和国安全生产法（2021）.md",
+      "size": 62567,
+      "sha256": "2c0b3477e66fac3bb58a455d9cdfdaed4067af3a2d524180a60f02ff4ba3b856"
+    },
+    {
+      "path": "法律/中华人民共和国海商法（2025）.md",
+      "size": 115659,
+      "sha256": "4da2a7628c978402c32b8f1851563b6e5eb1647a85a7531d80f29c9f4a0b46fd"
+    },
+    {
+      "path": "法律/中华人民共和国民用航空法（2025）.md",
+      "size": 101875,
+      "sha256": "3529f2c34b1cb36878bf84fdc37f61b56c02388b93df3aa9b673bb5f427ee258"
+    },
+    {
+      "path": "法律/中华人民共和国传染病防治法（2025）.md",
+      "size": 68893,
+      "sha256": "f8dc77164ed6b429e6477927e3ab86951c96b629fc1a1c73251b4c86107913cf"
+    },
+    {
+      "path": "法律/中华人民共和国疫苗管理法.md",
+      "size": 55220,
+      "sha256": "8635e83fc926a45e4acb0cdbc5a913d46267c6062e624d94e153540c70c4f9d6"
+    }
+  ]
+}
