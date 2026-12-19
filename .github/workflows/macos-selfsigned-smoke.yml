@@ -1,4 +1,4 @@
-﻿name: macos-selfsigned-smoke
+name: macos-selfsigned-smoke
 
 on:
   push:
