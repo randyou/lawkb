@@ -189,6 +189,15 @@ try {
         if ($manifestCheck.Code -ne 0) {
             throw "release manifest checker rejected development package:`n$($manifestCheck.Output)"
         }
+        $communityCheck = Invoke-NativeAllowFailure $python.Source @(
+            (Join-Path $repo "tools\verify_release_package.py"),
+            $packageDir,
+            "--mode",
+            "community"
+        )
+        if ($communityCheck.Code -ne 0) {
+            throw "community verifier rejected Windows portable package:`n$($communityCheck.Output)"
+        }
     }
 
     $tampered = Join-Path $tempRoot "tampered"

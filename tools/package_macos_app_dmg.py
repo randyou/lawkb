@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Assemble, self-sign, and package a macOS LawKB.app and local-acceptance DMG."""
+"""Assemble, self-sign, and package a macOS community-release app and DMG."""
 
 from __future__ import annotations
 
@@ -17,6 +17,11 @@ import subprocess
 import sys
 import tempfile
 from typing import Any
+
+from release_policy import (
+    MACOS_SELF_SIGNED_LEGACY_MODE,
+    MACOS_SELF_SIGNED_RELEASE_MODE,
+)
 
 
 APP_NAME = "LawKB.app"
@@ -149,8 +154,11 @@ def load_package(package_dir: Path) -> dict[str, Any]:
         fail("app/DMG packaging requires a macOS portable package")
     if package.get("architecture") not in {"arm64", "x86_64"}:
         fail("macOS portable package has an unsupported architecture")
-    if package.get("signature_status") != "self-signed-local-acceptance":
-        fail("app/DMG packaging requires the self-signed local-acceptance portable package")
+    if package.get("signature_status") not in {
+        MACOS_SELF_SIGNED_RELEASE_MODE,
+        MACOS_SELF_SIGNED_LEGACY_MODE,
+    }:
+        fail("app/DMG packaging requires a self-signed macOS portable package")
     if package.get("signed") is not True or package.get("notarized") is not False:
         fail("portable package has an unsupported macOS signing/notarization state")
     for field in (
@@ -408,7 +416,7 @@ def write_sha256sums(app: Path, destination: Path) -> None:
 
 
 def dmg_readme(version: str) -> str:
-    return f"""LawKB {version} macOS local-acceptance DMG
+    return f"""LawKB {version} macOS self-signed community-release DMG
 
 This image contains a self-signed, non-notarized LawKB.app built for local
 acceptance and community review. It is not Developer ID signed and is not
@@ -418,7 +426,7 @@ Before distributing this application more widely, replace the ephemeral
 self-signed certificate with a Developer ID Application certificate, notarize
 the archive, and complete clean-Mac startup acceptance.
 
-The local acceptance machine may verify the bundle with:
+The receiving machine may verify the bundle with:
 
   codesign --verify --deep --strict --verbose=4 LawKB.app
   codesign -dv --verbose=4 LawKB.app
@@ -533,7 +541,7 @@ def build_app_dmg(
     tree_hash = tree_sha256(app)
     evidence: dict[str, Any] = {
         "schema_version": 1,
-        "mode": "self-signed-local-acceptance",
+        "mode": MACOS_SELF_SIGNED_RELEASE_MODE,
         "platform": "macos",
         "generated_at": datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "bundle": {

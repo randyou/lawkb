@@ -1,8 +1,10 @@
 # Release and Offline Packaging Checklist
 
-This checklist separates what is verified in the repository from what a signed
-distribution must still prove. It must not be used to claim that an unverified
-platform or model is shipped.
+This checklist separates what is verified from what a final release must still
+prove. The approved community signing policy is explicit: Windows publishes
+the portable ZIP only, macOS publishes self-signed app/DMG artifacts, and
+Linux publishes self-signed OpenPGP artifacts. It does not claim public-CA
+Authenticode, Apple Developer ID, or notarization.
 
 ## 1. Source and CI Gates
 
@@ -37,10 +39,10 @@ mode is fail-closed:
 python tools/check_release_manifest.py release/manifest.dev.json --mode release
 ```
 
-The current example is expected to fail release mode because final model-pack
-redistribution approval, public-CA/Developer ID signing and notarization,
-clean-machine full-product validation, and rollback sign-off remain
-unresolved. Before a real release:
+Signing and notarization are closed by the community policy. The current
+example is still expected to fail strict `--mode release` because final
+model-pack redistribution approval, clean-machine full-product validation, and
+rollback sign-off remain unresolved. Before a final release:
 
 1. replace `artifact: null` with packaged relative paths, sizes, and SHA-256;
 2. mark only tested platforms `verified` and attach evidence;
@@ -49,6 +51,10 @@ unresolved. Before a real release:
 4. include dictionary/parser/runtime files required by that model;
 5. keep optional embedded generation separate if it is not part of the package;
 6. run `--mode release` successfully against a staging release directory.
+
+For community tags, `python tools/verify_release_package.py <dir> --mode
+community` enforces the platform signature policy while keeping the remaining
+non-signing release blockers visible as warnings.
 
 Model weights, dictionaries, native libraries, and binaries are not stored in
 Git. They must be versioned and checksummed as release inputs.
@@ -59,70 +65,54 @@ Git. They must be versioned and checksummed as release inputs.
 - Desktop: build `lawkb-desktop --features gpui-ui`.
 - Windows portable package: run `scripts/package-windows.ps1` and then the
   packaged `verify-package.ps1`; see
-  [offline-packaging.md](offline-packaging.md). The generated package and
-  manifest are deliberately unsigned/fail-closed for release mode. The
-  self-signed per-user NSIS local-acceptance installer can then be built with
-  `scripts/build-windows-installer.ps1`; use
-  `scripts/test-windows-clean-profile.ps1` for isolated-profile install,
-  packaged BGE/backup/GPUI/single-instance, no-console-window, and uninstall
-  preservation evidence. It is not a clean-VM or public-CA result.
-- Cross-platform portable package: on Linux/macOS run
-  `scripts/package-unix.sh --profile release` (or
-  `python3 tools/package_release.py --platform ...` with explicit binaries),
-  then run the packaged `python3 verify-package.py .`. Production wrappers must
-  pass `--sign-command` (and macOS `--notarize-command`) and are expected to
-  use `--require-signed` / `--require-notarized`.
+  [offline-packaging.md](offline-packaging.md). Community policy publishes
+  **only the portable ZIP**; it does not publish the local-acceptance NSIS
+  installer. The installer scripts remain diagnostic/clean-profile tools, not
+  release inputs.
 - Windows shaders: expose Microsoft's x64 `fxc.exe` as `GPUI_FXC_PATH` or use
   the repository helper, which searches `PATH` and the Windows SDK. DXC is not
   runtime-compatible: its DXIL output makes D3D11 `CreateVertexShader` fail
   with `E_INVALIDARG`, leaving a live process with no window.
 - Linux: `scripts/package-linux-official.sh` assembles a portable tar.gz and
-  unsigned `.deb` from bounded build, GPUI, worker, BGE, and ONNX Runtime
-  inputs. `linux-official-package.yml` captures an Ubuntu x64 extracted-package
-  smoke and Xvfb/software-Vulkan window startup; a clean physical desktop or
-  Wayland acceptance run remains required. See
+  `.deb`, passes `--external-self-signed`, then
+  `tools/sign_linux_self_signed_release.py` creates ephemeral OpenPGP
+  detached `.asc` signatures, `SHA256SUMS`, exported public key, and signing
+  evidence. `linux-official-package.yml` captures Ubuntu x64 package/BGE/Xvfb
+  smoke; a clean physical desktop, GPU performance, window activation, and
+  root install/upgrade/uninstall run remain required. See
   [linux-packaging.md](linux-packaging.md).
-- macOS local acceptance may use `scripts/package-macos-self-signed.sh` to
+- macOS community releases use `scripts/package-macos-self-signed.sh` to
   produce the portable tar.gz plus a self-signed `LawKB.app` and un-notarized
-  DMG with deep `codesign` and mounted-image evidence; production still
-  requires Developer ID signing/notarization, a clean-Mac GPUI/BGE startup
-  acceptance on real hardware, and removal of all local-acceptance trust
-  caveats.
+  DMG with deep `codesign`, mounted-image, and public-certificate evidence.
+  No Developer ID or notarization is required by this policy; Gatekeeper may
+  still warn. A clean-Mac full GPUI/BGE startup remains a separate gate.
 - Confirm the installed CLI can locate `lawkb-worker` through an adjacent
   binary or `LAWKB_WORKER_BIN`.
 - Verify the deterministic Cargo SBOM with
   `python tools/generate_sbom.py --check`; attach platform manifests and
   notices for ONNX Runtime, model weights/tokenizer, optional GGUF, and system
-  runtime files. Then sign binaries and the installer with release credentials.
-- Build the Windows per-user NSIS installer from the verified portable
-  package with `scripts/build-windows-installer.ps1`; validate silent install,
-  installed payload verification, shortcuts, uninstall preservation, desktop
-  startup, and single-instance activation. Self-signing is acceptable only for
-  local acceptance.
+  runtime files. Apply the platform community signing policy described above.
 
-The repository has no MSI, automatic updater, public-CA Windows signing key,
-or provisioned Apple Developer ID/notarization credentials. The Windows NSIS
-installer and macOS `.app`/DMG workflow produce explicitly self-signed local
-acceptance artifacts; Linux tar.gz/deb and default portable frontends remain
-unsigned. External wrapper hooks record signed/notarized status without placing
-secrets in package files.
+The repository does not publish an MSI or NSIS installer and has no automatic
+updater. Windows public artifacts are portable ZIPs; macOS app/DMG and Linux
+tar.gz/deb use explicit self-signed community evidence without public trust.
 
 ## 4. Offline Acceptance
 
-### Unsigned CI release artifacts
+### Community tag release artifacts
 
-`release-packages.yml` is manually dispatchable and runs for `v*` tags. It
-builds release `lawkb-cli`, default `lawkb-worker`, and GPUI
-`lawkb-desktop` on Ubuntu, macOS, and Windows, assembles their portable
-archives with `tools/package_release.py`, verifies each archive hash, and
-uploads artifacts for 30 days. A `v*` tag also publishes the verified unsigned
-archives and `.sha256` sidecars to a GitHub Release.
-Package jobs use a 180-minute timeout to cover cold release builds on hosted
-runners; a 60-minute timeout was too short for the Windows/macOS matrix jobs.
+`community-release.yml` runs for `v*` tags and manual dispatch. It builds:
 
-These artifacts do not contain model weights, ONNX Runtime, or a code-signing
-identity. Artifact download is not a substitute for clean-machine offline
-acceptance.
+- Windows: unsigned portable ZIP only, verified with `--mode community`;
+- macOS: self-signed portable tar.gz, `LawKB.app`, and un-notarized DMG with
+  bundle/DMG evidence;
+- Linux: hash-pinned BGE/ORT tar.gz and `.deb`, smoke-tested, then signed with
+  ephemeral self-signed OpenPGP detached signatures, public key, `SHA256SUMS`,
+  and signing evidence.
+
+The legacy unsigned `release-packages.yml` no longer triggers on tags and is
+only a manual diagnostic. These community artifacts are not a substitute for
+clean-machine offline acceptance.
 
 Separate acceptance evidence is recorded in:
 
@@ -167,7 +157,7 @@ independent frozen sample and adversarial negatives.
   dimension, preprocessing, and runtime must be fixed.
 - Embedded GGUF packs follow `docs/embedded-model.md`.
 - `embedded-llama` remains default-off. Windows GNU native build/tests and a
-  real GGUF smoke passed; macOS/Linux and signed packaging remain open.
+  real GGUF smoke passed; broader native cross-platform packaging remains open.
 - `scripts/package-windows.ps1` and `tools/package_release.py` reject
   embedding/ONNX/GGUF files without matching manifests, hashes, licenses, and
   required runtime declarations.

@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "release": "0.1.0-development",
+  "release": "0.1.0-community",
   "generated_at": "2026-12-19",
   "platforms": [
     {
@@ -11,12 +11,12 @@
     {
       "id": "linux-x86_64",
       "status": "pending",
-      "evidence": "Three-platform core CI and native GPUI build matrix pass; the dedicated Ubuntu x64 acceptance workflow builds the package with hash-pinned BGE/ORT and exercises packaged CLI/worker/desktop, backup, and index recovery. Clean-machine acceptance, publisher signing, and rollback sign-off remain pending."
+      "evidence": "Three-platform core CI and native GPUI build matrix pass; the dedicated Ubuntu x64 workflow builds the package with hash-pinned BGE/ORT and exercises packaged CLI/worker/desktop, backup, and index recovery. Community release policy uses self-signed OpenPGP detached signatures; clean-machine and rollback sign-off remain pending."
     },
     {
       "id": "macos-arm64",
       "status": "pending",
-      "evidence": "Self-signed portable tar.gz, standard LawKB.app, and un-notarized DMG mechanics pass the real arm64 runner with compiled Mach-O and embedding fixtures, deep codesign verification, and mounted-DMG verification. Full GPUI/BGE clean-Mac startup, Apple Developer ID, notarization, and Gatekeeper trust remain pending."
+      "evidence": "Self-signed portable tar.gz, standard LawKB.app, and un-notarized DMG mechanics pass the real arm64 runner with compiled Mach-O and embedding fixtures, deep codesign verification, and mounted-DMG verification. Community policy publishes these self-signed artifacts without claiming Apple notarization; clean-Mac full GPUI/BGE startup remains pending."
     }
   ],
   "components": [
@@ -57,7 +57,7 @@
       "sha256": null,
       "size": null,
       "license": "MIT",
-      "notes": "Windows release GPUI startup/installer acceptance is verified; Linux and macOS native GPUI builds pass CI. Full clean-machine GPUI+BGE startup on macOS and public-CA/notarization signing remain pending."
+      "notes": "Windows release GPUI startup/portable packaging is verified; Linux and macOS native GPUI builds pass CI. Community release policy publishes Windows portable only and self-signed macOS/Linux artifacts. Full clean-machine GPUI+BGE startup on macOS remains pending."
     },
     {
       "id": "evidence-policy",
@@ -136,7 +136,7 @@
       "id": "linux-macos-release-validation",
       "status": "pending",
       "blocking_release": true,
-      "reason": "Linux official package/runner smoke and macOS self-signed app/DMG mechanics are implemented, but clean-machine full-product startup, public platform signing/notarization, and final rollback evidence are still required."
+      "reason": "Linux official package/runner smoke and macOS self-signed app/DMG mechanics are implemented under the community signing policy, but clean-machine full-product startup and final rollback evidence are still required."
     },
     {
       "id": "embedded-llama-native-validation",
@@ -146,9 +146,9 @@
     },
     {
       "id": "windows-code-signing",
-      "status": "pending",
-      "blocking_release": true,
-      "reason": "A self-signed per-user NSIS installer and clean-profile acceptance exist, but no public-CA signing identity, trusted timestamp, clean-VM acceptance, or separately signed uninstaller is present."
+      "status": "resolved",
+      "blocking_release": false,
+      "reason": "Community release policy publishes the Windows portable ZIP only. Authenticode and the local-acceptance NSIS installer are not public release inputs."
     },
     {
       "id": "pdf-ocr-pipeline",

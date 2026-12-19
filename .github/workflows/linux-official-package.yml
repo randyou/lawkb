@@ -36,6 +36,7 @@ jobs:
             clang \
             dpkg-dev \
             file \
+            gnupg \
             libasound2-dev \
             libclang-dev \
             libegl1 \
@@ -83,7 +84,13 @@ jobs:
             --profile release \
             --embedding-pack .tmp/linux-release-resources/embedding-pack \
             --onnx-runtime-lib .tmp/linux-release-resources/onnxruntime/libonnxruntime.so \
+            --external-self-signed \
             --output-root dist
+      - name: Create self-signed OpenPGP release signatures
+        run: |
+          python tools/sign_linux_self_signed_release.py \
+            --dist dist \
+            --output-dir dist/signing
       - name: Inspect packaged ELF and model assets
         run: |
           package_dir="dist/lawkb-v${PACKAGE_VERSION}-linux-x86_64"
@@ -123,5 +130,6 @@ jobs:
             dist/*.tar.gz.sha256
             dist/*.deb
             dist/*.deb.sha256
+            dist/signing/*
             dist/*/release-manifest.json
             dist/linux-release-evidence.json

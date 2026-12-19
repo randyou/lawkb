@@ -19,6 +19,11 @@ from typing import Any
 import zipfile
 
 from verify_release_package import VerificationError, verify_package
+from release_policy import (
+    COMMUNITY_POLICY_ID,
+    MACOS_SELF_SIGNED_MODES,
+    MACOS_SELF_SIGNED_RELEASE_MODE,
+)
 
 
 PLATFORMS = {
@@ -289,7 +294,7 @@ def verify_macos_self_signed_evidence(package_dir: Path) -> dict[str, Any]:
         fail("macOS self-signed evidence must be an object")
     if evidence.get("schema_version") != 1:
         fail("macOS self-signed evidence schema_version must be 1")
-    if evidence.get("mode") != "self-signed-local-acceptance":
+    if evidence.get("mode") not in MACOS_SELF_SIGNED_MODES:
         fail("macOS self-signed evidence mode is unsupported")
     if evidence.get("platform") != "macos":
         fail("macOS self-signed evidence platform must be macos")
@@ -304,7 +309,10 @@ def verify_macos_self_signed_evidence(package_dir: Path) -> dict[str, Any]:
         if not isinstance(evidence.get(field), bool):
             fail(f"macOS self-signed evidence {field} must be boolean")
     if evidence["timestamped"] or evidence["full_chain_trusted"] or evidence["notarized"]:
-        fail("macOS self-signed local-acceptance evidence cannot claim timestamp, public trust, or notarization")
+        fail(
+            "macOS self-signed community evidence cannot claim timestamp, "
+            "public trust, or notarization"
+        )
     if evidence["code_signature_verified"] is not True:
         fail("macOS self-signed codesign verification was not recorded as passed")
     identity_hash = evidence.get("identity_hash")
@@ -451,8 +459,16 @@ def parse_args() -> argparse.Namespace:
         "--macos-self-signed",
         action="store_true",
         help=(
-            "Record macOS local-acceptance self-signed codesign evidence "
+            "Record macOS community-release self-signed codesign evidence "
             "written by the signing hook."
+        ),
+    )
+    parser.add_argument(
+        "--linux-external-self-signed",
+        action="store_true",
+        help=(
+            "Declare that final Linux archives receive self-signed OpenPGP "
+            "detached signatures outside the package tree."
         ),
     )
     parser.add_argument("--notarize-command")
@@ -483,6 +499,8 @@ def main() -> int:
             fail("notarization hooks are only enabled for macOS packages")
         if args.notarize_command and args.do_not_archive:
             fail("--notarize-command requires archive creation")
+        if args.linux_external_self_signed and platform_name != "linux":
+            fail("--linux-external-self-signed is valid only for Linux packages")
 
         env = os.environ.copy()
         if not args.skip_build:
@@ -740,7 +758,7 @@ def main() -> int:
             if not args.sign_command:
                 fail("--macos-self-signed requires --sign-command")
             if args.notarize_command:
-                fail("self-signed local-acceptance packages must not claim notarization")
+                fail("self-signed community packages must not claim notarization")
 
         self_signed_evidence: dict[str, Any] | None = None
         if args.macos_self_signed:
@@ -776,7 +794,7 @@ def main() -> int:
             .replace(
                 "{{SIGNING_LABEL}}",
                 (
-                    "self-signed local-acceptance"
+                    "self-signed community release"
                     if self_signed_evidence is not None
                     else "unsigned development"
                 ),
@@ -784,10 +802,10 @@ def main() -> int:
             .replace(
                 "{{SIGNING_DETAIL}}",
                 (
-                    "The three binaries are signed with a local macOS self-signed "
-                    "code-signing certificate. They are not Developer ID signed, "
-                    "not notarized, and not trusted by Gatekeeper or the public "
-                    "Apple trust chain."
+                    "The three binaries are signed with a self-signed macOS "
+                    "community-release certificate. They are not Developer ID "
+                    "signed, not notarized, and not trusted by Gatekeeper or the "
+                    "public Apple trust chain."
                     if self_signed_evidence is not None
                     else "It is hash-verified at assembly time and is not a signed "
                     "or notarized release."
@@ -796,7 +814,7 @@ def main() -> int:
             .replace(
                 "{{SIGNING_GUIDANCE}}",
                 (
-                    "## macOS local self-signed signature\n\n"
+                    "## macOS self-signed community signature\n\n"
                     "The three binaries are signed with the self-signed certificate "
                     "in `trust/lawkb-self-signed.cer`; sanitized `codesign` evidence "
                     "is in `trust/lawkb-self-signed-evidence.json`. Verify with "
@@ -1007,31 +1025,51 @@ def main() -> int:
             f"{version}-{platform_id}-{args.profile}-"
             f"{'signed' if signed else 'unsigned'}"
         )
+        if platform_name == "windows":
+            signing_status = "resolved"
+            signing_blocking = False
+            signing_reason = (
+                "Community release policy resolves signing by publishing "
+                "Windows portable packages only; Authenticode and an NSIS "
+                "installer are not release inputs."
+            )
+        elif self_signed_evidence is not None:
+            signing_status = "resolved"
+            signing_blocking = False
+            signing_reason = (
+                "Community release policy accepts macOS self-signed codesign "
+                "evidence; Apple notarization is not required."
+            )
+        elif args.linux_external_self_signed:
+            signing_status = "resolved"
+            signing_blocking = False
+            signing_reason = (
+                "Final Linux archives receive community self-signed OpenPGP "
+                "detached signatures and an exported public key."
+            )
+        elif signed:
+            signing_status = "resolved"
+            signing_blocking = False
+            signing_reason = "Binaries were signed by the configured external hook."
+        else:
+            signing_status = "pending"
+            signing_blocking = True
+            signing_reason = (
+                "Package binaries are unsigned and no community signing policy "
+                "was declared."
+            )
         unresolved: list[dict[str, Any]] = [
             {
                 "id": f"{platform_name}-code-signing",
-                "status": (
-                    "resolved"
-                    if signed and self_signed_evidence is None
-                    else "pending"
-                ),
-                "blocking_release": True,
-                "reason": (
-                    (
-                        "Binaries carry a local macOS self-signed signature only; "
-                        "Developer ID signing and notarization remain pending."
-                        if self_signed_evidence is not None
-                        else "Binaries were signed by the configured external hook."
-                    )
-                    if signed
-                    else "Package binaries are unsigned; no signing certificate or timestamp evidence is included."
-                ),
+                "status": signing_status,
+                "blocking_release": signing_blocking,
+                "reason": signing_reason,
             },
             {
                 "id": "offline-release-acceptance",
                 "status": "pending",
                 "blocking_release": True,
-                "reason": "Final clean-machine, signing, installer, and cross-platform release acceptance remain pending.",
+                "reason": "Final clean-machine and cross-platform rollback acceptance remain pending.",
             },
             {
                 "id": "production-embedding-model-pack",
@@ -1057,13 +1095,13 @@ def main() -> int:
                 1,
                 {
                     "id": "macos-notarization",
-                    "status": "pending",
-                    "blocking_release": True,
+                    "status": "resolved",
+                    "blocking_release": False,
                     "reason": (
-                        "A post-archive notarization hook is configured; its external "
-                        "attestation must be promoted into the final release evidence."
+                        "A post-archive notarization hook is configured."
                         if args.notarize_command
-                        else "macOS archive notarization has not been run."
+                        else "Community release policy resolves this gate by "
+                        "publishing un-notarized self-signed macOS artifacts."
                     ),
                 },
             )
@@ -1078,11 +1116,31 @@ def main() -> int:
                 "profile": args.profile,
                 "platform": platform_id,
                 "architecture": arch,
+                "distribution_policy": COMMUNITY_POLICY_ID,
+                "distribution_channel": "community",
+                "release_artifact": (
+                    "portable-zip"
+                    if platform_name == "windows"
+                    else (
+                        "portable-tar.gz+app+dmg"
+                        if platform_name == "macos"
+                        else "portable-tar.gz+deb"
+                    )
+                ),
                 "signed": signed,
                 "signature_status": (
-                    "self-signed-local-acceptance"
+                    MACOS_SELF_SIGNED_RELEASE_MODE
                     if self_signed_evidence is not None
                     else ("signed-hook" if signed else "unsigned")
+                ),
+                "artifact_signing": (
+                    "self-signed-openpgp-detached"
+                    if args.linux_external_self_signed
+                    else (
+                        "self-signed-codesign"
+                        if self_signed_evidence is not None
+                        else ("external-sign-hook" if signed else "none")
+                    )
                 ),
                 "notarized": False,
                 "notarization_status": (

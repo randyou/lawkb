@@ -60,9 +60,9 @@ def make_portable_package(root: Path, *, version: str = "0.1.0-smoke") -> Path:
             "platform": "macos-arm64",
             "architecture": "arm64",
             "signed": True,
-            "signature_status": "self-signed-local-acceptance",
+            "signature_status": "self-signed-community-release",
             "notarized": False,
-            "signature_subject": "CN=LawKB Local Acceptance",
+            "signature_subject": "CN=LawKB Community Release",
             "signature_identity_hash": "b" * 40,
             "signature_certificate_sha256": certificate_sha,
             "optional_resources": {
@@ -219,7 +219,7 @@ Timestamp=none
             )
             evidence = json.loads(result["evidence"].read_text(encoding="utf-8"))
             self.assertEqual(evidence["schema_version"], 1)
-            self.assertEqual(evidence["mode"], "self-signed-local-acceptance")
+            self.assertEqual(evidence["mode"], "self-signed-community-release")
             self.assertEqual(evidence["bundle"]["identifier"], BUNDLE_IDENTIFIER)
             self.assertEqual(evidence["bundle"]["package_version"], "0.1.0-smoke")
             self.assertEqual(evidence["bundle"]["tree_sha256"], result["tree_sha256"])

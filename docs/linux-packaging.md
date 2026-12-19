@@ -1,8 +1,8 @@
 # Linux x64 official package
 
-LawKB provides a Linux x64 acceptance/community package built on Ubuntu. The
-official workflow produces both a portable tar.gz and an unsigned Debian
-package with the following runtime resources bundled:
+LawKB provides a Linux x64 community package built on Ubuntu. The official
+workflow produces a portable tar.gz and a Debian package, then self-signs the
+release artifacts with an ephemeral OpenPGP key. It bundles:
 
 - `lawkb-cli`, `lawkb-worker`, and the GPUI `lawkb-desktop`;
 - app-owned `config/evidence-policy.json`;
@@ -30,7 +30,12 @@ python3 tools/prepare_linux_release_resources.py \
   --profile release \
   --embedding-pack .tmp/linux-release-resources/embedding-pack \
   --onnx-runtime-lib .tmp/linux-release-resources/onnxruntime/libonnxruntime.so \
+  --external-self-signed \
   --output-root dist
+
+python3 tools/sign_linux_self_signed_release.py \
+  --dist dist \
+  --output-dir dist/signing
 ```
 
 The resulting files are:
@@ -52,6 +57,12 @@ dist/
   lawkb_<debian-version>_amd64.deb
   lawkb_<debian-version>_amd64.deb.sha256
   linux-release-evidence.json
+  signing/
+    lawkb-linux-release-public-key.asc
+    SHA256SUMS
+    SHA256SUMS.asc
+    linux-self-signed-release.json
+    *.asc
 ```
 
 The `.deb` installs the portable tree under `/usr/lib/lawkb`, exposes
@@ -61,11 +72,16 @@ package. App-owned configuration and model resources remain under
 `/usr/lib/lawkb` so a package upgrade replaces them with the version shipped
 by that package.
 
-All package files are still unsigned. SHA-256 sidecars prove integrity only;
-they are not a code signature or publisher identity. A GPG detached-signature
-step is not currently part of the workflow. The `.deb` is suitable for local
-acceptance and controlled community testing, not a claim of distribution-ready
-CA signing.
+The signer creates an ephemeral RSA-3072 OpenPGP key, exports only the armored
+public key, signs the tar.gz, `.deb`, `SHA256SUMS`, and release evidence, then
+verifies every signature in a fresh keyring. The private key/home is discarded.
+`linux-self-signed-release.json` records fingerprint, subject, public-key hash,
+artifact hashes/signature hashes, and explicit `ephemeral_key=true`,
+`timestamped=false`, `public_trust_established=false`.
+
+These detached signatures are self-signed community evidence, not a
+third-party identity or reputation claim. SHA-256 sidecars remain integrity
+check data.
 
 ## Ubuntu runner acceptance
 
@@ -74,7 +90,8 @@ CA signing.
 
 1. downloads and hash-verifies the pinned BGE pack and ONNX Runtime archive;
 2. builds the release CLI, BGE-enabled worker, and GPUI desktop;
-3. assembles and verifies the portable archive and unsigned `.deb`;
+3. assembles and verifies the portable archive and `.deb` and declares the
+   external self-signed policy in the package manifest;
 4. extracts them into a new directory outside the repository;
 5. runs both packaged Python verifiers and compares `.deb` payload hashes with
    the portable package;
@@ -87,7 +104,9 @@ CA signing.
 8. starts the packaged GPUI desktop under Xvfb with Mesa's software Vulkan
    driver, confirms `GPUI window opened`, starts a second process against the
    same isolated runtime directory, and confirms it exits without replacing
-   the first instance.
+   the first instance;
+9. creates and verifies self-signed OpenPGP signatures and uploads the public
+   key, detached signatures, checksums, and evidence with the packages.
 
 `tools/smoke_linux_release.py` records the actual commands and outcomes in a
 machine-readable smoke artifact. Its environment sets an isolated `HOME`,
@@ -104,8 +123,8 @@ test does not read or write a real user profile.
 - Linux second-instance handling rejects the duplicate process. The current
   window-raise implementation is Windows-specific, so Linux logs activation as
   unavailable instead of claiming the existing window was focused.
-- The Debian package is unsigned and has not been installed/uninstalled through
-  a clean system package transaction in this workflow.
+- The Debian package carries an external self-signed OpenPGP signature but has
+  not been installed/uninstalled through a clean root package transaction.
 - Linux desktop runtime dependencies remain system libraries declared by the
   `.deb` control file. The portable tar.gz requires those same libraries to
   be installed by the user.
@@ -115,9 +134,10 @@ test does not read or write a real user profile.
 
 The packaging implementation is `tools/package_linux_official.py`, with
 resource preparation in `tools/prepare_linux_release_resources.py`, Debian
-assembly in `tools/build_linux_deb.py`, and runtime acceptance in
+assembly in `tools/build_linux_deb.py`, self-signing in
+`tools/sign_linux_self_signed_release.py`, and runtime acceptance in
 `tools/smoke_linux_release.py`. Focused tests live in
-`tools/test_linux_release.py`.
+`tools/test_linux_release.py` and `tools/test_linux_self_signed_release.py`.
 
 The first observed Ubuntu runner result is recorded in
 [reports/acceptance/linux-official-package.md](../reports/acceptance/linux-official-package.md).

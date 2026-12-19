@@ -471,6 +471,9 @@ $packageManifestFields = [ordered]@{
     profile = $Profile
     platform = "windows-x86_64"
     architecture = "x86_64"
+    distribution_policy = "community-self-signed-v1"
+    distribution_channel = "community"
+    release_artifact = "portable-zip"
     signed = $selfSigned
     signature_status = $(if ($selfSigned) { "self-signed-local-acceptance" } else { "unsigned" })
     notarized = $false
@@ -497,28 +500,24 @@ $manifest = [ordered]@{
         id = "windows-x86_64"
         status = "pending"
         evidence = $(if ($selfSigned) {
-            "Self-signed Authenticode local-acceptance package assembled and verified; public-CA timestamped signing and distribution acceptance remain pending."
+            "Self-signed Authenticode portable package assembled locally; community policy publishes only the portable ZIP and does not use the NSIS installer."
         } else {
-            "Unsigned local package assembled and verified; code signing and distribution acceptance are still pending."
+            "Unsigned portable package assembled and verified; community policy publishes only the portable ZIP and does not require Authenticode."
         })
     })
     components = $components
     unresolved_release_inputs = @(
         [ordered]@{
             id = "windows-code-signing"
-            status = "pending"
-            blocking_release = $true
-            reason = $(if ($selfSigned) {
-                "Package binaries use a local self-signed Authenticode certificate without a timestamp; public-CA production signing remains pending."
-            } else {
-                "Package is unsigned; no signing certificate or timestamp evidence is included."
-            })
+            status = "excluded"
+            blocking_release = $false
+            reason = "Community release policy publishes Windows portable ZIP only; Authenticode and the NSIS installer are not public release inputs."
         },
         [ordered]@{
             id = "linux-macos-release-validation"
             status = "pending"
             blocking_release = $true
-            reason = "Linux/macOS native GUI, installer, signing, and rollback acceptance are not captured by this Windows package."
+            reason = "Final clean-machine and cross-platform rollback acceptance are not captured by this Windows package."
         },
         [ordered]@{
             id = "production-embedding-model-pack"

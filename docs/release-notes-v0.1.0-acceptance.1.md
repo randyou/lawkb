@@ -4,13 +4,14 @@ Date: 2026-12-19
 
 ## Release status
 
-This is a **local acceptance and community-preview build**, not a production
-or public-CA-signed release. It is suitable for evaluating the offline
-desktop/CLI workflow, hybrid retrieval, evidence refusal, and rollback
-behavior. Gatekeeper/SmartScreen trust, clean-machine Windows/macOS full-product
+This is an **acceptance snapshot** used to evaluate the offline desktop/CLI
+workflow, hybrid retrieval, evidence refusal, and rollback behavior. The
+approved community signing policy closes the formal signing/notarization gate:
+Windows publishes portable ZIP only, macOS publishes self-signed app/DMG
+artifacts, and Linux publishes self-signed OpenPGP artifacts. Public
+Authenticode/Developer ID trust is not claimed. Clean-machine full-product
 acceptance, developer legal review of broader evaluation data, and final
-redistribution approval for optional model/runtime assets remain open release
-gates.
+redistribution approval for optional model/runtime assets remain open gates.
 
 ## Included capabilities
 
@@ -44,7 +45,7 @@ notices, and standalone verifiers.
 | Artifact | Size (bytes) | SHA-256 |
 |---|---:|---|
 | Portable acceptance ZIP | 314,010,003 | `401c14a5b57e85eed3c4261bbddada6a6123a93ab2972c8f6026200ae43839c7` |
-| Per-user NSIS installer | 311,465,304 | `e6b6f41e93f1acf96e09f10a6cbab87133728b94679bab598b84baf7368f2b73` |
+| Per-user NSIS installer (diagnostic only; not published) | 311,465,304 | `e6b6f41e93f1acf96e09f10a6cbab87133728b94679bab598b84baf7368f2b73` |
 
 The installer is Authenticode self-signed with an ephemeral/local acceptance
 certificate, has no trusted timestamp, and its auto-generated uninstaller is
@@ -53,7 +54,8 @@ payload verification, packaged BGE hybrid search, backup/restore/rebuild,
 visible GPUI window startup, second-instance activation, zero observed visible
 console windows, and uninstall while preserving user data. The registry and
 shortcut effects were written under an isolated profile with a temporary real
-HKCU uninstall key; this is not a clean Windows VM.
+HKCU uninstall key; this is not a clean Windows VM. Under the community policy,
+only the portable ZIP is published and NSIS remains a local diagnostic tool.
 
 Reports:
 
@@ -69,8 +71,9 @@ The self-signed local packaging path produces the portable archive, a standard
 `libonnxruntime.dylib` for the app layout. The real arm64 `macos-latest`
 workflow creates an ephemeral RSA-3072/SHA-256 identity, signs every Mach-O
 and the total bundle, passes `codesign --verify --deep --strict`, verifies the
-DMG after read-only mount, and confirms production release mode still rejects
-the self-signed package.
+DMG after read-only mount, and verifies the self-signed package with the
+community release policy. The signing status is
+`self-signed-community-release`; no public trust is implied.
 
 The runner evidence uses compiled Mach-O fixtures and a synthetic embedding
 pack to validate packaging/signing mechanics; a full GPUI+BGE build and
@@ -89,12 +92,14 @@ Report and evidence:
 The dedicated Ubuntu x64 workflow (`50480383132`, source revision `949a0e47`)
 built the release CLI, BGE-enabled worker, and GPUI desktop; downloaded and
 hash-verified the pinned BGE/ONNX Runtime resources; and produced a portable
-archive plus an unsigned Debian package.
+archive plus a Debian package. This earlier acceptance run predates the
+community OpenPGP signing step; `community-release.yml` now adds ephemeral
+self-signed detached signatures, `SHA256SUMS`, public key, and signing evidence.
 
 | Artifact | Size (bytes) | SHA-256 |
 |---|---:|---|
 | Portable tar.gz | 298,128,217 | `9be9f096b90e6d645191f7e24ff701cda1a92628e9ed12f2587839a417810404` |
-| Unsigned `.deb` | 201,060,646 | `dc0b2c555ff5eaa9f076e96023d50a2f9e56eaa7e7eebd68bcd521a83d8335f1` |
+| `.deb` (acceptance snapshot before community signing) | 201,060,646 | `dc0b2c555ff5eaa9f076e96023d50a2f9e56eaa7e7eebd68bcd521a83d8335f1` |
 
 The packaged tree has 8 manifest components, 16 files, and 11 declared
 artifacts. Both packaged verifiers passed and the `.deb` payload hashes match
@@ -108,8 +113,9 @@ Under Xvfb with Mesa software Vulkan, the packaged GPUI process logged
 `GPUI window opened`; a second process exited `0` while reporting the existing
 instance. Linux activation is currently recorded as unavailable rather than
 claiming the first window was focused. The `.deb` is not installed by a root
-package transaction in this workflow and is unsigned; checksums are integrity
-evidence, not a publisher signature. This is a hosted-runner/software-display
+package transaction in this workflow. Checksums are integrity evidence; the
+community pipeline signs final artifacts separately with a self-signed
+OpenPGP key. This is a hosted-runner/software-display
 acceptance, not a clean desktop VM, physical Wayland session, or GPU
 performance result. See `docs/linux-packaging.md` and
 `reports/acceptance/linux-official-package.md`.
@@ -126,14 +132,16 @@ performance result. See `docs/linux-packaging.md` and
 - The Cargo SBOM does not replace package manifests for ONNX Runtime, BGE
   weights/tokenizer assets, optional GGUF/`llama.cpp`, or system runtime
   libraries. See `docs/sbom-and-licenses.md` and `release/THIRD_PARTY_NOTICES.md`.
-- Checksums prove artifact integrity only; they are not publisher identity or
-  code signatures. The source and curated notices are under the repository MIT
+- Checksums prove integrity; macOS codesign and Linux OpenPGP signatures under
+  the community policy are self-signed evidence, not third-party identity or
+  reputation. The source and curated notices are under the repository MIT
   license, while third-party assets remain under their own terms.
 
 ## Important limitations
 
-- No public-CA Windows signature/timestamp, Apple Developer ID/notarization,
-  MSI, automatic updater, or true clean Windows/macOS VM acceptance yet.
+- Published community artifacts do not claim public-CA Windows
+  Authenticode/timestamp or Apple Developer ID/notarization; there is no MSI,
+  automatic updater, or true clean Windows/macOS VM acceptance yet.
 - No OCR, encrypted/complex PDF layout reconstruction, automatic source
   synchronization, multi-user service, or phone/web UI.
 - `embedded-llama` is experimental/default-off and excluded from the default

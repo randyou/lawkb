@@ -143,6 +143,12 @@ The profile file contains only the endpoint, model, timeout and credential refer
 
 ## Offline Packages
 
+Community release policy is explicit: **Windows publishes portable ZIP only**,
+**macOS publishes self-signed portable/app/DMG artifacts**, and **Linux
+publishes tar.gz/deb with self-signed OpenPGP detached signatures**. These
+artifacts do not claim public Authenticode, Apple Developer ID, or
+notarization trust.
+
 `scripts/package-windows.ps1` assembles a portable Windows package with CLI,
 managed worker, desktop binary, license/notices, and a hash-verified
 `release-manifest.json`. It also ships the app-owned
@@ -152,10 +158,9 @@ updates. Optional BGE embedding/ONNX Runtime or GGUF resources are included
 only when supplied and validated explicitly; the default package contains no
 model weights or native runtime DLLs. When a verified embedding pack is
 included, packaging builds the worker with `fastembed-embeddings`, and the
-packaged CLI/desktop discover `models/embedding` automatically. Local
-acceptance builds may use `-SelfSign` with the official Windows SDK
-`signtool.exe`; these Authenticode signatures are explicitly self-signed, not
-production CA signatures. See
+packaged CLI/desktop discover `models/embedding` automatically. The NSIS
+installer and optional Windows `-SelfSign` flow are local diagnostics only;
+neither is published by the community release workflow. See
 [docs/evidence-policy-config.md](docs/evidence-policy-config.md).
 
 ```powershell
@@ -166,9 +171,9 @@ powershell -NoProfile -ExecutionPolicy Bypass `
 ```
 
 See [docs/offline-packaging.md](docs/offline-packaging.md) for the package
-layout, optional resource rules, tamper checks, and remaining signing work.
+layout, optional resource rules, tamper checks, and community signing policy.
 
-Linux and macOS can use the cross-platform packager:
+Linux and macOS can use the generic cross-platform packager for development:
 
 ```sh
 ./scripts/package-unix.sh --profile release
@@ -180,9 +185,8 @@ python3 dist/lawkb-v0.1.0-linux-x86_64/verify-package.py \
 resources, and external signing/notarization hooks. Default artifacts are
 unsigned development packages.
 
-For a Linux x64 acceptance package that bundles the BGE model, ONNX Runtime,
-GPUI desktop, CLI, and worker as both a portable tar.gz and an unsigned
-`.deb`, run:
+For a self-signed Linux x64 community package that bundles the BGE model, ONNX
+Runtime, GPUI desktop, CLI, and worker as both portable tar.gz and `.deb`, run:
 
 ```sh
 python3 tools/prepare_linux_release_resources.py \
@@ -190,11 +194,16 @@ python3 tools/prepare_linux_release_resources.py \
 ./scripts/package-linux-official.sh \
   --version 0.1.0-linux-acceptance.1 \
   --embedding-pack .tmp/linux-release-resources/embedding-pack \
-  --onnx-runtime-lib .tmp/linux-release-resources/onnxruntime/libonnxruntime.so
+  --onnx-runtime-lib .tmp/linux-release-resources/onnxruntime/libonnxruntime.so \
+  --external-self-signed
+python3 tools/sign_linux_self_signed_release.py \
+  --dist dist --output-dir dist/signing
 ```
 
 See [docs/linux-packaging.md](docs/linux-packaging.md) for the package layout,
-Ubuntu runner smoke, and current signing/clean-machine limits.
+OpenPGP verification, Ubuntu runner smoke, and clean-machine limits. macOS
+self-signed app/DMG packaging is documented in
+[docs/offline-packaging.md](docs/offline-packaging.md).
 
 ## Verification
 
@@ -214,6 +223,7 @@ See:
 - [Detailed task list](tasks/todo.md)
 - [Evaluation fixtures](tests/fixtures/legal-kb-v1/README.md)
 - [SBOM and third-party license inventory](docs/sbom-and-licenses.md)
+- [Community release and self-signed distribution policy](docs/community-release-policy.md)
 - [0.1.0-acceptance.1 release notes](docs/release-notes-v0.1.0-acceptance.1.md)
 
 ## License

@@ -7,7 +7,7 @@ python="${LAWKB_MACOS_PYTHON:-python3}"
 openssl="${LAWKB_MACOS_OPENSSL:-/usr/bin/openssl}"
 security="${LAWKB_MACOS_SECURITY:-/usr/bin/security}"
 codesign="${LAWKB_MACOS_CODESIGN:-/usr/bin/codesign}"
-subject_name="LawKB Local Acceptance"
+subject_name="LawKB Community Release"
 
 version=""
 arch="auto"
@@ -23,11 +23,11 @@ usage() {
   cat <<'EOF'
 Usage: scripts/package-macos-self-signed.sh --version VERSION [options]
 
-Builds or packages macOS binaries, creates an ephemeral local self-signed
-code-signing identity in a temporary keychain, signs CLI/worker/desktop,
-assembles a verified local-acceptance tar.gz, and wraps the signed binaries in
-a standard LawKB.app plus an un-notarized local-acceptance DMG. The private
-key and keychain are removed on exit and are never placed in either artifact.
+Builds or packages macOS binaries, creates an ephemeral self-signed community
+release code-signing identity in a temporary keychain, signs CLI/worker/desktop,
+assembles a verified tar.gz, and wraps the signed binaries in a standard
+LawKB.app plus an un-notarized DMG. The private key and keychain are removed on
+exit and are never placed in either artifact.
 
 Options:
   --version VERSION
@@ -99,7 +99,7 @@ x509_extensions = code_sign
 prompt = no
 
 [dn]
-CN = LawKB Local Acceptance
+CN = LawKB Community Release
 
 [code_sign]
 basicConstraints = critical, CA:FALSE
