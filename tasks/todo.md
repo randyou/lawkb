@@ -7,11 +7,11 @@ Spec: [最小个人法律知识库架构设计 v0.2](../docs/architecture/minima
 
 ## Audit Snapshot — 2026-12-19
 
-审计基线：`main` / `89cca18`（包含拒答 v2、可配置策略资源、Windows x64 自签名/BGE 验收包、FXC/DXBC 启动修复、紧凑窗口、无黑窗 worker、可见结果区、单实例激活与拒答界面）。
+审计基线：`main` / `0ee7dd3`（在第二十二波验收包基础上，合入独立排序 holdout、桌面选择器/备份恢复 UI 与 Windows NSIS 自签名安装器）。
 状态图例：`[x]` 当前 v0.1 基线完成；`[~]` 部分完成；`[ ]` 尚未开始。  
 此矩阵是任务总体状态；下面卡片中原始验收复选框用于记录完整验收细节，不替代本审计结论。
 
-### 累计新增证据（截至第二十二波，2026-12-19）
+### 累计新增证据（截至第二十三波，2026-12-19）
 
 - **故障验收**：新增 6 个真实子进程/崩溃/租约场景，`lawkb-engine` 39 个测试通过；见 `reports/acceptance/fault-acceptance.md`。
 - **语料导入**：新增 `lawkb import-corpus`，可选导入用户本地 `china-laws` Markdown/frontmatter 树并整批只发布一次索引；未打包上游法规全文，并记录上游两层授权边界；见 `docs/china-laws-corpus-import.md`。
@@ -37,8 +37,11 @@ Spec: [最小个人法律知识库架构设计 v0.2](../docs/architecture/minima
 - **拒答策略 v2 与新独立冻结 holdout**：只在 tuning/development 与新增对抗开发探针上设计分层证据门：未解析法名/条号、纯泛词、辖区和极性冲突先 fail-closed；校准 dense 高置信可放行，边界 dense 需强文本支持，lexical-only/未校准路径需确定性显著文本证据。规则冻结后新取 12 部与旧 5/10 法不重叠的有效国家法律、1416 块、36 查询（24 可回答、12 对抗/无答案）并只运行一次：Hash `24/24` 可回答 sufficient、`12/12` 安全拒绝、MRR `0.861111`、Hit@5 `0.958333`；BGE `24/24`、`12/12`、MRR `0.888889`、Hit@5 `1.0`、过滤违规 `0`。安全拒绝继续保留候选供人工检查而阻断生成，strict empty 仍为 `0/12`；旧十法 holdout 的 v1 失败只作历史动机，未用于调参或重跑；见 `reports/eval/china-laws-refusal-v2-holdout-summary.md`。
 - **可配置拒答调优（app 发布资源）**：拒答 v2 的阈值、margin、覆盖率、标题规则、泛词/停用词、辖区别名与极性词表统一外置到 `config/evidence-policy.json`；内置默认与该文件同源，避免双重维护。配置使用严格 schema/边界/重复项校验，默认指纹为 `sha256:ac5d921d943ebacc142c22928b3a48b5e109159469de82616097e5e31e8f791c`；显式 `--evidence-policy`/`LAWKB_EVIDENCE_POLICY`、可执行文件旁或包内 `config/evidence-policy.json` 可运行期覆盖，非法/缺失的显式文件 fail-closed，外部来源在搜索 notices 记录 id/指纹/路径。策略只影响证据门，不改变索引 generation；dense 阈值覆盖只对已校准模型生效，hash 不能被配置伪装成 calibrated。便携包将配置列为 required `configuration` component 并校验大小/SHA-256，升级整包替换；它不是用户设置，桌面不热监听但重启即可生效。117 项 Rust、48 项 Python、GPUI check、fmt/clippy、Windows 打包与显式/包内/非法配置 smoke 通过；未重复运行已观察过的 frozen holdout；见 `docs/evidence-policy-config.md`。
 - **Windows x64 自签名语义验收包（排序、拒答界面与单实例唤醒版）**：本地 release 构建 CLI、`fastembed-embeddings` worker、GPUI desktop，打包真实 BGE-small ONNX（94,781,076 bytes）与 ONNX Runtime 1.31.0（17,253,176 bytes），CLI/桌面自动发现包内模型。启动问题依次由 `72f1ec7`（GUI 子系统）、`da97b3d`（微软 FXC 生成 DXBC，DXC 的 DXIL 会让 D3D11 `E_INVALIDARG`）和 `b308d1a`（居中 `1200×800`、最小 `760×520`、根页面滚动）修复；`ec90fff` 用 `CREATE_NO_WINDOW` 消除 worker 黑窗、结果区设 `520px` 最小高度、单实例 OS 锁。`44ee846` 追加：BM25 仅对通用法律缩写/法定措辞做词法扩展（电商→电子商务、兴趣推荐→兴趣爱好/消费习惯、非个性化选项→不针对其个人特征的选项），完整五法与两法小型工作区均把电子商务法第十八条排第 1，其余四条回归首条保持；桌面 insufficient 时只显示拒答面板并隐藏候选/原文，真实 driver 查询火星噪声得到零候选按钮；Windows 第二实例读取首实例 PID，恢复并短暂置顶、BringWindowToTop/SetForegroundWindow 唤醒首窗口后退出，driver 与最终签名包均记录 `existing desktop activation requested`。真实 GPUI driver 已自动跑通打开/导入/搜索/滚动/结果 1 加载第十八条/创建笔记，最终 CLI 导入五法 465 块、有效/拒答/备份恢复重建均通过。最终 ZIP 为 313,989,622 bytes、SHA-256 `9aa6f88a6f1414c75c74c9fec2e1ca7b7572db1100142edd88288641977bdb04`；PowerShell/Python 双 verifier、Authenticode 自签名及 Rust/Python 测试通过。证书为 `CN=LawKB Local Acceptance`、thumbprint `BAA5C6958FB91A275C27162334178B625E48080F`；仍待正式 CA/安装器/clean-machine；见 `reports/acceptance/windows-x64-selfsigned-acceptance-0.1.0-acceptance.1.md`。
+- **桌面路径选择器与备份恢复 UI**：工作区/embedding pack/导入增加原生路径选择；导入选择后校验 `.md/.txt`；新增备份与恢复面板，备份/恢复写入唯一新目录，恢复自动打开新工作区并重建 BGE 索引，拒绝把恢复目标放入当前活动工作区，失败保持原会话，原工作区保留。真实 driver 完成打开/导入/创建备份（159,744 bytes、1 object、完整 SHA）及第二次启动恢复/重建（generation `f5398234-86f3-5c43-b10e-db4f3de2705e`）/搜索 2 hits；Windows 原生模态对话框本身无法被 GPUI driver 自动点选，按钮存在/可选路径/输入校验由 driver 与单测覆盖；见 `reports/acceptance/desktop-pickers-backup-smoke.md`。
+- **Windows NSIS 自签名 per-user 安装器**：`scripts/build-windows-installer.ps1` + `.nsi` 从已验证的签名 package 生成真实安装器 `lawkb-v0.1.0-acceptance.1-windows-x64-setup.exe`（311,438,832 bytes、SHA-256 `24f6c263e61ee6f5b34487a65eec1179475ffc8b4b9099f66cb0dcb883a0fa00`）；包含开始菜单/桌面快捷方式、HKCU 卸载项、`/S /D=` 静默安装、升级仅替换专用 app 子目录。实际静默安装/安装后 9 components+17 files+12 artifacts 校验/desktop `GPUI window opened`/第二实例唤醒/静默卸载/workspace sentinel 保留全通过；自签名无时间戳，uninstaller 未单独签名，尚非生产 CA 或 clean-VM；见 `reports/acceptance/windows-installer-selfsigned-smoke.md`。
+- **排序 alias 回归与新的独立 8 法 holdout**：旧五法只作 post-change regression，BGE MRR/Hit@1/Hit@5 达 `1.0/1.0/1.0`、可答 `12/12`、安全拒答 `4/4`；Hash MRR `0.916667`、Hit@5 `1.0`、可答 `12/12`、安全拒答 `4/4`。随后在新上游 revision `2b6c33a7` 取与旧 5/10/12 法不重叠的 8 部有效法律、40 查询（30 可答、10 对抗）冻结并各运行一次：Hash MRR `0.811111`、Hit@5 `0.866667`、可答 `28/30`、安全拒答 `8/10`；BGE MRR `0.827778`、Hit@5 `0.9`、可答 `29/30`、安全拒答 `8/10`。暴露新法口语/定义问法漏召回及两个火星场景假阳性，未用该 holdout 回写调参，明确成为正式发布阻断；见 `reports/eval/ranking-regression-v1-summary.md`。
 
-本波交付的是 Windows 本地验收候选，不新增 roadmap 节点，也没有把任何部分完成节点整体上调为完成：拒答证据门槛、Windows release 性能和内置 BGE 自签名验收包已完成，但正式 Windows CA 签名/时间戳/安装器、桌面交互验收、Linux/macOS 包与 clean-machine 矩阵、文档布局/OCR、法律专家评审和最终资源许可仍未闭合。下一优先项等待用户在 Windows 实机验收后修正问题，再做安装器、正式签名与三平台总验收。
+本波没有把部分完成节点整体上调为完成：Windows 本地安装体验已从便携 ZIP 推进到真实自签名 NSIS，桌面主要流程具备 GUI 操作；但新独立 ranking holdout 暴露的假阳性/新法漏召回、正式 CA 签名/时间戳、clean-VM、Linux/macOS 安装包、法律专家评审和最终资源许可仍未闭合。下一优先项是在未参与设计的独立开发集上增加通用虚构场景守卫、改善新法术语/定义问法召回，再冻结规则并用另一套未见 holdout 验收。
 
 ### 已完成：31 / 38
 
@@ -84,7 +87,7 @@ Spec: [最小个人法律知识库架构设计 v0.2](../docs/architecture/minima
 | ING-02 | plain text/Markdown 层级解析；worker 内 DOCX/HTML/PDF 文本层提取、表格文本、原字节保留与解压安全边界已验证 | OCR/复杂 PDF 布局、完整父子结构、桌面文件选择、人工修正 UI |
 | ING-03 | 256 维 hashing fallback；真实 BGE worker 批量嵌入、模型指纹、取消/失败处理、不匹配降级、多套真实 holdout；debug warm P95 `366ms`，Windows release 三次中位 P50/P95/P99 `116/314/441ms` 已验证 | 代表性验收规模、三平台 release 热态 P50/P95/P99、完整 GPUI 端到端与运行时模型包验收 |
 | EMB-01 | 默认关闭的 feature、generate 协议/manifest、取消与 16 个 worker 测试；Windows GNU 特性编译/clippy/真实 GGUF 流式烟测已通过 | MSVC/macOS/Linux 原生验证、通用 chat template、发布包体与取消/崩溃跨平台矩阵；默认发行仍不启用 |
-| REL-01 | 三平台核心 CI/原生 GPUI build/跨平台 package smoke 通过；三平台真实 release artifact 已完成下载后完整性验收；Windows x64 release 自签名验收 ZIP 已内置 BGE/ORT/策略并完成双 verifier、Authenticode、自动混合检索、备份恢复与桌面启动烟测 | 用户交互验收、正式 CA 签名/时间戳/公证、MSI/NSIS/`.app`/Linux installer、自动更新、Linux/macOS clean-machine 真实启动与最终资源许可清单 |
+| REL-01 | 三平台核心 CI/原生 GPUI build/跨平台 package smoke 通过；三平台真实 release artifact 完成下载件完整性验收；Windows x64 release 自签名 ZIP + BGE/ORT 已双 verifier/Authenticode/自动混合检索/备份恢复/启动/单实例唤醒；真实 NSIS per-user 安装器完成静默安装/验证/启动/卸载保留工作区 | 正式 CA 签名/时间戳/公证、clean-VM/覆盖运行中进程、`.app`/Linux installer、自动更新、Linux/macOS clean-machine 真实启动与最终资源许可清单 |
 | REL-02 | 单元/协议/备份/隐私/故障测试通过；拒答 v2 新独立冻结集 BGE/Hash 均 answerable `24/24`、safe refusal `12/12`；Windows release 三次中位 warm P50/P95 `116/314ms` 且 fingerprint/结果计数一致 | 统计代表性更大的 frozen 法律集与法律专家评审、完整 GPUI 与三平台 release P95/RAM、断电/文件系统与 clean-machine 故障矩阵、最终归档；strict empty 为 `0/12`（safe refusal 才阻断生成） |
 | REL-03 | 用户指南、限制与回退手册、发行检查清单已落地 | 最终模型/三平台证据填入后的正式 v0.1 Release Notes 与签名发行 |
 
