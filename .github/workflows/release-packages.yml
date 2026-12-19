@@ -1,0 +1,175 @@
+name: release-packages
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Semantic version (for example 0.1.0-dev)"
+        required: false
+        default: "0.1.0-dev"
+        type: string
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            platform: linux
+          - os: macos-latest
+            platform: macos
+          - os: windows-latest
+            platform: windows
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    env:
+      TARGET_PLATFORM: ${{ matrix.platform }}
+      RELEASE_TAG: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
+      INPUT_VERSION: ${{ inputs.version || '0.1.0-dev' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - uses: Swatinem/rust-cache@v2
+      - name: Install Linux desktop prerequisites
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            clang \
+            libasound2-dev \
+            libclang-dev \
+            libfontconfig-dev \
+            libfreetype-dev \
+            libvulkan-dev \
+            libwayland-dev \
+            libx11-xcb-dev \
+            libxcb-randr0-dev \
+            libxcb-shape0-dev \
+            libxcb-shm0-dev \
+            libxcb-xfixes0-dev \
+            libxcb-xkb-dev \
+            libxcb1-dev \
+            libxkbcommon-dev \
+            libxkbcommon-x11-dev \
+            pkg-config
+      - name: Locate Windows DXC
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $candidates = @()
+          $command = Get-Command dxc.exe -ErrorAction SilentlyContinue
+          if ($command) {
+            $candidates += $command.Source
+          }
+          foreach ($root in @(
+            "${env:ProgramFiles(x86)}\Windows Kits\10\bin",
+            "C:\tools\dxc\bin\x64"
+          )) {
+            if (Test-Path $root) {
+              $candidates += Get-ChildItem $root -Filter dxc.exe -Recurse -ErrorAction SilentlyContinue |
+                Sort-Object FullName -Descending |
+                Select-Object -First 1 -ExpandProperty FullName
+            }
+          }
+          $dxc = $candidates | Where-Object { $_ -and (Test-Path $_) } | Select-Object -First 1
+          if (-not $dxc) {
+            throw "dxc.exe was not found in the Windows SDK or C:\tools\dxc\bin\x64."
+          }
+          "GPUI_FXC_PATH=$dxc" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+      - name: Resolve package version
+        shell: python
+        run: |
+          import os
+          tag = os.environ.get("RELEASE_TAG", "")
+          version = tag[1:] if tag.startswith("v") else (tag or os.environ.get("INPUT_VERSION") or "0.1.0-dev")
+          with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as output:
+              output.write(f"PACKAGE_VERSION={version}\n")
+          print(f"PACKAGE_VERSION={version}")
+      - name: Build release binaries
+        run: |
+          cargo build --release -p lawkb-cli -p lawkb-worker
+          cargo build --release -p lawkb-desktop --features gpui-ui
+      - name: Assemble and verify unsigned package
+        shell: python
+        run: |
+          import hashlib
+          import os
+          from pathlib import Path
+          import subprocess
+          import sys
+          version = os.environ["PACKAGE_VERSION"]
+          command = [
+              sys.executable,
+              "tools/package_release.py",
+              "--platform",
+              os.environ["TARGET_PLATFORM"],
+              "--arch",
+              "auto",
+              "--version",
+              version,
+              "--profile",
+              "release",
+              "--skip-build",
+              "--output-root",
+              "dist",
+          ]
+          subprocess.run(command, check=True)
+          dist = Path("dist")
+          archives = [
+              path
+              for path in dist.iterdir()
+              if path.is_file() and path.name.endswith((".zip", ".tar.gz"))
+          ]
+          if len(archives) != 1:
+              raise SystemExit(f"expected one archive, found {len(archives)}")
+          archive = archives[0]
+          sidecar = dist / f"{archive.name}.sha256"
+          if not sidecar.is_file():
+              raise SystemExit(f"missing checksum sidecar: {sidecar}")
+          expected = hashlib.sha256(archive.read_bytes()).hexdigest()
+          recorded = sidecar.read_text(encoding="utf-8").split()[0].lower()
+          if recorded != expected:
+              raise SystemExit("archive SHA-256 sidecar mismatch")
+          print(f"verified {archive} sha256={expected}")
+      - name: Upload offline package artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: lawkb-${{ matrix.platform }}-${{ github.sha }}
+          if-no-files-found: error
+          retention-days: 30
+          path: |
+            dist/*.zip
+            dist/*.tar.gz
+            dist/*.sha256
+            dist/*/release-manifest.json
+
+  release:
+    if: github.ref_type == 'tag' && startsWith(github.ref_name, 'v')
+    needs: package
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Publish unsigned release archives
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          gh release view "$TAG" >/dev/null 2>&1 ||
+            gh release create "$TAG" --title "lawkb $TAG" --generate-notes
+          find dist -maxdepth 1 -type f \( -name '*.zip' -o -name '*.tar.gz' -o -name '*.sha256' \) -print0 |
+            xargs -0 -r gh release upload "$TAG" --clobber

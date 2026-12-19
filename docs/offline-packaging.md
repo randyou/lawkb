@@ -202,6 +202,23 @@ python tools/check_release_manifest.py `
 Release mode must keep failing until signing, final acceptance, Linux/macOS
 validation, and final model/resource notices are approved.
 
+## CI release artifacts
+
+The `release-packages.yml` workflow provides repeatable unsigned release
+builds on Ubuntu, macOS, and Windows. It can be started with
+`workflow_dispatch` and takes a semantic version input such as `0.1.0-dev`;
+pushing a `v*` tag builds the same archives and attaches the verified archives
+plus `.sha256` sidecars to a GitHub Release.
+
+Each matrix job builds release CLI/worker binaries and the opt-in GPUI desktop
+feature, runs `tools/package_release.py` against those host binaries, checks
+the archive sidecar digest, and uploads the archive, checksum, and package
+manifest as a 30-day Actions artifact. The release job only consumes verified
+artifacts from the matrix jobs. No model weights, ONNX Runtime, or credentials
+are added by default, and published archives are explicitly unsigned. The
+workflow does not replace installer, signing, notarization, or clean-machine
+offline acceptance work.
+
 ## Remaining release work
 
 - Signing credentials and timestamping are not provisioned; the generic hooks
