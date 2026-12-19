@@ -1,0 +1,76 @@
+{
+  "schema_version": 1,
+  "kind": "frozen-acceptance",
+  "frozen_on": "2026-12-19",
+  "upstream_repository": "https://github.com/whthomas/china-laws",
+  "upstream_revision": "5c7becc96df4c72597793ea5bbbdefda11626081",
+  "data_bundled": false,
+  "license_note": "Upstream scripts and documentation are MIT; legal-text data is outside that grant and is supplied locally by the operator.",
+  "query_file": "queries.jsonl",
+  "query_file_sha256": "83da7aa51036bbf4a5b894a15514180551a8571fcd15f33c419a7771a3a2c753",
+  "query_count": 36,
+  "query_split": "acceptance",
+  "selection_note": "Twelve effective national laws, 24 answerable query labels, and 12 no-answer/adversarial probes were chosen and frozen after the v2 rule was fixed and before any independent-holdout retrieval run. These laws do not overlap the earlier five-law or ten-law fixtures. Labels and checksums must not change after rankings are observed.",
+  "files": [
+    {
+      "path": "法律/中华人民共和国保险法.md",
+      "size": 68006,
+      "sha256": "db7441b66de489c88a21eb40c4a05586041991dc27630cb8e7c767cc7a37715c"
+    },
+    {
+      "path": "法律/中华人民共和国慈善法（2023）.md",
+      "size": 42258,
+      "sha256": "493a14dccf331f353fe0e6df0ff7e947f20b7b46a62f87701d2d5d9ee1bc8d93"
+    },
+    {
+      "path": "法律/中华人民共和国道路交通安全法.md",
+      "size": 48926,
+      "sha256": "46a5bb758d9640f00338a4bd807580d1d65cc394f3daadc86942063c3608a98f"
+    },
+    {
+      "path": "法律/中华人民共和国反家庭暴力法.md",
+      "size": 10821,
+      "sha256": "4d37b58634309b0532ac1726b074451dcdec86dc2ef7f13ed07ccb9b66232f22"
+    },
+    {
+      "path": "法律/中华人民共和国合伙企业法.md",
+      "size": 32269,
+      "sha256": "e27e7ccfc933de795890ec1ce92ea3ad6f09ef4c6ddb27ce065f24c07fc40f2c"
+    },
+    {
+      "path": "法律/中华人民共和国劳动争议调解仲裁法.md",
+      "size": 18313,
+      "sha256": "0d4dd97dd0dffb211336dc5971275ca52b5ded66bf68b568d8ff3f9f5282b61e"
+    },
+    {
+      "path": "法律/中华人民共和国社会保险法.md",
+      "size": 33263,
+      "sha256": "5254024d41c98b3cac41af0db93af5cabece2ddf21fb0e097e4c03b76baf4a45"
+    },
+    {
+      "path": "法律/中华人民共和国审计法.md",
+      "size": 20284,
+      "sha256": "c85f3cbca0fbbf155cbbb197191c06c6d5a9520ef0e18d569022f53a800225ed"
+    },
+    {
+      "path": "法律/中华人民共和国税收征收管理法.md",
+      "size": 36010,
+      "sha256": "3eec38d0398e48caa705e708f8d9236b3cf192f7ec33414be713e9d3f34e59e6"
+    },
+    {
+      "path": "法律/中华人民共和国土地管理法.md",
+      "size": 40434,
+      "sha256": "98ba502d73814f9f1e2d6ab79ca0c3777e5bc14842acfdbfb1eedc01319cb535"
+    },
+    {
+      "path": "法律/中华人民共和国未成年人保护法（2024）.md",
+      "size": 51675,
+      "sha256": "73856228539d1cb842a8299b38f4ed6b58980cfef4d55f6e2a1fcd49c54b4fa9"
+    },
+    {
+      "path": "法律/中华人民共和国招标投标法.md",
+      "size": 24320,
+      "sha256": "aac0e9a2a9f150c47db5a4ad2af2af1b0d110c6c1857f9195cf7e5c1a3b8f269"
+    }
+  ]
+}

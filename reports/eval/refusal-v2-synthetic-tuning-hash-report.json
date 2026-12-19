@@ -1,0 +1,446 @@
+{
+  "fingerprints": [
+    "{\"embedding_model\":\"local-hash-char-ngram-v1:256\",\"index_generation_id\":\"9fb77411-024b-572b-9d25-05ab62ae964a\",\"runner\":\"cli-filtered-v2\"}"
+  ],
+  "k_values": [
+    1,
+    3,
+    5
+  ],
+  "query_counts": {
+    "by_category": {
+      "colloquial": 1,
+      "exact_article": 1,
+      "exact_title": 1,
+      "jurisdiction": 1,
+      "negation_exception": 1,
+      "special_term": 1,
+      "table": 1,
+      "temporal_current": 1
+    },
+    "by_split": {
+      "tuning": 8
+    },
+    "selected": 8
+  },
+  "schema_version": 1,
+  "split": "tuning",
+  "systems": {
+    "hybrid_baseline": {
+      "by_category": {
+        "colloquial": {
+          "answerable_query_count": 1,
+          "answerable_sufficient_success": 0.0,
+          "at_k": {
+            "1": {
+              "empty_success": 0.0,
+              "hit_rate": 1.0,
+              "ndcg": 1.0,
+              "recall": 0.5,
+              "refusal_success": 0.0,
+              "strict_empty_rank_success": 0.0
+            },
+            "3": {
+              "empty_success": 0.0,
+              "hit_rate": 1.0,
+              "ndcg": 1.0,
+              "recall": 1.0,
+              "refusal_success": 0.0,
+              "strict_empty_rank_success": 0.0
+            },
+            "5": {
+              "empty_success": 0.0,
+              "hit_rate": 1.0,
+              "ndcg": 1.0,
+              "recall": 1.0,
+              "refusal_success": 0.0,
+              "strict_empty_rank_success": 0.0
+            }
+          },
+          "empty_query_count": 0,
+          "empty_refusal_success": 0.0,
+          "filter_violations_top_max_k": 0,
+          "latency_ms": {
+            "p50": 152.077,
+            "p95": 152.077,
+            "samples": 1
+          },
+          "missing_results": 0,
+          "mrr": 1.0,
+          "query_count": 1
+        },
+        "exact_article": {
+          "answerable_query_count": 1,
+          "answerable_sufficient_success": 1.0,
+          "at_k": {
+            "1": {
+              "empty_success": 0.0,
+              "hit_rate": 1.0,
+              "ndcg": 1.0,
+              "recall": 1.0,
+              "refusal_success": 0.0,
+              "strict_empty_rank_success": 0.0
+            },
+            "3": {
+              "empty_success": 0.0,
+              "hit_rate": 1.0,
+              "ndcg": 1.0,
+              "recall": 1.0,
+              "refusal_success": 0.0,
+              "strict_empty_rank_success": 0.0
+            },
+            "5": {
+              "empty_success": 0.0,
+              "hit_rate": 1.0,
+              "ndcg": 1.0,
+              "recall": 1.0,
+              "refusal_success": 0.0,
+              "strict_empty_rank_success": 0.0
+            }
+          },
+          "empty_query_count": 0,
+          "empty_refusal_success": 0.0,
+          "filter_violations_top_max_k": 0,
+          "latency_ms": {
+            "p50": 161.529,
+            "p95": 161.529,
+            "samples": 1
+          },
+          "missing_results": 0,
+          "mrr": 1.0,
+          "query_count": 1
+        },
+        "exact_title": {
+          "answerable_query_count": 1,
+          "answerable_sufficient_success": 1.0,
+          "at_k": {
+            "1": {
+              "empty_success": 0.0,
+              "hit_rate": 1.0,
+              "ndcg": 1.0,
+              "recall": 1.0,
+              "refusal_success": 0.0,
+              "strict_empty_rank_success": 0.0
+            },
+            "3": {
+              "empty_success": 0.0,
+              "hit_rate": 1.0,
+              "ndcg": 1.63093,
+              "recall": 2.0,
+              "refusal_success": 0.0,
+              "strict_empty_rank_success": 0.0
+            },
+            "5": {
+              "empty_success": 0.0,
+              "hit_rate": 1.0,
+              "ndcg": 1.63093,
+              "recall": 2.0,
+              "refusal_success": 0.0,
+              "strict_empty_rank_success": 0.0
+            }
+          },
+          "empty_query_count": 0,
+          "empty_refusal_success": 0.0,
+          "filter_violations_top_max_k": 0,
+          "latency_ms": {
+            "p50": 145.025,
+            "p95": 145.025,
+            "samples": 1
+          },
+          "missing_results": 0,
+          "mrr": 1.0,
+          "query_count": 1
+        },
+        "jurisdiction": {
+          "answerable_query_count": 1,
+          "answerable_sufficient_success": 1.0,
+          "at_k": {
+            "1": {
+              "empty_success": 0.0,
+              "hit_rate": 1.0,
+              "ndcg": 1.0,
+              "recall": 1.0,
+              "refusal_success": 0.0,
+              "strict_empty_rank_success": 0.0
+            },
+            "3": {
+              "empty_success": 0.0,
+              "hit_rate": 1.0,
+              "ndcg": 1.0,
+              "recall": 1.0,
+              "refusal_success": 0.0,
+              "strict_empty_rank_success": 0.0
+            },
+            "5": {
+              "empty_success": 0.0,
+              "hit_rate": 1.0,
+              "ndcg": 1.430677,
+              "recall": 2.0,
+              "refusal_success": 0.0,
+              "strict_empty_rank_success": 0.0
+            }
+          },
+          "empty_query_count": 0,
+          "empty_refusal_success": 0.0,
+          "filter_violations_top_max_k": 0,
+          "latency_ms": {
+            "p50": 177.427,
+            "p95": 177.427,
+            "samples": 1
+          },
+          "missing_results": 0,
+          "mrr": 1.0,
+          "query_count": 1
+        },
+        "negation_exception": {
+          "answerable_query_count": 1,
+          "answerable_sufficient_success": 1.0,
+          "at_k": {
+            "1": {
+              "empty_success": 0.0,
+              "hit_rate": 0.0,
+              "ndcg": 0.0,
+              "recall": 0.0,
+              "refusal_success": 0.0,
+              "strict_empty_rank_success": 0.0
+            },
+            "3": {
+              "empty_success": 0.0,
+              "hit_rate": 1.0,
+              "ndcg": 0.63093,
+              "recall": 1.0,
+              "refusal_success": 0.0,
+              "strict_empty_rank_success": 0.0
+            },
+            "5": {
+              "empty_success": 0.0,
+              "hit_rate": 1.0,
+              "ndcg": 0.63093,
+              "recall": 1.0,
+              "refusal_success": 0.0,
+              "strict_empty_rank_success": 0.0
+            }
+          },
+          "empty_query_count": 0,
+          "empty_refusal_success": 0.0,
+          "filter_violations_top_max_k": 0,
+          "latency_ms": {
+            "p50": 178.334,
+            "p95": 178.334,
+            "samples": 1
+          },
+          "missing_results": 0,
+          "mrr": 0.5,
+          "query_count": 1
+        },
+        "special_term": {
+          "answerable_query_count": 1,
+          "answerable_sufficient_success": 1.0,
+          "at_k": {
+            "1": {
+              "empty_success": 0.0,
+              "hit_rate": 1.0,
+              "ndcg": 1.0,
+              "recall": 1.0,
+              "refusal_success": 0.0,
+              "strict_empty_rank_success": 0.0
+            },
+            "3": {
+              "empty_success": 0.0,
+              "hit_rate": 1.0,
+              "ndcg": 1.0,
+              "recall": 1.0,
+              "refusal_success": 0.0,
+              "strict_empty_rank_success": 0.0
+            },
+            "5": {
+              "empty_success": 0.0,
+              "hit_rate": 1.0,
+              "ndcg": 1.0,
+              "recall": 1.0,
+              "refusal_success": 0.0,
+              "strict_empty_rank_success": 0.0
+            }
+          },
+          "empty_query_count": 0,
+          "empty_refusal_success": 0.0,
+          "filter_violations_top_max_k": 0,
+          "latency_ms": {
+            "p50": 169.352,
+            "p95": 169.352,
+            "samples": 1
+          },
+          "missing_results": 0,
+          "mrr": 1.0,
+          "query_count": 1
+        },
+        "table": {
+          "answerable_query_count": 1,
+          "answerable_sufficient_success": 1.0,
+          "at_k": {
+            "1": {
+              "empty_success": 0.0,
+              "hit_rate": 1.0,
+              "ndcg": 1.0,
+              "recall": 1.0,
+              "refusal_success": 0.0,
+              "strict_empty_rank_success": 0.0
+            },
+            "3": {
+              "empty_success": 0.0,
+              "hit_rate": 1.0,
+              "ndcg": 1.0,
+              "recall": 1.0,
+              "refusal_success": 0.0,
+              "strict_empty_rank_success": 0.0
+            },
+            "5": {
+              "empty_success": 0.0,
+              "hit_rate": 1.0,
+              "ndcg": 1.0,
+              "recall": 1.0,
+              "refusal_success": 0.0,
+              "strict_empty_rank_success": 0.0
+            }
+          },
+          "empty_query_count": 0,
+          "empty_refusal_success": 0.0,
+          "filter_violations_top_max_k": 0,
+          "latency_ms": {
+            "p50": 140.711,
+            "p95": 140.711,
+            "samples": 1
+          },
+          "missing_results": 0,
+          "mrr": 1.0,
+          "query_count": 1
+        },
+        "temporal_current": {
+          "answerable_query_count": 1,
+          "answerable_sufficient_success": 1.0,
+          "at_k": {
+            "1": {
+              "empty_success": 0.0,
+              "hit_rate": 1.0,
+              "ndcg": 1.0,
+              "recall": 1.0,
+              "refusal_success": 0.0,
+              "strict_empty_rank_success": 0.0
+            },
+            "3": {
+              "empty_success": 0.0,
+              "hit_rate": 1.0,
+              "ndcg": 1.63093,
+              "recall": 2.0,
+              "refusal_success": 0.0,
+              "strict_empty_rank_success": 0.0
+            },
+            "5": {
+              "empty_success": 0.0,
+              "hit_rate": 1.0,
+              "ndcg": 1.63093,
+              "recall": 2.0,
+              "refusal_success": 0.0,
+              "strict_empty_rank_success": 0.0
+            }
+          },
+          "empty_query_count": 0,
+          "empty_refusal_success": 0.0,
+          "filter_violations_top_max_k": 0,
+          "latency_ms": {
+            "p50": 168.044,
+            "p95": 168.044,
+            "samples": 1
+          },
+          "missing_results": 0,
+          "mrr": 1.0,
+          "query_count": 1
+        }
+      },
+      "by_split": {
+        "tuning": {
+          "answerable_query_count": 8,
+          "answerable_sufficient_success": 0.875,
+          "at_k": {
+            "1": {
+              "empty_success": 0.0,
+              "hit_rate": 0.875,
+              "ndcg": 0.875,
+              "recall": 0.8125,
+              "refusal_success": 0.0,
+              "strict_empty_rank_success": 0.0
+            },
+            "3": {
+              "empty_success": 0.0,
+              "hit_rate": 1.0,
+              "ndcg": 1.111599,
+              "recall": 1.25,
+              "refusal_success": 0.0,
+              "strict_empty_rank_success": 0.0
+            },
+            "5": {
+              "empty_success": 0.0,
+              "hit_rate": 1.0,
+              "ndcg": 1.165433,
+              "recall": 1.375,
+              "refusal_success": 0.0,
+              "strict_empty_rank_success": 0.0
+            }
+          },
+          "empty_query_count": 0,
+          "empty_refusal_success": 0.0,
+          "filter_violations_top_max_k": 0,
+          "latency_ms": {
+            "p50": 161.529,
+            "p95": 178.334,
+            "samples": 8
+          },
+          "missing_results": 0,
+          "mrr": 0.9375,
+          "query_count": 8
+        }
+      },
+      "overall": {
+        "answerable_query_count": 8,
+        "answerable_sufficient_success": 0.875,
+        "at_k": {
+          "1": {
+            "empty_success": 0.0,
+            "hit_rate": 0.875,
+            "ndcg": 0.875,
+            "recall": 0.8125,
+            "refusal_success": 0.0,
+            "strict_empty_rank_success": 0.0
+          },
+          "3": {
+            "empty_success": 0.0,
+            "hit_rate": 1.0,
+            "ndcg": 1.111599,
+            "recall": 1.25,
+            "refusal_success": 0.0,
+            "strict_empty_rank_success": 0.0
+          },
+          "5": {
+            "empty_success": 0.0,
+            "hit_rate": 1.0,
+            "ndcg": 1.165433,
+            "recall": 1.375,
+            "refusal_success": 0.0,
+            "strict_empty_rank_success": 0.0
+          }
+        },
+        "empty_query_count": 0,
+        "empty_refusal_success": 0.0,
+        "filter_violations_top_max_k": 0,
+        "latency_ms": {
+          "p50": 161.529,
+          "p95": 178.334,
+          "samples": 8
+        },
+        "missing_results": 0,
+        "mrr": 0.9375,
+        "query_count": 8
+      }
+    }
+  }
+}

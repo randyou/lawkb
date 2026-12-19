@@ -202,3 +202,27 @@ The combined report is
 `reports/eval/china-laws-large-holdout-summary.md`. This larger holdout makes
 the remaining refusal false-positive rate explicit: BGE safe refusal is
 materially better than hash, but `5/10` is not release-ready.
+
+### Refusal policy v2 independent holdout
+
+The observed large holdout was treated as contaminated for tuning and was not
+rerun. After freezing the v2 evidence policy, a new fixture,
+`china-laws-refusal-v2-holdout`, pinned twelve effective national laws disjoint
+from both earlier fixtures and 36 queries: 24 answerable and 12 adversarial
+no-answer probes. It imported 1,416 blocks. Hash and BGE were each run once
+after the canonical query checksum was frozen:
+
+- hash: MRR `0.861111`, Hit@1 `0.791667`, Hit@5 `0.958333`, answerable
+  sufficient `24/24`, safe refusal `12/12`, filter violations `0`;
+- BGE: MRR `0.888889`, Hit@1 `0.791667`, Hit@3/5 `1.000000`, answerable
+  sufficient `24/24`, safe refusal `12/12`, filter violations `0`;
+- cold-process P95 was about `0.29s` for hash and `3.97s` for BGE.
+
+The adversarial rows cover fabricated titles with/without explicit citation,
+missing articles and `之一` subsections, generic Chinese/English questions,
+foreign-jurisdiction traps, and an invented celestial permit forum. Notices
+explain the guard or threshold that refused each row. See
+[`china-laws-refusal-v2-holdout-summary.md`](../reports/eval/china-laws-refusal-v2-holdout-summary.md)
+and [`evidence-calibration.md`](evidence-calibration.md). The fixture is still
+smoke-sized and project-authored; Hit@1 shows that ranking and final answer
+quality remain separate work.
