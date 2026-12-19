@@ -30,6 +30,7 @@ class ReleaseWorkflowTests(unittest.TestCase):
             "tools/package_release.py",
             '"--skip-build"',
             "actions/upload-artifact@v4",
+            "timeout-minutes: 180",
             "github.ref_type == 'tag'",
             "permissions:\n      contents: write",
             "gh release upload",
