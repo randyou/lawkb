@@ -87,11 +87,11 @@ Timestamp=none
                     package_root,
                     certificate,
                     "A" * 40,
-                    "CN=LawKB Local Acceptance",
+                    "CN=LawKB Community Release",
                     targets,
                     "/usr/bin/codesign",
                 )
-            self.assertEqual(evidence["mode"], "self-signed-local-acceptance")
+            self.assertEqual(evidence["mode"], "self-signed-community-release")
             self.assertFalse(evidence["timestamped"])
             self.assertFalse(evidence["full_chain_trusted"])
             self.assertFalse(evidence["notarized"])
@@ -128,7 +128,7 @@ Timestamp=none
                     package_root,
                     certificate,
                     "a" * 40,
-                    "CN=LawKB Local Acceptance",
+                    "CN=LawKB Community Release",
                     [str(package_root / "bin/lawkb-cli")],
                     "/usr/bin/codesign",
                 )
@@ -158,9 +158,9 @@ class MacosSelfSignedPackageTests(unittest.TestCase):
             "    })\n"
             "evidence = {\n"
             "    'schema_version': 1,\n"
-            "    'mode': 'self-signed-local-acceptance',\n"
+            "    'mode': 'self-signed-community-release',\n"
             "    'platform': 'macos',\n"
-            "    'subject': 'CN=LawKB Local Acceptance',\n"
+            "    'subject': 'CN=LawKB Community Release',\n"
             "    'identity_hash': 'b' * 40,\n"
             "    'certificate_path': 'trust/lawkb-self-signed.cer',\n"
             "    'certificate_sha256': hashlib.sha256(cert).hexdigest(),\n"
@@ -223,7 +223,7 @@ class MacosSelfSignedPackageTests(unittest.TestCase):
         )
         return completed, output / "lawkb-v0.1.0-smoke-macos-arm64"
 
-    def test_self_signed_macos_package_is_local_acceptance_only(self):
+    def test_self_signed_macos_package_is_a_community_release(self):
         with tempfile.TemporaryDirectory() as raw:
             root = Path(raw)
             completed, package_dir = self.package(root)
@@ -235,7 +235,7 @@ class MacosSelfSignedPackageTests(unittest.TestCase):
             self.assertTrue(package["signed"])
             self.assertEqual(
                 package["signature_status"],
-                "self-signed-local-acceptance",
+                "self-signed-community-release",
             )
             self.assertFalse(package["notarized"])
             self.assertFalse(package["signature_timestamped"])
@@ -251,10 +251,10 @@ class MacosSelfSignedPackageTests(unittest.TestCase):
                 for item in manifest["unresolved_release_inputs"]
                 if item["id"] == "macos-code-signing"
             )
-            self.assertEqual(signing_gap["status"], "pending")
-            self.assertTrue(signing_gap["blocking_release"])
+            self.assertEqual(signing_gap["status"], "resolved")
+            self.assertFalse(signing_gap["blocking_release"])
             self.assertIn(
-                "self-signed local-acceptance",
+                "self-signed community release",
                 (package_dir / "README.md").read_text(encoding="utf-8"),
             )
             errors, _warnings = validate_manifest(
@@ -276,6 +276,21 @@ class MacosSelfSignedPackageTests(unittest.TestCase):
                 errors="replace",
             )
             self.assertEqual(checked.returncode, 0, msg=checked.stderr)
+            community = subprocess.run(
+                [
+                    sys.executable,
+                    str(TOOLS / "verify_release_package.py"),
+                    str(package_dir),
+                    "--mode",
+                    "community",
+                ],
+                check=False,
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+            )
+            self.assertEqual(community.returncode, 0, msg=community.stderr)
             production = subprocess.run(
                 [
                     sys.executable,
@@ -291,10 +306,7 @@ class MacosSelfSignedPackageTests(unittest.TestCase):
                 errors="replace",
             )
             self.assertNotEqual(production.returncode, 0)
-            self.assertIn(
-                "self-signed local-acceptance",
-                production.stderr,
-            )
+            self.assertNotIn("self-signed", production.stderr.lower())
 
             evidence_path = package_dir / "trust/lawkb-self-signed-evidence.json"
             evidence = json.loads(evidence_path.read_text(encoding="utf-8"))

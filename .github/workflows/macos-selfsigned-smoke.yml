@@ -10,6 +10,7 @@ on:
       - "scripts/package-macos-self-signed.sh"
       - "scripts/sign-macos-self-signed.sh"
       - "tools/package_macos_app_dmg.py"
+      - "tools/release_policy.py"
       - "tools/package_release.py"
       - "tools/verify_release_package.py"
       - "tools/write_macos_self_signed_evidence.py"
@@ -25,6 +26,7 @@ on:
       - "scripts/package-macos-self-signed.sh"
       - "scripts/sign-macos-self-signed.sh"
       - "tools/package_macos_app_dmg.py"
+      - "tools/release_policy.py"
       - "tools/package_release.py"
       - "tools/verify_release_package.py"
       - "tools/write_macos_self_signed_evidence.py"
@@ -126,7 +128,7 @@ jobs:
           manifest = json.loads((root / "release-manifest.json").read_text())
           package = manifest["package"]
           assert package["signed"] is True
-          assert package["signature_status"] == "self-signed-local-acceptance"
+          assert package["signature_status"] == "self-signed-community-release"
           assert package["notarized"] is False
           assert package["signature_timestamped"] is False
           assert package["signature_full_chain_trusted"] is False
@@ -182,7 +184,7 @@ jobs:
           app = Path(sys.argv[2])
           evidence_path = next(output.glob("*-app-dmg-evidence.json"))
           evidence = json.loads(evidence_path.read_text(encoding="utf-8"))
-          assert evidence["mode"] == "self-signed-local-acceptance"
+          assert evidence["mode"] == "self-signed-community-release"
           assert evidence["bundle"]["identifier"] == "io.github.randyou.lawkb"
           assert evidence["bundle"]["tree_sha256"] == tree_sha256(app)
           assert evidence["bundle"]["embedding_pack_included"] is True
@@ -210,10 +212,7 @@ jobs:
           ]
           assert not forbidden, forbidden
           PY
-          if python3 tools/verify_release_package.py "$package" --mode release; then
-            echo "self-signed package must not pass production release mode" >&2
-            exit 1
-          fi
+          python3 tools/verify_release_package.py "$package" --mode community
       - name: Archive smoke evidence
         run: |
           archive="$(find "$RUNNER_TEMP/dist" -maxdepth 1 -name '*.tar.gz' -print -quit)"

@@ -110,6 +110,14 @@ def parse_args() -> argparse.Namespace:
     )
     parser.add_argument("--icon", type=Path)
     parser.add_argument("--no-deb", action="store_true")
+    parser.add_argument(
+        "--external-self-signed",
+        action="store_true",
+        help=(
+            "Declare that the final tar.gz/deb receive self-signed OpenPGP "
+            "detached signatures from sign_linux_self_signed_release.py."
+        ),
+    )
     return parser.parse_args()
 
 
@@ -132,29 +140,30 @@ def main() -> int:
         if not args.skip_build:
             build_binaries(repo, args.profile)
 
-        run_checked(
-            [
-                sys.executable,
-                str(repo / "tools" / "package_release.py"),
-                "--repo",
-                str(repo),
-                "--platform",
-                "linux",
-                "--arch",
-                "x86_64",
-                "--version",
-                version,
-                "--profile",
-                args.profile,
-                "--skip-build",
-                "--embedding-pack",
-                str(embedding_pack),
-                "--onnx-runtime-lib",
-                str(onnx_library),
-                "--output-root",
-                str(output_root),
-            ]
-        )
+        package_command = [
+            sys.executable,
+            str(repo / "tools" / "package_release.py"),
+            "--repo",
+            str(repo),
+            "--platform",
+            "linux",
+            "--arch",
+            "x86_64",
+            "--version",
+            version,
+            "--profile",
+            args.profile,
+            "--skip-build",
+            "--embedding-pack",
+            str(embedding_pack),
+            "--onnx-runtime-lib",
+            str(onnx_library),
+            "--output-root",
+            str(output_root),
+        ]
+        if args.external_self_signed:
+            package_command.append("--linux-external-self-signed")
+        run_checked(package_command)
         package_dir = output_root / f"lawkb-v{version}-linux-x86_64"
         archive = output_root / f"{package_dir.name}.tar.gz"
         if not archive.is_file():

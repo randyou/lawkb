@@ -7,11 +7,11 @@ Spec: [最小个人法律知识库架构设计 v0.2](../docs/architecture/minima
 
 ## Audit Snapshot — 2026-12-19
 
-审计基线：`main` / `726c31f`（第二十五波：合入 Linux 官方包、Windows clean-profile 验收、macOS `.app`/DMG 自签名与可复现 CycloneDX SBOM；本快照同时收口发行说明与边界文档）。
+审计基线：`main` / `cbf24f8`（第二十六波：按用户决策闭合正式签名/公证门禁，建立 Windows 便携-only、macOS 自签名、Linux OpenPGP 自签名的社区发行政策与 tag 工作流）。
 状态图例：`[x]` 当前 v0.1 基线完成；`[~]` 部分完成；`[ ]` 尚未开始。  
 此矩阵是任务总体状态；下面卡片中原始验收复选框用于记录完整验收细节，不替代本审计结论。
 
-### 累计新增证据（截至第二十五波，2026-12-19）
+### 累计新增证据（截至第二十六波，2026-12-19）
 
 - **故障验收**：新增 6 个真实子进程/崩溃/租约场景，`lawkb-engine` 39 个测试通过；见 `reports/acceptance/fault-acceptance.md`。
 - **语料导入**：新增 `lawkb import-corpus`，可选导入用户本地 `china-laws` Markdown/frontmatter 树并整批只发布一次索引；未打包上游法规全文，并记录上游两层授权边界；见 `docs/china-laws-corpus-import.md`。
@@ -47,8 +47,9 @@ Spec: [最小个人法律知识库架构设计 v0.2](../docs/architecture/minima
 - **macOS 标准 `.app` 与未公证 DMG 自签名**：`scripts/package-macos-self-signed.sh` 在 portable tar.gz 之外组装 `LawKB.app`（三 Mach-O + `libonnxruntime.dylib`、`Info.plist`、`Contents/Resources/config` 与嵌入 pack），逐 Mach-O 和整个 bundle 签名并 `codesign --verify --deep --strict`；`hdiutil` 制作未公证 UDZO DMG，挂载后复验 bundle tree 与签名。真实 `macos-latest` arm64 run `50483211351` 全绿，bundle tree `8ecbd36e…`、4 个已签名 Mach-O、Authority `LawKB Local Acceptance`、`notarized=false/timestamped=false/full_chain_trusted=false`，production mode 继续拒绝自签。runner 使用真实 Mach-O fixtures 与合成 embedding pack 验证打包/签名机制，不等同于 clean-Mac 上完整 GPUI+BGE 启动，也未做 Developer ID/公证；见 `reports/acceptance/macos-self-signed-packaging.md`。
 - **Linux x64 官方包与真实 Ubuntu runner smoke**：`scripts/package-linux-official.sh` 产出便携 tar.gz 与 unsigned `.deb`，包内为 release CLI、BGE-enabled worker、GPUI desktop、hash-pinned BGE/ONNX Runtime、app-owned policy 与 verifier。Ubuntu x64 run `50480383132` 全绿：tar.gz 298,128,217 bytes/SHA-256 `9be9f096…`，deb 201,060,646 bytes/SHA-256 `dc0b2c55…`，8 components/16 files/11 artifacts；最小 PATH 且无 runtime/model/worker override 时完成 5 块导入、BGE `512` 维 hybrid 搜索、权威原文、备份恢复重建；Xvfb + software Vulkan 下日志 `GPUI window opened`，第二实例退出 0 并记录已有实例，Linux 置顶激活仍不可用而不虚报；deb 尚未经 root 安装/升级/卸载事务，未签名/clean-VM/物理 GPU 验收；见 `docs/linux-packaging.md` 与 `reports/acceptance/linux-official-package.md`。
 - **可复现 CycloneDX SBOM 与发行资料基线**：`tools/generate_sbom.py` 从 `cargo metadata --locked --offline` 生成确定性 CycloneDX 1.5 `release/sbom.cdx.json`（650 个 Cargo 组件、许可证表达式、来源/校验和/依赖边、内容派生 UUID），三平台 core CI 以 `--check` 防漂移并规范化 Windows CRLF；`docs/sbom-and-licenses.md` 明确其不覆盖 ONNX Runtime/BGE/GGUF/系统运行库，需由平台 manifest 补全。新增 acceptance release notes、更新的限制/回退与发行清单记录各平台真实边界；仍不替代最终签名发行与再分发法律审批。
+- **社区签名政策闭合**：`tools/release_policy.py` 固化 `community-self-signed-v1`：Windows 公共发行物只允许 portable ZIP，NSIS/Authenticode 不再是发布门禁；macOS 自签状态升级为 `self-signed-community-release`，继续校验每 Mach-O/整个 bundle 的 codesign、证书与证据且不要求公证；Linux 新增临时 RSA-3072 OpenPGP 密钥、tar.gz/deb/`SHA256SUMS`/证据 detached `.asc`、公钥和全新 keyring 复验，私钥不落盘发布。`verify_release_package.py` 新增 `--mode community` 按平台强制策略，`--mode release` 仅保留 clean-machine、评测、许可与回退等非签名门禁；legacy `release-packages.yml` 不再由 tag 触发，新 `community-release.yml` 组装三平台政策产物并发布。
 
-本波仍不把任何部分完成节点整体上调为完成：Windows clean-profile、macOS `.app`/DMG 自签名机制、Linux 官方包 runner smoke 与 SBOM 补上了发行证据，但正式 CA/Developer ID 签名与公证、真实 clean Windows/macOS VM、Linux 物理桌面/GPU/置顶行为与 deb 安装事务、统计代表性法律评测/专家复核、最终模型与运行库再分发审批仍未闭合。下一阶段继续以发行门禁为主线：扩大并冻结独立真实法律验收集，完成法律/许可复核，再在具备受信任签名或明确本地验收边界下产出正式 v0.1 Release Notes 与回退证据。
+本波按用户决策关闭正式签名/公证门禁，因此后续不再把公共 CA、Apple Developer ID 或 notarization 列为待办或发布阻断。仍不整体上调部分完成节点：真实 clean Windows/macOS VM、Linux 物理桌面/GPU/置顶行为与 deb root 安装事务、统计代表性法律评测/专家复核、最终模型与运行库再分发审批及回退演练仍未闭合。下一阶段以这些非签名门禁为主线。
 
 ### 已完成：31 / 38
 
@@ -94,13 +95,13 @@ Spec: [最小个人法律知识库架构设计 v0.2](../docs/architecture/minima
 | ING-02 | plain text/Markdown 层级解析；worker 内 DOCX/HTML/PDF 文本层提取、表格文本、原字节保留与解压安全边界已验证 | OCR/复杂 PDF 布局、完整父子结构、桌面文件选择、人工修正 UI |
 | ING-03 | 256 维 hashing fallback；真实 BGE worker 批量嵌入、模型指纹、取消/失败处理、不匹配降级、多套真实 holdout；debug warm P95 `366ms`，Windows release 三次中位 P50/P95/P99 `116/314/441ms` 已验证 | 代表性验收规模、三平台 release 热态 P50/P95/P99、完整 GPUI 端到端与运行时模型包验收 |
 | EMB-01 | 默认关闭的 feature、generate 协议/manifest、取消与 16 个 worker 测试；Windows GNU 特性编译/clippy/真实 GGUF 流式烟测已通过 | MSVC/macOS/Linux 原生验证、通用 chat template、发布包体与取消/崩溃跨平台矩阵；默认发行仍不启用 |
-| REL-01 | 三平台 core/native GPUI/package CI 通过；Windows release ZIP+BGE/ORT 双 verifier/Authenticode、NSIS 静默安装/卸载与 clean-profile（BGE hybrid、备份恢复、GPUI、单实例、无 console window）实测通过；macOS arm64 runner 完成临时自签、`LawKB.app` 深层签名、未公证 DMG 制作/挂载复验；Linux Ubuntu runner 完成 tar.gz+unsigned deb、BGE/ORT 自动发现、CLI/worker 混合检索/备份恢复、Xvfb GPUI 窗口与第二实例拒绝 | 正式 CA/Developer ID 签名、时间戳与公证；真实 clean Windows/macOS 全产品验收；Linux 物理桌面/GPU、窗口置顶激活与 deb root 安装/升级/卸载事务；MSI、自动更新与最终模型/运行库再分发许可审批 |
+| REL-01 | 三平台 core/native GPUI/package CI 通过；社区策略闭合：Windows 只发布 portable ZIP，NSIS 仅本地诊断；macOS 发布 `self-signed-community-release` 的 tar.gz/app/未公证 DMG；Linux 发布自签 OpenPGP 的 tar.gz/deb/公钥/证据；三平台 `--mode community` 与 tag `community-release.yml` 落地 | 真实 clean Windows/macOS 全产品验收；Linux 物理桌面/GPU、窗口置顶激活与 deb root 安装/升级/卸载事务；自动更新与最终模型/运行库再分发许可审批（公共 CA/公证不再要求） |
 | REL-02 | 单元/协议/备份/隐私/故障测试通过；拒答 v2 新独立冻结集 BGE/Hash 均 answerable `24/24`、safe refusal `12/12`；Windows release 三次中位 warm P50/P95 `116/314ms` 且 fingerprint/结果计数一致 | 统计代表性更大的 frozen 法律集与法律专家评审、完整 GPUI 与三平台 release P95/RAM、断电/文件系统与 clean-machine 故障矩阵、最终归档；strict empty 为 `0/12`（safe refusal 才阻断生成） |
-| REL-03 | 用户指南、限制与回退手册、发行检查清单已更新；可复现 CycloneDX SBOM（650 Cargo 组件）及三平台 CI 防漂移落地；`0.1.0-acceptance.1` Release Notes 已记录 Windows/macOS/Linux 验收包、SBOM 与明确限制 | 最终模型/运行库再分发审批与 clean-machine 证据填入后的正式 v0.1 Release Notes、受信任签名发行 artifact 与最终回滚演练留痕 |
+| REL-03 | 用户指南、限制与回退手册、发行检查清单及社区签名政策文档已更新；可复现 CycloneDX SBOM（650 Cargo 组件）及三平台 CI 防漂移落地；Release Notes 明确 Windows/macOS/Linux 社区产物和自签名信任边界 | 最终模型/运行库再分发审批与 clean-machine 证据填入后的正式 v0.1 Release Notes、按社区自签政策生成并验证的 tag artifact 与最终回滚演练留痕 |
 
 ### 尚未开始：0 / 38
 
-当前清单中已无完全未开始的节点。下一阶段不再是打开新节点，而是关闭 7 个部分完成节点的缺口：扩大代表性真实 frozen 验收集并引入法律专家复核，补齐三平台 clean-machine/性能与故障矩阵，完成模型/运行库再分发许可审批，再闭合受信任签名、公证和最终发行留痕。
+当前清单中已无完全未开始的节点。下一阶段关闭 7 个部分完成节点的缺口：扩大代表性真实 frozen 验收集并引入法律专家复核，补齐三平台 clean-machine/性能与故障矩阵，完成模型/运行库再分发许可审批，再执行社区 tag 发布与最终回滚留痕。
 
 ### 已运行但未通过产品门槛的指标
 

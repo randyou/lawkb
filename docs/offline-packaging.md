@@ -8,12 +8,16 @@ boundaries:
   Linux, and macOS packages with an archive, SHA-256 sidecar, portable
   `release-manifest.json`, and a self-contained Python verifier.
 - `scripts/package-linux-official.sh` for the Linux x64 acceptance bundle
-  that also pins/downloads BGE and ONNX Runtime inputs and builds the
-  unsigned Debian package; see [linux-packaging.md](linux-packaging.md).
+  that pins/downloads BGE and ONNX Runtime inputs, builds tar.gz/deb, and
+  attaches self-signed OpenPGP signatures through
+  `tools/sign_linux_self_signed_release.py`; see
+  [linux-packaging.md](linux-packaging.md).
 
 Both assemble **unsigned development packages** by default from the CLI,
 managed worker, desktop binary, required documentation, and release metadata.
-They never download a model or runtime library.
+They never download a model or runtime library. Community releases apply the
+explicit platform policy in
+[community-release-policy.md](community-release-policy.md).
 
 ## Cross-platform Python packager
 
@@ -157,7 +161,7 @@ automatically discover `models\embedding`; an explicit `--embedding-pack` or
 `LAWKB_EMBEDDING_PACK` still takes precedence. A missing or invalid discovered
 manifest is an error rather than a silent model switch.
 
-### Local self-signed acceptance package
+### Windows local self-signed diagnostic
 
 For a Windows acceptance build that signs binaries without pretending to have
 public-CA credentials:
@@ -176,9 +180,10 @@ certificate in `Cert:\CurrentUser\My`, signs the three packaged executables
 with SHA-256 Authenticode, and exports only the public certificate to
 `trust\lawkb-self-signed.cer`. The manifest records `signed=true`,
 `signature_status=self-signed-local-acceptance`, the subject, thumbprint and
-certificate SHA-256, while public-CA signing remains a blocking unresolved
-release input. `signtool.exe` comes from the Windows SDK or the official
-`Microsoft.Windows.SDK.BuildTools` package.
+certificate SHA-256. Under community policy, Windows publishes only the
+unsigned portable ZIP; this self-signed NSIS flow remains a local diagnostic
+and is not a public release input. `signtool.exe` comes from the Windows SDK
+or the official `Microsoft.Windows.SDK.BuildTools` package.
 
 Self-signed signatures deliberately report an untrusted-root chain until a
 test machine explicitly imports the public certificate. Never export or
@@ -186,10 +191,10 @@ commit the private key. The package verifier checks that the signer
 thumbprint and certificate file agree and rejects missing, mismatched or
 hash-broken Authenticode signatures.
 
-### macOS self-signed local-acceptance package
+### macOS self-signed community release
 
-The macOS self-signed path is also for local acceptance/community preview,
-not Apple Developer ID distribution. Run it on macOS:
+The macOS self-signed path is the approved community release format; it does
+not claim Apple Developer ID distribution. Run it on macOS:
 
 ```sh
 ./scripts/package-macos-self-signed.sh \
@@ -206,7 +211,7 @@ records only sanitized evidence in
 copied to `trust/lawkb-self-signed.cer`; private key, PKCS#12, keychain and
 passwords stay in the temporary state directory and are removed on exit.
 
-The same command produces two local-acceptance artifacts:
+The same command produces the community release artifacts:
 
 - the verified portable `lawkb-v<version>-macos-<arch>.tar.gz`; and
 - a standard `LawKB.app` wrapped in an un-notarized
@@ -232,13 +237,11 @@ SHA-256 with `hdiutil`/mount verification flags. The DMG also contains its own
 private key or keychain is embedded.
 
 The manifest records `signed=true`,
-`signature_status=self-signed-local-acceptance`, certificate/identity hashes,
+`signature_status=self-signed-community-release`, certificate/identity hashes,
 and `notarized=false`, `signature_timestamped=false`,
-`signature_full_chain_trusted=false`. Development verification accepts that
-local-acceptance state and reports its warnings. Production release mode
-always rejects it and still requires Developer ID signing plus notarization.
-The `.app`/DMG path is still local-acceptance evidence, not a publicly trusted
-macOS release, and does not by itself prove clean-Mac GPUI/BGE startup.
+`signature_full_chain_trusted=false`. `--mode community` enforces this policy.
+It is self-signed evidence, not a publicly trusted macOS release, and does not
+by itself prove clean-Mac GPUI/BGE startup.
 
 Gatekeeper does not trust this certificate automatically. On a dedicated test
 machine, inspect `codesign --verify --strict --verbose=2 <binary>` and
@@ -246,10 +249,11 @@ machine, inspect `codesign --verify --strict --verbose=2 <binary>` and
 certificate or remove quarantine from extracted files if appropriate. Do not
 disable Gatekeeper globally and do not treat this as a public-trust signature.
 
-### Windows NSIS installer
+### Windows NSIS installer (diagnostic only; not published)
 
 With NSIS installed (`winget install --id NSIS.NSIS -e`), build a per-user
-installer from an already verified and signed portable package:
+installer from an already verified and signed portable package for local
+diagnostics. Community releases do not publish this installer:
 
 ```powershell
 .\scripts\build-windows-installer.ps1 `
@@ -345,39 +349,28 @@ python tools/check_release_manifest.py `
   --mode development
 ```
 
-Release mode must keep failing until signing, final acceptance, Linux/macOS
-validation, and final model/resource notices are approved.
+For a portable Windows package, `--mode community` verifies the community
+signing policy (unsigned portable ZIP, no installer) while retaining
+clean-machine, evaluation, and resource-notice gaps as warnings. Strict
+`--mode release` keeps failing until those non-signing gates are approved.
 
 ## CI release artifacts
 
-The `release-packages.yml` workflow provides repeatable unsigned release
-builds on Ubuntu, macOS, and Windows. It can be started with
-`workflow_dispatch` and takes a semantic version input such as `0.1.0-dev`;
-pushing a `v*` tag builds the same archives and attaches the verified archives
-plus `.sha256` sidecars to a GitHub Release.
-
-Each matrix job builds release CLI/worker binaries and the opt-in GPUI desktop
-feature, runs `tools/package_release.py` against those host binaries, checks
-the archive sidecar digest, and uploads the archive, checksum, and package
-manifest as a 30-day Actions artifact. The release job only consumes verified
-artifacts from the matrix jobs. No model weights, ONNX Runtime, or credentials
-are added by default, and published archives are explicitly unsigned. The
-workflow does not replace installer, signing, notarization, or clean-machine
-offline acceptance work.
-Each package job has a 180-minute timeout because the first runner-hosted
-release builds of LanceDB and GPUI can exceed one hour; Ubuntu completed in
-about 49 minutes while Windows/macOS were cancelled at the earlier 60-minute
-limit.
+`community-release.yml` is the tag/manual release workflow. It publishes the
+Windows portable ZIP, macOS self-signed tar.gz/app/DMG, and Linux self-signed
+OpenPGP tar.gz/deb artifacts described by the policy. The legacy
+`release-packages.yml` is manual diagnostic only and no longer triggers on
+tags. Community artifacts do not replace clean-machine offline acceptance.
 
 ## Remaining release work
 
-- Signing credentials and timestamping are not provisioned; the generic hooks
-  and fail-closed flags are implemented, but a signed production artifact has
-  not been produced in this repository.
-- No MSI/NSIS installer or auto-updater is produced; the package is a portable
-  folder/archive.
-- Linux/macOS archive assembly and native package verification are implemented;
-  clean-machine desktop startup, signed/notarized distribution, and installer
-  acceptance remain pending.
+- Public-CA credentials and notarization are intentionally not used; the
+  community policy closes signing/notarization with explicit self-signed
+  evidence and does not claim public trust.
+- No MSI/NSIS installer or auto-updater is published; the Windows release is
+  the portable ZIP.
+- Clean-machine desktop startup, physical Linux desktop/GPU/activation checks,
+  model/runtime redistribution approval, and final rollback acceptance remain
+  pending.
 - Debug binaries are much larger than release binaries and are only for smoke
   testing.

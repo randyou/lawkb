@@ -37,6 +37,12 @@ PYTHON_VERIFIER = "verify-package.py"
 POWERSHELL_VERIFIER = "verify-package.ps1"
 MACOS_SELF_SIGNED_CERTIFICATE = "trust/lawkb-self-signed.cer"
 MACOS_SELF_SIGNED_EVIDENCE = "trust/lawkb-self-signed-evidence.json"
+MACOS_SELF_SIGNED_RELEASE_MODE = "self-signed-community-release"
+MACOS_SELF_SIGNED_LEGACY_MODE = "self-signed-local-acceptance"
+MACOS_SELF_SIGNED_MODES = {
+    MACOS_SELF_SIGNED_RELEASE_MODE,
+    MACOS_SELF_SIGNED_LEGACY_MODE,
+}
 HEX = set("0123456789abcdef")
 
 
@@ -127,7 +133,7 @@ def verify_package(
     mode: str = "development",
     require_signed: bool = False,
 ) -> tuple[dict[str, Any], list[str], list[str]]:
-    if mode not in {"development", "release"}:
+    if mode not in {"development", "community", "release"}:
         fail(f"unsupported mode: {mode}")
     if not package_dir.exists() or package_dir.is_symlink() or not package_dir.is_dir():
         fail(f"package directory does not exist or is a symlink: {package_dir}")
@@ -159,16 +165,26 @@ def verify_package(
     notarized = bool(package["notarized"])
     if require_signed and not signed:
         fail("package is unsigned but --require-signed was requested")
-    if mode == "release" and not signed:
-        fail("release mode requires signed package binaries")
     signature_status = package.get("signature_status")
-    if (
-        mode == "release"
-        and signature_status == "self-signed-local-acceptance"
-    ):
-        fail("release mode rejects self-signed local-acceptance signatures")
-    if mode == "release" and platform_name == "macos" and not notarized:
-        fail("release mode requires macOS notarization evidence")
+    if mode in {"community", "release"} and platform_name == "macos":
+        if not signed:
+            fail(
+                "macOS community release requires self-signed codesign "
+                "evidence"
+            )
+        if signature_status not in MACOS_SELF_SIGNED_MODES and signature_status != "signed-hook":
+            fail("macOS release has an unsupported signing status")
+        if signature_status in MACOS_SELF_SIGNED_MODES and notarized:
+            fail("self-signed macOS release must not claim notarization")
+    if mode in {"community", "release"} and platform_name == "windows":
+        if package.get("release_artifact") != "portable-zip":
+            fail("Windows community releases publish the portable ZIP only")
+    if mode in {"community", "release"} and platform_name == "linux":
+        if package.get("artifact_signing") != "self-signed-openpgp-detached":
+            fail(
+                "Linux community releases require external self-signed "
+                "OpenPGP detached signatures"
+            )
 
     components = manifest.get("components")
     if not isinstance(components, list) or not components:
@@ -255,11 +271,16 @@ def verify_package(
             "component evidence-policy must point to "
             "config/evidence-policy.json"
         )
-    if signature_status == "self-signed-local-acceptance":
+    if signature_status in MACOS_SELF_SIGNED_MODES:
         if platform_name != "macos" or not signed or notarized:
             fail(
-                "self-signed local-acceptance evidence is valid only for a "
+                "self-signed community evidence is valid only for a "
                 "signed, non-notarized macOS package"
+            )
+        if mode in {"community", "release"} and signature_status == MACOS_SELF_SIGNED_LEGACY_MODE:
+            fail(
+                "published community releases must use the "
+                "self-signed-community-release status"
             )
         if (
             package.get("signature_timestamped") is not False
@@ -313,7 +334,7 @@ def verify_package(
             fail("macOS self-signed evidence must be an object")
         if (
             evidence.get("schema_version") != 1
-            or evidence.get("mode") != "self-signed-local-acceptance"
+            or evidence.get("mode") != signature_status
             or evidence.get("platform") != "macos"
         ):
             fail("macOS self-signed evidence identity is invalid")
@@ -524,7 +545,7 @@ def main() -> int:
     parser.add_argument("package_dir", type=Path)
     parser.add_argument(
         "--mode",
-        choices=("development", "release"),
+        choices=("development", "community", "release"),
         default="development",
     )
     parser.add_argument("--require-signed", action="store_true")

@@ -281,6 +281,61 @@ class CrossPlatformPackagingTests(unittest.TestCase):
                 )
                 self.assertEqual(errors, [])
 
+    def test_community_release_policy_is_platform_specific(self) -> None:
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw)
+            windows, manifest = self.package_default(root, "windows")
+            package = manifest["package"]
+            self.assertEqual(package["distribution_policy"], "community-self-signed-v1")
+            self.assertEqual(package["release_artifact"], "portable-zip")
+            self.assertEqual(package["artifact_signing"], "none")
+            signing_gap = next(
+                item
+                for item in manifest["unresolved_release_inputs"]
+                if item["id"] == "windows-code-signing"
+            )
+            self.assertEqual(signing_gap["status"], "resolved")
+            self.assertFalse(signing_gap["blocking_release"])
+            checked = verify(windows, "--mode", "community")
+            self.assertEqual(checked.returncode, 0, msg=checked.stderr)
+
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw)
+            unsigned_linux, _manifest = self.package_default(root, "linux")
+            rejected = verify(unsigned_linux, "--mode", "community")
+            self.assertNotEqual(rejected.returncode, 0)
+            self.assertIn("OpenPGP detached signatures", rejected.stderr)
+
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw)
+            signed_linux, manifest = self.package_default(
+                root,
+                "linux",
+                extra=["--linux-external-self-signed"],
+            )
+            self.assertEqual(
+                manifest["package"]["artifact_signing"],
+                "self-signed-openpgp-detached",
+            )
+            signing_gap = next(
+                item
+                for item in manifest["unresolved_release_inputs"]
+                if item["id"] == "linux-code-signing"
+            )
+            self.assertEqual(signing_gap["status"], "resolved")
+            self.assertFalse(signing_gap["blocking_release"])
+            checked = verify(signed_linux, "--mode", "community")
+            self.assertEqual(checked.returncode, 0, msg=checked.stderr)
+
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw)
+            unsigned_macos, _manifest = self.package_default(
+                root, "macos", arch="arm64"
+            )
+            rejected = verify(unsigned_macos, "--mode", "community")
+            self.assertNotEqual(rejected.returncode, 0)
+            self.assertIn("self-signed codesign evidence", rejected.stderr)
+
     def test_optional_embedding_pack_and_tamper_rejection(self) -> None:
         for platform_name, arch in [
             ("windows", "x86_64"),

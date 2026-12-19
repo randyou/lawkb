@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Verify macOS self-signed `codesign` output and write sanitized evidence."""
+"""Verify macOS community self-signed `codesign` output and write evidence."""
 from __future__ import annotations
 
 import argparse
@@ -11,6 +11,8 @@ import shutil
 import subprocess
 import sys
 from typing import Any
+
+from release_policy import MACOS_SELF_SIGNED_RELEASE_MODE
 
 
 EXPECTED_BINARIES = (
@@ -134,7 +136,7 @@ def write_evidence(
     shutil.copyfile(certificate, certificate_destination)
     evidence = {
         "schema_version": 1,
-        "mode": "self-signed-local-acceptance",
+        "mode": MACOS_SELF_SIGNED_RELEASE_MODE,
         "platform": "macos",
         "subject": subject.strip(),
         "identity_hash": identity,

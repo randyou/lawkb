@@ -304,9 +304,10 @@ embedding resources; the script then builds the worker with
 `models/embedding` automatically. Alternatively, pass `-EmbeddedModelPath`
 with an embedded-enabled worker and runtime directory for optional GGUF
 generation. `-SelfSign -SignToolPath <path>` performs explicit local
-Authenticode acceptance signing and records that it is self-signed. See
+Authenticode diagnostic signing and records that it is self-signed. Community
+Windows releases publish the portable ZIP only. See
 [offline-packaging.md](offline-packaging.md) for the full layout, boundaries,
-and remaining signing/installer work.
+and the community signing policy.
 
 On Linux x86_64 (substitute the matching platform/arch directory on other
 hosts), use the cross-platform packager and its contained Python verifier:
@@ -321,8 +322,9 @@ The packager supports `--skip-build` with explicit binary paths, optional
 BGE/ONNX and GGUF resources, and `--sign-command`/`--notarize-command` hooks.
 It never stores credentials in the package or prints hook output.
 
-For the reproducible Linux acceptance bundle with the verified BGE model,
-ONNX Runtime, GPUI desktop, portable tar.gz, and unsigned `.deb`, use:
+For the reproducible Linux community bundle with the verified BGE model, ONNX
+Runtime, GPUI desktop, portable tar.gz, `.deb`, and self-signed OpenPGP
+signatures, use:
 
 ```sh
 python3 tools/prepare_linux_release_resources.py \
@@ -330,15 +332,18 @@ python3 tools/prepare_linux_release_resources.py \
 ./scripts/package-linux-official.sh \
   --version 0.1.0-linux-acceptance.1 \
   --embedding-pack .tmp/linux-release-resources/embedding-pack \
-  --onnx-runtime-lib .tmp/linux-release-resources/onnxruntime/libonnxruntime.so
+  --onnx-runtime-lib .tmp/linux-release-resources/onnxruntime/libonnxruntime.so \
+  --external-self-signed
+python3 tools/sign_linux_self_signed_release.py \
+  --dist dist --output-dir dist/signing
 ```
 
 The packaged CLI, worker, and desktop need no environment override for the
 adjacent model/runtime files. See
 [linux-packaging.md](linux-packaging.md) for installed paths, Ubuntu runner
-smoke coverage, and the remaining unsigned/clean-machine limits.
+smoke coverage, OpenPGP verification, and clean-machine limits.
 
-On macOS, create a local-acceptance package with signed Mach-O binaries:
+On macOS, create the self-signed community package and app/DMG:
 
 ```sh
 ./scripts/package-macos-self-signed.sh \
@@ -349,12 +354,13 @@ On macOS, create a local-acceptance package with signed Mach-O binaries:
 
 This uses a temporary self-signed code-signing identity, exports only the
 public certificate in `trust/lawkb-self-signed.cer`, and prunes the private
-key/keychain on exit. It is not Developer ID signed or notarized, and
-Gatekeeper may require explicit per-machine approval. See
+key/keychain on exit. Community policy publishes this self-signed format; it
+does not claim Developer ID or notarization, and Gatekeeper may require
+explicit per-machine approval. See
 [offline-packaging.md](offline-packaging.md).
 
-For a per-user Windows installer, install NSIS and build from the verified
-portable package:
+For local Windows installer diagnostics, install NSIS and build from the
+verified portable package:
 
 ```powershell
 .\scripts\build-windows-installer.ps1 `
@@ -366,7 +372,8 @@ portable package:
 The installer creates Start Menu/desktop shortcuts and an uninstaller.
 Uninstalling preserves user workspaces, backups, and APPDATA preferences.
 Add `-SelfSign -SignToolPath <signtool.exe>` for a local acceptance installer;
-public-CA signing and timestamping remain a production release requirement.
+this NSIS artifact is not published under the community policy and no
+public-CA or timestamp requirement remains.
 
 Restore always targets a new directory. The restored authority is readable,
 but no old derived index is trusted.
