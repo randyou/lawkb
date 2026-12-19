@@ -175,12 +175,30 @@ The earlier debug-profile baseline is retained in
 The BM25 branch expands established Chinese legal abbreviations and phrasing
 while retaining the original query, for example `电商` → `电子商务`,
 `兴趣推荐` → `兴趣爱好 消费习惯`, and `非个性化选项` → `不针对其个人特征的选项`.
-Dense query embedding is unchanged. This keeps a semantically correct dense
-neighbour from being pushed below a merely word-overlapping statute by lexical
-rank fusion. The alias design raises the old five-law post-change BGE MRR to
-`1.0`, but the new eight-law holdout still exposed paraphrased-law and
+It also appends statutory list wording for generic enumeration questions:
+`哪些情形` / `哪些情况` / `何种情形` → `有下列情形之一`, and `哪些行为` →
+`有下列行为之一`. Dense query embedding is unchanged. This keeps a
+semantically correct dense neighbour from being pushed below a merely
+word-overlapping statute by lexical rank fusion.
+
+The alias design raised the old five-law post-change BGE MRR to `1.0`, but
+the newer eight-law ranking holdout exposed paraphrased-law ranking and
 impossible-scenario gaps; see
 [`ranking-regression-v1-summary.md`](../reports/eval/ranking-regression-v1-summary.md).
+After adding the enumeration phrases and the refusal-v3 impossible-scenario
+guard, the untouched generalization holdout reached:
+
+| Metric | Hash | BGE |
+|---|---:|---:|
+| MRR | 0.916667 | 0.972222 |
+| Hit@1 | 0.875000 | 0.958333 |
+| Hit@5 | 1.000000 | 1.000000 |
+| nDCG@5 | 0.937500 | 0.979167 |
+
+The fixture is a project-authored 34-query, eight-law smoke holdout; its
+single enumeration query means the lexical expansion's broad generalization
+is not yet established. Development and post-change regression details are in
+[`refusal-v3-generalization-summary.md`](../reports/eval/refusal-v3-generalization-summary.md).
 
 ## Worker behavior and limits
 

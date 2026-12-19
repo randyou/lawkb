@@ -705,11 +705,17 @@ def build_summary(
             ]
         )
     else:
+        document_count = metadata.get("document_count")
+        corpus_description = (
+            f"small {document_count}-document sample"
+            if isinstance(document_count, int)
+            else "small development sample"
+        )
         lines.extend(
             [
                 "- All rows in this file are development-smoke tuning rows. They are",
                 "  not a frozen acceptance set and do not establish release quality.",
-                "- The corpus is a small four-law sample chosen for rapid integration",
+                f"- The corpus is a {corpus_description} chosen for rapid integration",
                 "  feedback, not a statistically representative legal benchmark.",
                 "- Latency includes one cold CLI process per query. This is useful for",
                 "  reproducible smoke comparisons but is not desktop steady-state P95.",

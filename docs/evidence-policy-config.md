@@ -46,8 +46,10 @@ the same state to integrations. The fingerprint is the SHA-256 of compact
 serialized parsed values, so JSON whitespace does not change it but any
 effective id, threshold, margin, or lexicon value does.
 
-The shipped `lawkb-refusal-v2` resource has canonical fingerprint
-`ac5d921d943ebacc142c22928b3a48b5e109159469de82616097e5e31e8f791c`.
+The shipped policy resource keeps the id `lawkb-refusal-v2` for continuity,
+but includes the refusal-v3 generalization lexicon. Its canonical fingerprint
+is
+`08b805a21682bfd74c5edbec018d6583ad093223352dd0f5c6caed2e861f54d9`.
 
 ## What can be tuned
 
@@ -64,15 +66,23 @@ The JSON schema version is `1`. Unknown fields are rejected.
   context-stripping markers, and invalid generic-title phrases.
 - `lexicons`: CJK function characters, generic legal bigrams, Latin stop
   words, human-language cues, polarity/exception cues, legal-title
-  boundaries/suffixes, and foreign jurisdiction code/alias groups.
+  boundaries/suffixes, foreign jurisdiction code/alias groups, and
+  `impossible_scenario_cues` for queries that claim an impossible,
+  extraterrestrial, or fictional setting. The default cue list contains ten
+  lowercased Chinese terms such as `火星`, `星际`, `月球`, and `永动机`; an
+  older policy JSON that omits this field inherits the same compiled default
+  list before validation.
 
 Core fail-closed flow stays in code: exact/fabricated title checks, unresolved
-article references, generic-query rejection, jurisdiction mismatch, polarity
-mismatch, calibrated-only dense admission, and the final evidence decision
-cannot be switched off through this file. The loader also rejects wrong schema
-versions, non-finite or out-of-range thresholds, contradictory
-strong/very-strong values, duplicate terms/codes, malformed identifiers, and
-oversized lists/strings.
+article references, generic-query rejection, impossible-scenario rejection,
+jurisdiction mismatch, polarity mismatch, calibrated-only dense admission, and
+the final evidence decision cannot be switched off through this file. The
+scenario guard runs before the exact-match shortcut and before dense
+admission, so no ranking signal can override it. The loader also rejects
+wrong schema versions, non-finite or out-of-range thresholds, contradictory
+strong/very-strong values, duplicate terms/codes, malformed identifiers,
+scenario cues shorter than two characters or not lowercased, and oversized
+lists/strings.
 
 An override threshold applies only when the embedding adapter reports the
 model as calibrated. In particular, the deterministic hash embedding cannot
