@@ -7,6 +7,9 @@ boundaries:
 - `tools/package_release.py` (and `scripts/package-unix.sh`) for Windows,
   Linux, and macOS packages with an archive, SHA-256 sidecar, portable
   `release-manifest.json`, and a self-contained Python verifier.
+- `scripts/package-linux-official.sh` for the Linux x64 acceptance bundle
+  that also pins/downloads BGE and ONNX Runtime inputs and builds the
+  unsigned Debian package; see [linux-packaging.md](linux-packaging.md).
 
 Both assemble **unsigned development packages** by default from the CLI,
 managed worker, desktop binary, required documentation, and release metadata.
