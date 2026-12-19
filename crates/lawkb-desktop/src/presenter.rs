@@ -168,7 +168,12 @@ impl Presenter {
                 }
                 self.phase = Some(Phase::Ready);
                 self.error = None;
-                self.status = format!("{} results", outcome.hits.len());
+                self.status = if outcome.evidence_status == lawkb_app::EvidenceStatus::Insufficient
+                {
+                    "证据不足：无法回答，已阻止生成".into()
+                } else {
+                    format!("{} results", outcome.hits.len())
+                };
                 self.search = Some(outcome);
                 self.selected_block = None;
             }
@@ -325,6 +330,7 @@ mod tests {
         });
         assert_eq!(presenter.phase, Some(Phase::Ready));
         assert!(presenter.error.is_none());
+        assert!(presenter.status.contains("证据不足"));
     }
 
     #[test]

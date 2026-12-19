@@ -44,10 +44,19 @@ fn startup_log(message: impl AsRef<str>) {
 fn main() {
     let _instance = match single_instance::SingleInstanceGuard::acquire_default() {
         Ok(guard) => guard,
-        Err(single_instance::SingleInstanceError::AlreadyRunning(path)) => {
+        Err(single_instance::SingleInstanceError::AlreadyRunning { path, owner_pid }) => {
             startup_log(format!(
-                "another LawKB desktop instance is already running (lock: {})",
-                path.display()
+                "another LawKB desktop instance is already running (pid={owner_pid:?} lock={})",
+                path.display(),
+            ));
+            let activated = single_instance::activate_existing_window(owner_pid);
+            startup_log(format!(
+                "existing desktop activation {}",
+                if activated {
+                    "requested"
+                } else {
+                    "was unavailable"
+                }
             ));
             return;
         }

@@ -244,7 +244,7 @@ pub(crate) async fn hybrid_search(
     let query_vector = model
         .try_embed(query)
         .map_err(|error| KbError::EmbeddingUnavailable(error.to_string()))?;
-    let full_text = FullTextSearchQuery::new(query.to_owned());
+    let full_text = FullTextSearchQuery::new(expand_lexical_query(query));
 
     let mut fts_query = table.query();
     if let Some(filter) = filter {
@@ -371,7 +371,7 @@ pub(crate) async fn lexical_search(
         query_builder = query_builder.only_if(filter);
     }
     let batches = query_builder
-        .full_text_search(FullTextSearchQuery::new(query.to_owned()))
+        .full_text_search(FullTextSearchQuery::new(expand_lexical_query(query)))
         .limit(candidate_limit)
         .execute()
         .await
@@ -402,6 +402,29 @@ pub(crate) async fn lexical_search(
         }
     }
     Ok(hits)
+}
+
+/// Adds established full forms of common Chinese legal abbreviations to the
+/// lexical branch only. The original wording remains first, and dense query
+/// embedding is unchanged.
+pub(crate) fn expand_lexical_query(query: &str) -> String {
+    const ALIASES: &[(&str, &str)] = &[
+        ("电商", "电子商务"),
+        ("消法", "消费者权益保护法"),
+        ("个保法", "个人信息保护法"),
+        ("数安法", "数据安全法"),
+        ("网安法", "网络安全法"),
+        ("兴趣推荐", "兴趣爱好 消费习惯"),
+        ("非个性化选项", "不针对其个人特征的选项"),
+    ];
+    let mut expanded = query.to_owned();
+    for (short, full) in ALIASES {
+        if query.contains(short) {
+            expanded.push(' ');
+            expanded.push_str(full);
+        }
+    }
+    expanded
 }
 
 fn ids_to_ranks(batches: &[RecordBatch]) -> Result<HashMap<BlockRevisionId, usize>> {
@@ -462,4 +485,22 @@ fn string_column<'a>(batch: &'a RecordBatch, name: &str) -> Result<&'a StringArr
 
 fn retrieval(error: impl std::fmt::Display) -> KbError {
     KbError::RetrievalUnavailable(error.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::expand_lexical_query;
+
+    #[test]
+    fn lexical_query_expansion_keeps_original_text_and_adds_legal_aliases() {
+        let expanded = expand_lexical_query("电商按兴趣推荐商品并提供非个性化选项");
+        assert!(expanded.starts_with("电商按兴趣推荐商品并提供非个性化选项 电子商务"));
+        assert!(expanded.contains("兴趣爱好 消费习惯"));
+        assert!(expanded.contains("不针对其个人特征的选项"));
+        assert_eq!(
+            expand_lexical_query("电商与数安法"),
+            "电商与数安法 电子商务 数据安全法"
+        );
+        assert_eq!(expand_lexical_query("电子商务经营者"), "电子商务经营者");
+    }
 }

@@ -172,6 +172,13 @@ variance) is recorded in
 The earlier debug-profile baseline is retained in
 [desktop-steady-bge.md](../reports/acceptance/desktop-steady-bge.md).
 
+The BM25 branch expands established Chinese legal abbreviations and phrasing
+while retaining the original query, for example `电商` → `电子商务`,
+`兴趣推荐` → `兴趣爱好 消费习惯`, and `非个性化选项` → `不针对其个人特征的选项`.
+Dense query embedding is unchanged. This keeps a semantically correct dense
+neighbour from being pushed below a merely word-overlapping statute by lexical
+rank fusion.
+
 ## Worker behavior and limits
 
 - The app sends at most 32 input texts per worker job and batches them for

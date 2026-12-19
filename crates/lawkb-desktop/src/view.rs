@@ -351,63 +351,100 @@ impl Render for DesktopView {
                 summary.push_str(notice);
             }
             results = results.child(Label::new(summary).text_color(cx.theme().muted_foreground));
-            for (index, hit) in outcome.hits.iter().enumerate() {
-                let block_id = hit.block_id;
+            if outcome.evidence_status == lawkb_app::EvidenceStatus::Insufficient {
                 results = results.child(
                     div()
                         .flex()
-                        .flex_row()
-                        .items_start()
-                        .gap_3()
-                        .p_2()
+                        .flex_col()
+                        .gap_2()
+                        .p_3()
                         .rounded_md()
                         .border_1()
-                        .border_color(cx.theme().border)
+                        .border_color(cx.theme().danger)
+                        .bg(cx.theme().muted)
                         .child(
-                            Button::new(("show-block", index))
-                                .label(format!("{}", index + 1))
-                                .on_click(cx.listener(move |view, _, _, cx| {
-                                    view.show_block(block_id, cx);
-                                })),
+                            Label::new("证据不足，无法基于当前知识库回答")
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .text_color(cx.theme().danger),
                         )
                         .child(
-                            div()
-                                .flex()
-                                .flex_col()
-                                .gap_1()
-                                .min_w_0()
-                                .flex_1()
-                                .child(
-                                    Label::new(hit.title.clone())
-                                        .id(("result-title", index))
-                                        .font_weight(FontWeight::SEMIBOLD),
-                                )
-                                .child(
-                                    Label::new(hit.excerpt.replace('\n', " "))
-                                        .id(("result-excerpt", index)),
-                                ),
+                            Label::new(
+                                "已阻止模型生成，并隐藏不相关检索候选。请补充权威文件或调整问题后重试。",
+                            )
+                            .text_color(cx.theme().muted_foreground),
                         ),
                 );
+            } else {
+                for (index, hit) in outcome.hits.iter().enumerate() {
+                    let block_id = hit.block_id;
+                    results = results.child(
+                        div()
+                            .flex()
+                            .flex_row()
+                            .items_start()
+                            .gap_3()
+                            .p_2()
+                            .rounded_md()
+                            .border_1()
+                            .border_color(cx.theme().border)
+                            .child(
+                                Button::new(("show-block", index))
+                                    .label(format!("{}", index + 1))
+                                    .on_click(cx.listener(move |view, _, _, cx| {
+                                        view.show_block(block_id, cx);
+                                    })),
+                            )
+                            .child(
+                                div()
+                                    .flex()
+                                    .flex_col()
+                                    .gap_1()
+                                    .min_w_0()
+                                    .flex_1()
+                                    .child(
+                                        Label::new(hit.title.clone())
+                                            .id(("result-title", index))
+                                            .font_weight(FontWeight::SEMIBOLD),
+                                    )
+                                    .child(
+                                        Label::new(hit.excerpt.replace('\n', " "))
+                                            .id(("result-excerpt", index)),
+                                    ),
+                            ),
+                    );
+                }
             }
         }
 
-        let reader = self.presenter.selected_block.as_ref().map_or_else(
-            || {
-                div()
-                    .p_3()
-                    .text_color(cx.theme().muted_foreground)
-                    .child("选择一条检索结果，在这里查看权威原文。")
-            },
-            |block| {
-                div()
-                    .flex()
-                    .flex_col()
-                    .gap_2()
-                    .p_3()
-                    .child(Label::new(block.title.clone()).font_weight(FontWeight::SEMIBOLD))
-                    .child(div().whitespace_normal().child(block.text.clone()))
-            },
-        );
+        let evidence_insufficient = self.presenter.search.as_ref().is_some_and(|outcome| {
+            outcome.evidence_status == lawkb_app::EvidenceStatus::Insufficient
+        });
+        let reader = if evidence_insufficient {
+            div()
+                .p_3()
+                .rounded_md()
+                .bg(cx.theme().muted)
+                .text_color(cx.theme().muted_foreground)
+                .child("证据不足：未加载权威原文，也不能生成法律回答。")
+        } else {
+            self.presenter.selected_block.as_ref().map_or_else(
+                || {
+                    div()
+                        .p_3()
+                        .text_color(cx.theme().muted_foreground)
+                        .child("选择一条检索结果，在这里查看权威原文。")
+                },
+                |block| {
+                    div()
+                        .flex()
+                        .flex_col()
+                        .gap_2()
+                        .p_3()
+                        .child(Label::new(block.title.clone()).font_weight(FontWeight::SEMIBOLD))
+                        .child(div().whitespace_normal().child(block.text.clone()))
+                },
+            )
+        };
 
         let mut note_rows = div().flex().flex_col().gap_2();
         for (index, note) in self.presenter.selected_notes.iter().enumerate() {
