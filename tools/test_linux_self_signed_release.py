@@ -124,7 +124,10 @@ class LinuxSelfSignedReleaseTests(unittest.TestCase):
                 SIGNATURE_MODE,
             )
 
-    @unittest.skipUnless(shutil.which("gpg"), "gpg is required for integration test")
+    @unittest.skipUnless(
+        sys.platform.startswith("linux") and shutil.which("gpg"),
+        "real gpg integration test runs only on the Linux release platform",
+    )
     def test_ephemeral_key_signs_and_verifies_without_private_material(self):
         with tempfile.TemporaryDirectory() as raw:
             root = Path(raw)
