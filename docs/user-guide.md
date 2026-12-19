@@ -317,9 +317,26 @@ python3 dist/lawkb-v0.1.0-linux-x86_64/verify-package.py \
   dist/lawkb-v0.1.0-linux-x86_64
 ```
 
-The packager supports `--skip-build` with explicit binary paths, optional BGE/ONNX and GGUF
-resources, and `--sign-command`/`--notarize-command` hooks. It never stores
-credentials in the package or prints hook output.
+The packager supports `--skip-build` with explicit binary paths, optional
+BGE/ONNX and GGUF resources, and `--sign-command`/`--notarize-command` hooks.
+It never stores credentials in the package or prints hook output.
+
+For the reproducible Linux acceptance bundle with the verified BGE model,
+ONNX Runtime, GPUI desktop, portable tar.gz, and unsigned `.deb`, use:
+
+```sh
+python3 tools/prepare_linux_release_resources.py \
+  --output-root .tmp/linux-release-resources
+./scripts/package-linux-official.sh \
+  --version 0.1.0-linux-acceptance.1 \
+  --embedding-pack .tmp/linux-release-resources/embedding-pack \
+  --onnx-runtime-lib .tmp/linux-release-resources/onnxruntime/libonnxruntime.so
+```
+
+The packaged CLI, worker, and desktop need no environment override for the
+adjacent model/runtime files. See
+[linux-packaging.md](linux-packaging.md) for installed paths, Ubuntu runner
+smoke coverage, and the remaining unsigned/clean-machine limits.
 
 On macOS, create a local-acceptance package with signed Mach-O binaries:
 

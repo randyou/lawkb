@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-label="LawKB">
+  <defs>
+    <linearGradient id="paper" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#f8f3e8"/>
+      <stop offset="1" stop-color="#e8dcc2"/>
+    </linearGradient>
+    <linearGradient id="cover" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#243b53"/>
+      <stop offset="1" stop-color="#102a43"/>
+    </linearGradient>
+  </defs>
+  <rect width="128" height="128" rx="26" fill="url(#cover)"/>
+  <path d="M32 24h52c7 0 12 5 12 12v68H42c-6 0-10-4-10-10V24z" fill="url(#paper)"/>
+  <path d="M42 24v80c-5 0-10-4-10-10V24c0-4 3-8 8-8h4c-3 2-2 5-2 8z" fill="#c9a227"/>
+  <path d="M48 43h36M48 55h30M48 67h36" stroke="#486581" stroke-width="5" stroke-linecap="round"/>
+  <path d="M79 69v19M69 79h20" stroke="#b7791f" stroke-width="6" stroke-linecap="round"/>
+  <circle cx="79" cy="68" r="4" fill="#b7791f"/>
+  <path d="M70 88h18" stroke="#b7791f" stroke-width="6" stroke-linecap="round"/>
+</svg>

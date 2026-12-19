@@ -1,0 +1,127 @@
+name: linux-official-package
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Semantic version for local acceptance"
+        required: false
+        default: "0.1.0-linux-acceptance.1"
+        type: string
+  push:
+    branches: [feature/linux-official-package]
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  linux-x64:
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    env:
+      RELEASE_TAG: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
+      INPUT_VERSION: ${{ inputs.version || '0.1.0-linux-acceptance.1' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - uses: Swatinem/rust-cache@v2
+      - name: Install Linux build and headless desktop prerequisites
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            clang \
+            dpkg-dev \
+            file \
+            libasound2-dev \
+            libclang-dev \
+            libegl1 \
+            libfontconfig-dev \
+            libfreetype-dev \
+            libgl1-mesa-dri \
+            libvulkan-dev \
+            libvulkan1 \
+            libwayland-dev \
+            libx11-xcb-dev \
+            libxcb-randr0-dev \
+            libxcb-shape0-dev \
+            libxcb-shm0-dev \
+            libxcb-xfixes0-dev \
+            libxcb-xkb-dev \
+            libxcb1-dev \
+            libxkbcommon-dev \
+            libxkbcommon-x11-dev \
+            mesa-vulkan-drivers \
+            pkg-config \
+            xauth \
+            xvfb
+      - name: Resolve package version
+        shell: python
+        run: |
+          import os
+          tag = os.environ.get("RELEASE_TAG", "")
+          version = tag[1:] if tag.startswith("v") else (tag or os.environ.get("INPUT_VERSION") or "0.1.0-linux-acceptance.1")
+          with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as output:
+              output.write(f"PACKAGE_VERSION={version}\n")
+          print(f"PACKAGE_VERSION={version}")
+      - name: Cache hash-pinned model and runtime downloads
+        uses: actions/cache@v4
+        with:
+          path: .tmp/linux-release-resources
+          key: linux-release-resources-bge-46fbe35f-ort-1.31.0-v1
+      - name: Fetch and verify BGE and ONNX Runtime resources
+        run: |
+          python tools/prepare_linux_release_resources.py \
+            --output-root .tmp/linux-release-resources
+      - name: Build official Linux package
+        run: |
+          ./scripts/package-linux-official.sh \
+            --version "$PACKAGE_VERSION" \
+            --profile release \
+            --embedding-pack .tmp/linux-release-resources/embedding-pack \
+            --onnx-runtime-lib .tmp/linux-release-resources/onnxruntime/libonnxruntime.so \
+            --output-root dist
+      - name: Inspect packaged ELF and model assets
+        run: |
+          package_dir="dist/lawkb-v${PACKAGE_VERSION}-linux-x86_64"
+          file "$package_dir/bin/lawkb-cli" "$package_dir/bin/lawkb-worker" \
+            "$package_dir/bin/lawkb-desktop" "$package_dir/bin/libonnxruntime.so"
+          test -x "$package_dir/bin/lawkb-cli"
+          test -x "$package_dir/bin/lawkb-worker"
+          test -x "$package_dir/bin/lawkb-desktop"
+          test "$(sha256sum "$package_dir/models/embedding/model.onnx" | cut -d' ' -f1)" = \
+            1294ea4b6331115a353d81f96b85e8c8d7fdcc284453d5b2fab5b016230aad38
+      - name: Smoke extracted package, BGE retrieval, backup and GPUI window
+        run: |
+          deb_version="${PACKAGE_VERSION//-/\~}"
+          python tools/smoke_linux_release.py \
+            --archive "dist/lawkb-v${PACKAGE_VERSION}-linux-x86_64.tar.gz" \
+            --deb "dist/lawkb_${deb_version}_amd64.deb" \
+            --work-dir ".tmp/linux-smoke" \
+            --evidence-out ".tmp/linux-release-smoke.json"
+      - name: Upload smoke diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: lawkb-linux-smoke-diagnostics-${{ github.sha }}
+          if-no-files-found: ignore
+          retention-days: 14
+          path: |
+            .tmp/linux-release-smoke.json
+            .tmp/linux-smoke/clean-user/desktop-startup.log
+      - name: Upload Linux official packages
+        uses: actions/upload-artifact@v4
+        with:
+          name: lawkb-linux-official-${{ github.sha }}
+          if-no-files-found: error
+          retention-days: 30
+          path: |
+            dist/*.tar.gz
+            dist/*.tar.gz.sha256
+            dist/*.deb
+            dist/*.deb.sha256
+            dist/*/release-manifest.json
+            dist/linux-release-evidence.json

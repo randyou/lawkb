@@ -68,8 +68,12 @@ Git. They must be versioned and checksummed as release inputs.
   the repository helper, which searches `PATH` and the Windows SDK. DXC is not
   runtime-compatible: its DXIL output makes D3D11 `CreateVertexShader` fail
   with `E_INVALIDARG`, leaving a live process with no window.
-- Linux: capture a clean build and GPUI startup on a supported Wayland/X11 +
-  Vulkan target.
+- Linux: `scripts/package-linux-official.sh` assembles a portable tar.gz and
+  unsigned `.deb` from bounded build, GPUI, worker, BGE, and ONNX Runtime
+  inputs. `linux-official-package.yml` captures an Ubuntu x64 extracted-package
+  smoke and Xvfb/software-Vulkan window startup; a clean physical desktop or
+  Wayland acceptance run remains required. See
+  [linux-packaging.md](linux-packaging.md).
 - macOS local acceptance may use `scripts/package-macos-self-signed.sh` with
   ephemeral self-signed codesign evidence; production still requires a clean
   `.app` bundle, Developer ID signing/notarization, and startup acceptance.

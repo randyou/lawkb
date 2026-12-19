@@ -180,6 +180,22 @@ python3 dist/lawkb-v0.1.0-linux-x86_64/verify-package.py \
 resources, and external signing/notarization hooks. Default artifacts are
 unsigned development packages.
 
+For a Linux x64 acceptance package that bundles the BGE model, ONNX Runtime,
+GPUI desktop, CLI, and worker as both a portable tar.gz and an unsigned
+`.deb`, run:
+
+```sh
+python3 tools/prepare_linux_release_resources.py \
+  --output-root .tmp/linux-release-resources
+./scripts/package-linux-official.sh \
+  --version 0.1.0-linux-acceptance.1 \
+  --embedding-pack .tmp/linux-release-resources/embedding-pack \
+  --onnx-runtime-lib .tmp/linux-release-resources/onnxruntime/libonnxruntime.so
+```
+
+See [docs/linux-packaging.md](docs/linux-packaging.md) for the package layout,
+Ubuntu runner smoke, and current signing/clean-machine limits.
+
 ## Verification
 
 ```powershell
