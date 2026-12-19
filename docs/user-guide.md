@@ -177,6 +177,10 @@ live process but no window, set `LAWKB_DESKTOP_STARTUP_LOG` to a file path
 before launch; the log records event-loop entry and whether `open_window`
 succeeded or returned its DirectX error.
 
+The initial window is centered at `1200×800` logical pixels, with a
+`760×520` minimum. The main page scrolls vertically so the compact initial
+window does not clip the lower search, reading, and note areas.
+
 The desktop can open a workspace, import, search/read, create immutable note
 revisions, show anchor/review state, and recover/clean generations. The
 maintenance screen distinguishes active, pending, verified, failed, and retired

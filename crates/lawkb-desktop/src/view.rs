@@ -711,6 +711,8 @@ impl Render for DesktopView {
             .flex()
             .flex_col()
             .size_full()
+            .id("desktop-main-scroll")
+            .overflow_y_scroll()
             .bg(cx.theme().background)
             .text_color(cx.theme().foreground)
             .p_4()
