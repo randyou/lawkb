@@ -23,6 +23,12 @@ struct Cli {
     /// Verified local embedding pack; overrides `LAWKB_EMBEDDING_PACK` when set.
     #[arg(long, global = true, value_name = "DIR")]
     embedding_pack: Option<PathBuf>,
+    /// Explicit versioned evidence-policy JSON for tuning/acceptance.
+    ///
+    /// Packaged apps load their adjacent app resource automatically; this flag
+    /// overrides it without persisting a user setting.
+    #[arg(long, global = true, value_name = "FILE")]
+    evidence_policy: Option<PathBuf>,
 
     #[command(subcommand)]
     command: Command,
@@ -321,6 +327,7 @@ async fn run(cli: Cli) -> Result<(), Box<dyn Error>> {
             index: *index,
             inline_parser: *inline_parser,
             embedding_pack: cli.embedding_pack.clone(),
+            evidence_policy: cli.evidence_policy.clone(),
         })
         .await?;
         if *json {
@@ -337,11 +344,11 @@ async fn run(cli: Cli) -> Result<(), Box<dyn Error>> {
         }
         return Ok(());
     }
-    let mut app = if let Some(pack) = cli.embedding_pack.as_deref() {
-        KbApp::open_with_embedding_pack(&cli.workspace, pack)?
-    } else {
-        KbApp::open(&cli.workspace)?
-    };
+    let mut app = KbApp::open_configured(
+        &cli.workspace,
+        cli.embedding_pack.as_deref(),
+        cli.evidence_policy.as_deref(),
+    )?;
     match cli.command {
         Command::Init => {
             println!("initialized {}", cli.workspace.display());

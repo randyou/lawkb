@@ -38,6 +38,13 @@ pub trait EmbeddingModel {
     fn dense_evidence_threshold(&self) -> Option<f64> {
         None
     }
+
+    /// Stable embedding model id used to select an app evidence-policy
+    /// threshold override. Adapters whose calibration does not expose a model
+    /// id keep using the threshold returned above.
+    fn evidence_policy_model_id(&self) -> Option<&str> {
+        None
+    }
 }
 
 #[derive(Clone, Debug, Error, Eq, PartialEq)]

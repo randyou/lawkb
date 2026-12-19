@@ -123,6 +123,7 @@ try {
         "LICENSE",
         "THIRD_PARTY_NOTICES.md",
         "verify-package.ps1",
+        "config/evidence-policy.json",
         "bin/lawkb-cli.exe",
         "bin/lawkb-worker.exe",
         "bin/lawkb-desktop.exe",

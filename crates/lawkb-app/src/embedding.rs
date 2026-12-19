@@ -152,6 +152,10 @@ impl EmbeddingModel for WorkerEmbedding {
         let manifest = self.pack.manifest();
         dense_evidence_threshold_for(&manifest.id, &manifest.preprocessing)
     }
+
+    fn evidence_policy_model_id(&self) -> Option<&str> {
+        Some(&self.pack.manifest().id)
+    }
 }
 
 fn dense_evidence_threshold_for(id: &str, preprocessing: &str) -> Option<f64> {

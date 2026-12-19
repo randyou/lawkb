@@ -233,6 +233,18 @@ def verify_package(
             fail(f"required component is missing: {component_id}")
         if component.get("artifact") != expected:
             fail(f"component {component_id} must point to {expected}")
+    evidence_policy = component_ids.get("evidence-policy")
+    if evidence_policy is None:
+        fail("required app configuration component is missing: evidence-policy")
+    if evidence_policy.get("kind") != "configuration":
+        fail("component evidence-policy must have kind configuration")
+    if evidence_policy.get("required") is not True:
+        fail("component evidence-policy must be required")
+    if evidence_policy.get("artifact") != "config/evidence-policy.json":
+        fail(
+            "component evidence-policy must point to "
+            "config/evidence-policy.json"
+        )
 
     for document in FIXED_FILES:
         path = contained_path(root, document, document)

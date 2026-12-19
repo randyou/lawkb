@@ -369,6 +369,26 @@ class RealCorpusEvalTests(unittest.TestCase):
         self.assertEqual(command.count("--exclude-tag"), 5)
         self.assertEqual(command[-1], "--json")
 
+    def test_search_command_carries_explicit_evidence_policy(self) -> None:
+        query = runner.load_query_specs(
+            ROOT / "tests/fixtures/china-laws-eval-v1/queries.jsonl"
+        )[0]
+        policy = Path("config/evidence-policy.json")
+        command = runner.build_search_command(
+            Path("lawkb-cli"),
+            Path("ws"),
+            query,
+            5,
+            None,
+            policy,
+        )
+        self.assertEqual(
+            command[command.index("--evidence-policy") + 1], str(policy)
+        )
+        self.assertLess(
+            command.index("--evidence-policy"), command.index("search")
+        )
+
     def test_summary_contains_reproducible_metrics_and_limit_notice(self) -> None:
         evaluated = {
             "k_values": [1, 3, 5],

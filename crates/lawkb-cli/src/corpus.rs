@@ -19,6 +19,7 @@ pub(crate) struct CorpusImportOptions {
     pub index: bool,
     pub inline_parser: bool,
     pub embedding_pack: Option<PathBuf>,
+    pub evidence_policy: Option<PathBuf>,
 }
 
 #[derive(Debug, Deserialize, Serialize)]
@@ -121,11 +122,11 @@ pub(crate) async fn run_import_corpus(
     let mut app = if options.dry_run {
         None
     } else {
-        Some(if let Some(pack) = options.embedding_pack.as_deref() {
-            KbApp::open_with_embedding_pack(&options.workspace, pack)?
-        } else {
-            KbApp::open(&options.workspace)?
-        })
+        Some(KbApp::open_configured(
+            &options.workspace,
+            options.embedding_pack.as_deref(),
+            options.evidence_policy.as_deref(),
+        )?)
     };
 
     for path in files {
@@ -792,6 +793,7 @@ mod tests {
             index: false,
             inline_parser: true,
             embedding_pack: None,
+            evidence_policy: None,
         })
         .await
         .unwrap();
@@ -808,6 +810,7 @@ mod tests {
             index: true,
             inline_parser: true,
             embedding_pack: None,
+            evidence_policy: None,
         })
         .await
         .unwrap();
@@ -825,6 +828,7 @@ mod tests {
             index: true,
             inline_parser: true,
             embedding_pack: None,
+            evidence_policy: None,
         })
         .await
         .unwrap();

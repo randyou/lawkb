@@ -94,6 +94,13 @@ answerable sufficient `12/12`, safe refusal `4/4`, MRR `0.958333`, and Hit@5
 `1.0`; hash reached `12/12` answerable and `3/4` safe refusal. These small
 samples do not establish release-quality rates or Q&A.
 
+Thresholds, margins, and tuning lexicons are app-owned runtime values in
+[`config/evidence-policy.json`](../config/evidence-policy.json), loaded from
+the package without recompilation. JSON overrides select a numeric threshold
+only for the named calibrated embedding model; the hash embedding remains
+uncalibrated regardless of configuration. See
+[evidence-policy-config.md](evidence-policy-config.md).
+
 ## Build and runtime boundary
 
 The ONNX model executes only inside `lawkb-worker`. The default workspace and

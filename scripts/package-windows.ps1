@@ -198,10 +198,13 @@ if (-not $DoNotZip -and (Test-Path -LiteralPath $zipPath)) {
 }
 $binDir = Join-Path $packageDir "bin"
 New-Item -ItemType Directory -Path $binDir -Force | Out-Null
+$configDir = Join-Path $packageDir "config"
+New-Item -ItemType Directory -Path $configDir -Force | Out-Null
 
 Copy-Item -LiteralPath $cliSource -Destination (Join-Path $binDir "lawkb-cli.exe")
 Copy-Item -LiteralPath $workerSource -Destination (Join-Path $binDir "lawkb-worker.exe")
 Copy-Item -LiteralPath $desktopSource -Destination (Join-Path $binDir "lawkb-desktop.exe")
+Copy-Item -LiteralPath (Join-Path $repo "config\evidence-policy.json") -Destination (Join-Path $configDir "evidence-policy.json")
 Copy-Item -LiteralPath $projectLicenseFile -Destination (Join-Path $packageDir "LICENSE")
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot "verify-release-package.ps1") -Destination (Join-Path $packageDir "verify-package.ps1")
 
@@ -214,6 +217,7 @@ $components = @()
 $components += New-Artifact "lawkb-cli" "binary" $true "bin/lawkb-cli.exe" "MIT" "Offline CLI; uses the adjacent managed worker."
 $components += New-Artifact "lawkb-worker" "binary" $true "bin/lawkb-worker.exe" "MIT" "Isolated parser and optional model worker."
 $components += New-Artifact "lawkb-desktop" "binary" $true "bin/lawkb-desktop.exe" "MIT" "GPUI desktop build; platform signing pending."
+$components += New-Artifact "evidence-policy" "configuration" $true "config/evidence-policy.json" "MIT" "Versioned app-owned evidence-policy tuning resource; replaced when the package is updated."
 $components += [ordered]@{
     id = "local-hash-char-ngram-v1"
     kind = "builtin-model"

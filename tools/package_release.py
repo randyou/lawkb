@@ -49,6 +49,7 @@ ARCH_ALIASES = {
     "arm64": "arm64",
 }
 VERSION_PATTERN = re.compile(r"^[0-9]+\.[0-9]+\.[0-9]+(?:[+-][A-Za-z0-9.-]+)?$")
+EVIDENCE_POLICY_RELATIVE = "config/evidence-policy.json"
 
 
 class PackagingError(RuntimeError):
@@ -420,6 +421,31 @@ def main() -> int:
             packaged_binaries["lawkb-desktop"],
             "desktop binary",
         )
+        evidence_policy_source = regular_file(
+            repo / EVIDENCE_POLICY_RELATIVE,
+            "app evidence policy configuration",
+        )
+        try:
+            evidence_policy_data = json.loads(
+                evidence_policy_source.read_text(encoding="utf-8")
+            )
+        except (OSError, UnicodeDecodeError, json.JSONDecodeError) as error:
+            fail(f"app evidence policy configuration is invalid JSON: {error}")
+        if (
+            not isinstance(evidence_policy_data, dict)
+            or evidence_policy_data.get("schema_version") != 1
+            or not isinstance(evidence_policy_data.get("id"), str)
+            or not evidence_policy_data["id"].strip()
+        ):
+            fail(
+                "app evidence policy configuration must be schema_version 1 "
+                "with a non-empty id"
+            )
+        evidence_policy_destination = (
+            package_dir / EVIDENCE_POLICY_RELATIVE
+        )
+        evidence_policy_destination.parent.mkdir(parents=True)
+        shutil.copy2(evidence_policy_source, evidence_policy_destination)
 
         if args.embedding_pack is not None or args.onnx_runtime_lib is not None:
             if args.embedding_pack is None or args.onnx_runtime_lib is None:
@@ -660,6 +686,19 @@ def main() -> int:
                 artifact=f"bin/lawkb-desktop{suffix}",
                 license_name="MIT",
                 notes="GPUI desktop build; platform signing and release acceptance pending.",
+                platform_id=platform_id,
+            ),
+            component(
+                package_dir,
+                component_id="evidence-policy",
+                kind="configuration",
+                required=True,
+                artifact=EVIDENCE_POLICY_RELATIVE,
+                license_name="MIT",
+                notes=(
+                    "Versioned app-owned evidence-policy tuning resource; "
+                    "replaced when the package is updated."
+                ),
                 platform_id=platform_id,
             ),
             component(

@@ -1,0 +1,384 @@
+{
+  "schema_version": 1,
+  "id": "lawkb-refusal-v2",
+  "dense": {
+    "model_thresholds": {
+      "BAAI/bge-small-zh-v1.5": 0.605
+    },
+    "semantic_only_margin": 0.03,
+    "polarity_override_margin": 0.1,
+    "textual_floor_margin": 0.05
+  },
+  "cjk_overlap": {
+    "strong_min_bigrams": 2,
+    "strong_min_runs": 2,
+    "strong_min_coverage_percent": 15,
+    "strong_exact_phrase_min_bigrams": 4,
+    "strong_exact_phrase_min_coverage_percent": 50,
+    "very_strong_min_bigrams": 3,
+    "very_strong_min_coverage_percent": 20,
+    "very_strong_exact_phrase_min_coverage_percent": 60
+  },
+  "latin_overlap": {
+    "strong_min_words": 3,
+    "strong_min_coverage_percent": 60,
+    "very_strong_min_words": 4,
+    "very_strong_min_coverage_percent": 75
+  },
+  "title_parsing": {
+    "min_title_chars": 3,
+    "max_title_chars": 48,
+    "after_nation_max_chars": 40,
+    "before_article_max_chars": 24,
+    "short_at_boundary_max_chars": 18,
+    "boundary_lookahead_chars": 4,
+    "domestic_short_prefix": "我国",
+    "invalid_legal_title_mentions": [
+      "法律规定",
+      "相关法律",
+      "根据规定",
+      "按照规定",
+      "有关规定",
+      "条的规定"
+    ],
+    "weak_suffixes": [
+      "规定",
+      "解释",
+      "决定",
+      "规则",
+      "意见",
+      "通知",
+      "批复",
+      "准则"
+    ],
+    "authorities": [
+      "中华人民共和国",
+      "最高人民法院",
+      "最高人民检察院",
+      "国务院",
+      "委员会",
+      "人民政府"
+    ],
+    "context_markers": [
+      "需要知道",
+      "想了解",
+      "请问",
+      "查询",
+      "查一下",
+      "根据",
+      "依据",
+      "按照",
+      "依照",
+      "关于",
+      "对于",
+      "知道",
+      "了解",
+      "这个",
+      "那个",
+      "适用于",
+      "适用"
+    ]
+  },
+  "lexicons": {
+    "cjk_function_chars": "的了是有在和与及或对为将把被这那哪些什么怎么怎样如何是否能够可以应当需要规定情况时候吗呢啊吧",
+    "generic_legal_bigrams": [
+      "需要",
+      "规定",
+      "情况",
+      "时候",
+      "什么",
+      "怎么",
+      "怎样",
+      "如何",
+      "可以",
+      "应当",
+      "应该",
+      "是否",
+      "有关",
+      "相关",
+      "问题",
+      "法律",
+      "法规",
+      "律文",
+      "文件",
+      "材料",
+      "办理",
+      "提交",
+      "申请",
+      "要求",
+      "已经",
+      "没有",
+      "但没",
+      "有没",
+      "么办",
+      "哪些",
+      "这个",
+      "本次",
+      "某次"
+    ],
+    "latin_stop_words": [
+      "the",
+      "a",
+      "an",
+      "is",
+      "are",
+      "was",
+      "were",
+      "be",
+      "been",
+      "to",
+      "of",
+      "and",
+      "or",
+      "for",
+      "in",
+      "on",
+      "with",
+      "by",
+      "from",
+      "what",
+      "how",
+      "which",
+      "who",
+      "whom",
+      "when",
+      "where",
+      "this",
+      "that",
+      "these",
+      "those",
+      "it",
+      "its",
+      "as",
+      "at",
+      "do",
+      "does",
+      "did",
+      "can",
+      "could",
+      "should",
+      "would",
+      "may",
+      "might",
+      "not",
+      "no",
+      "law",
+      "laws",
+      "legal",
+      "rule",
+      "rules",
+      "regulation",
+      "regulations",
+      "article",
+      "section",
+      "provision",
+      "provisions",
+      "say",
+      "says"
+    ],
+    "foreign_jurisdiction_groups": [
+      {
+        "code": "us",
+        "aliases": [
+          "united states",
+          "usa",
+          "california",
+          "new york",
+          "texas",
+          "美国",
+          "加州",
+          "加利福尼亚",
+          "纽约州",
+          "德克萨斯",
+          "得克萨斯"
+        ]
+      },
+      {
+        "code": "uk",
+        "aliases": [
+          "united kingdom",
+          "england",
+          "wales",
+          "scotland",
+          "英国",
+          "英格兰"
+        ]
+      },
+      {
+        "code": "eu",
+        "aliases": [
+          "european union",
+          "欧盟",
+          "欧洲联盟"
+        ]
+      },
+      {
+        "code": "de",
+        "aliases": [
+          "germany",
+          "德国"
+        ]
+      },
+      {
+        "code": "fr",
+        "aliases": [
+          "france",
+          "法国"
+        ]
+      },
+      {
+        "code": "jp",
+        "aliases": [
+          "japan",
+          "日本"
+        ]
+      },
+      {
+        "code": "kr",
+        "aliases": [
+          "south korea",
+          "korea",
+          "韩国"
+        ]
+      },
+      {
+        "code": "sg",
+        "aliases": [
+          "singapore",
+          "新加坡"
+        ]
+      },
+      {
+        "code": "ca",
+        "aliases": [
+          "canada",
+          "加拿大"
+        ]
+      },
+      {
+        "code": "au",
+        "aliases": [
+          "australia",
+          "澳大利亚"
+        ]
+      },
+      {
+        "code": "in",
+        "aliases": [
+          "india",
+          "印度"
+        ]
+      },
+      {
+        "code": "ru",
+        "aliases": [
+          "russia",
+          "俄罗斯"
+        ]
+      },
+      {
+        "code": "hk",
+        "aliases": [
+          "hong kong",
+          "香港"
+        ]
+      },
+      {
+        "code": "mo",
+        "aliases": [
+          "macau",
+          "macao",
+          "澳门"
+        ]
+      },
+      {
+        "code": "tw",
+        "aliases": [
+          "taiwan",
+          "台湾"
+        ]
+      }
+    ],
+    "human_language_cues": [
+      "请问",
+      "怎么",
+      "怎样",
+      "如何",
+      "什么",
+      "哪些",
+      "哪个",
+      "谁",
+      "何时",
+      "多少",
+      "为什么",
+      "是否",
+      "能否",
+      "可以",
+      "应当",
+      "应该",
+      "规定",
+      "适用",
+      "属于",
+      "构成",
+      "需要",
+      "处理",
+      "怎么办",
+      "吗",
+      "呢"
+    ],
+    "legal_title_suffixes": [
+      "法典",
+      "法律",
+      "条例",
+      "规定",
+      "办法",
+      "细则",
+      "解释",
+      "决定",
+      "规则",
+      "意见",
+      "通知",
+      "批复",
+      "准则",
+      "法"
+    ],
+    "legal_title_boundaries": [
+      "第",
+      "规定",
+      "的",
+      "中",
+      "里",
+      "关于",
+      "对于",
+      "适用",
+      "怎么",
+      "如何",
+      "什么",
+      "有",
+      "是否",
+      "要求",
+      "可以",
+      "应当",
+      "应该",
+      "吗",
+      "呢",
+      "在",
+      "对",
+      "根据",
+      "依据",
+      "按照",
+      "依照"
+    ],
+    "polarity_cues": [
+      "不得",
+      "禁止",
+      "未经",
+      "不适用",
+      "除外",
+      "例外",
+      "但书",
+      "不承担",
+      "不负责"
+    ]
+  }
+}

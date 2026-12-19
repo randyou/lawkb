@@ -151,6 +151,18 @@ foreach ($id in $expectedBinaries.Keys) {
         Fail "component $id must point to $($expectedBinaries[$id])"
     }
 }
+if (-not $componentIds.ContainsKey("evidence-policy")) {
+    Fail "required app configuration component is missing: evidence-policy"
+}
+if ([string]$componentIds["evidence-policy"].kind -ne "configuration") {
+    Fail "component evidence-policy must have kind configuration"
+}
+if ($componentIds["evidence-policy"].required -ne $true) {
+    Fail "component evidence-policy must be required"
+}
+if ([string]$componentIds["evidence-policy"].artifact -ne "config/evidence-policy.json") {
+    Fail "component evidence-policy must point to config/evidence-policy.json"
+}
 
 foreach ($document in @("README.md", "LICENSE", "THIRD_PARTY_NOTICES.md", "verify-package.ps1")) {
     $documentPath = Resolve-PackagePath $root $document

@@ -12,6 +12,13 @@ every admission or refusal through `evidence_status` plus an explainable
 structural fail-closed guards and layered evidence requirements before any
 dense or lexical signal can make a query answerable.
 
+The numeric thresholds and tuning lexicons live in the versioned app resource
+[`config/evidence-policy.json`](../config/evidence-policy.json). Packaged apps
+load their own config without recompilation; existing search JSON stays
+unchanged and an active file override is identified in `notices`. See
+[`evidence-policy-config.md`](evidence-policy-config.md) for the schema,
+precedence, validation, and update boundary.
+
 ### Admission order
 
 1. An exact title/article hit is sufficient.

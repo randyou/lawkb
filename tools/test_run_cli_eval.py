@@ -49,6 +49,23 @@ class RunCliEvalTests(unittest.TestCase):
         )
         self.assertNotIn("--exclude-tag", command)
 
+    def test_evidence_policy_is_explicit_and_global(self) -> None:
+        command = runner.search_command(
+            Path("lawkb"),
+            Path("workspace"),
+            {"query": "article two", "forbidden_tags": []},
+            limit=3,
+            as_of="2026-12-18",
+            evidence_policy=Path("config/evidence-policy.json"),
+        )
+        self.assertIn(
+            ("--evidence-policy", str(Path("config/evidence-policy.json"))),
+            list(zip(command, command[1:])),
+        )
+        self.assertLess(
+            command.index("--evidence-policy"), command.index("search")
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

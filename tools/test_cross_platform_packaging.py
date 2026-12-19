@@ -252,6 +252,21 @@ class CrossPlatformPackagingTests(unittest.TestCase):
                     f"{package_dir.name}/bin/lawkb-cli{binary_suffix}",
                     names,
                 )
+                self.assertIn(
+                    f"{package_dir.name}/config/evidence-policy.json",
+                    names,
+                )
+                components = {
+                    item["id"]: item for item in manifest["components"]
+                }
+                self.assertEqual(
+                    components["evidence-policy"]["artifact"],
+                    "config/evidence-policy.json",
+                )
+                self.assertEqual(
+                    components["evidence-policy"]["kind"], "configuration"
+                )
+                self.assertEqual(components["evidence-policy"]["license"], "MIT")
                 self.assertFalse(any(".." in Path(name).parts for name in names))
                 checked = verify(package_dir)
                 self.assertEqual(
@@ -358,6 +373,29 @@ class CrossPlatformPackagingTests(unittest.TestCase):
             injected = verify(package_dir)
             self.assertNotEqual(injected.returncode, 0)
             self.assertIn("undeclared", (injected.stdout + injected.stderr).lower())
+
+            package_dir, _manifest = self.package_default(
+                root / "config-tamper",
+                "linux",
+            )
+            policy = package_dir / "config" / "evidence-policy.json"
+            policy.write_text(
+                policy.read_text(encoding="utf-8") + "\n",
+                encoding="utf-8",
+            )
+            tampered_policy = verify(package_dir)
+            self.assertNotEqual(tampered_policy.returncode, 0)
+            self.assertIn(
+                "mismatch",
+                (tampered_policy.stdout + tampered_policy.stderr).lower(),
+            )
+            policy.unlink()
+            missing_policy = verify(package_dir)
+            self.assertNotEqual(missing_policy.returncode, 0)
+            self.assertIn(
+                "missing",
+                (missing_policy.stdout + missing_policy.stderr).lower(),
+            )
 
     def test_signing_and_notarization_hooks_without_secret_output(self) -> None:
         with tempfile.TemporaryDirectory() as raw:

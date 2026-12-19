@@ -8,21 +8,25 @@ use sha2::{Digest, Sha256};
 
 mod answer;
 mod embedding;
+mod evidence_policy;
 mod pipeline;
 
 pub use answer::{
     AnswerError, AnswerEvent, AnswerEvidence, AnswerOutcome, AnswerRequest, ConsentGrant,
 };
 pub use embedding::WorkerEmbedding;
+pub use evidence_policy::EvidencePolicyOrigin;
+use evidence_policy::{LoadedEvidencePolicy, resolve_evidence_policy};
 pub use lawkb_engine::notes::{AnchorStatus, Note, NoteTarget};
 use lawkb_engine::retrieval::{EmbeddingModel, LocalHashEmbedding};
 pub use lawkb_engine::{
     AuthorityFilter, AuthorityStatus, BackupOutcome, BlockRevisionId, CleanupReport,
-    EvidenceStatus, GenerationId, GenerationInfo, GenerationInventoryItem, GenerationStatus,
-    ImportOutcome, IndexInventory, KbError, LegalVersionId, NewDocument, NoteId, NoteRevisionId,
-    ParsedBlockInput, RecoveryReport, RestoreOutcome, Result, RetrievalMode, RetrievalStrategy,
-    SearchFilters, SearchOutcome, SearchRequest, SourceKind, StoredBlock, TaskId, TaskKind,
-    TaskRecord, TaskRecoveryReport, TaskStatus, Workspace,
+    EvidencePolicy, EvidencePolicyError, EvidenceStatus, GenerationId, GenerationInfo,
+    GenerationInventoryItem, GenerationStatus, ImportOutcome, IndexInventory, KbError,
+    LegalVersionId, NewDocument, NoteId, NoteRevisionId, ParsedBlockInput, RecoveryReport,
+    RestoreOutcome, Result, RetrievalMode, RetrievalStrategy, SearchFilters, SearchOutcome,
+    SearchRequest, SourceKind, StoredBlock, TaskId, TaskKind, TaskRecord, TaskRecoveryReport,
+    TaskStatus, Workspace,
 };
 pub use lawkb_llm::{
     ChatBackend, ChatCompletionClient, CredentialError, CredentialRef, CredentialStore,
@@ -41,6 +45,8 @@ pub struct KbApp {
     workspace: Workspace,
     embedding: Box<dyn EmbeddingModel + Send + Sync>,
     worker: Option<WorkerClient>,
+    evidence_policy: EvidencePolicy,
+    evidence_policy_origin: EvidencePolicyOrigin,
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
@@ -51,15 +57,30 @@ pub struct MaintenanceSnapshot {
 
 impl KbApp {
     pub fn open(root: impl AsRef<Path>) -> Result<Self> {
-        Self::open_with_model(root, resolve_embedding(None)?)
+        Self::open_configured(root, None, None)
     }
 
     pub fn open_with_embedding_pack(
         root: impl AsRef<Path>,
         pack_root: impl AsRef<Path>,
     ) -> Result<Self> {
-        let embedding = WorkerEmbedding::open(pack_root)?;
-        Self::open_with_model(root, Box::new(embedding))
+        Self::open_configured(root, Some(pack_root.as_ref()), None)
+    }
+
+    /// Opens the workspace with explicit development/acceptance overrides.
+    ///
+    /// In normal use both paths are `None`: the embedding model is selected by
+    /// the existing environment/fallback rules, and the evidence policy is
+    /// loaded from the packaged app resource when present. An explicitly
+    /// selected policy that cannot be read or validated fails closed.
+    pub fn open_configured(
+        root: impl AsRef<Path>,
+        embedding_pack: Option<&Path>,
+        evidence_policy: Option<&Path>,
+    ) -> Result<Self> {
+        let loaded_policy = resolve_evidence_policy(evidence_policy)?;
+        let embedding = resolve_embedding(embedding_pack)?;
+        Self::open_with_model(root, embedding, loaded_policy)
     }
 
     /// Switches the in-process embedding model without closing the workspace.
@@ -69,6 +90,15 @@ impl KbApp {
     /// model and the open workspace/search session intact.
     pub fn configure_embedding_pack(&mut self, pack_root: Option<&Path>) -> Result<()> {
         self.embedding = resolve_embedding(pack_root)?;
+        Ok(())
+    }
+
+    /// Reloads the app evidence-policy resource without reopening the
+    /// workspace or rebuilding binaries.
+    pub fn configure_evidence_policy(&mut self, path: Option<&Path>) -> Result<()> {
+        let loaded = resolve_evidence_policy(path)?;
+        self.evidence_policy = loaded.policy;
+        self.evidence_policy_origin = loaded.origin;
         Ok(())
     }
 
@@ -82,9 +112,25 @@ impl KbApp {
         self.embedding.tokenizer_fingerprint()
     }
 
+    #[must_use]
+    pub fn configured_evidence_policy_id(&self) -> &str {
+        &self.evidence_policy.id
+    }
+
+    #[must_use]
+    pub fn configured_evidence_policy_fingerprint(&self) -> String {
+        self.evidence_policy.fingerprint()
+    }
+
+    #[must_use]
+    pub fn evidence_policy_origin(&self) -> &EvidencePolicyOrigin {
+        &self.evidence_policy_origin
+    }
+
     fn open_with_model(
         root: impl AsRef<Path>,
         embedding: Box<dyn EmbeddingModel + Send + Sync>,
+        loaded_policy: LoadedEvidencePolicy,
     ) -> Result<Self> {
         let mut workspace = Workspace::open(root)?;
         workspace.recover_interrupted_tasks()?;
@@ -92,7 +138,24 @@ impl KbApp {
             workspace,
             embedding,
             worker: None,
+            evidence_policy: loaded_policy.policy,
+            evidence_policy_origin: loaded_policy.origin,
         })
+    }
+
+    #[cfg(test)]
+    fn open_with_compiled_policy(
+        root: impl AsRef<Path>,
+        embedding: Box<dyn EmbeddingModel + Send + Sync>,
+    ) -> Result<Self> {
+        Self::open_with_model(
+            root,
+            embedding,
+            LoadedEvidencePolicy {
+                policy: EvidencePolicy::compiled_default().clone(),
+                origin: EvidencePolicyOrigin::Embedded,
+            },
+        )
     }
 
     #[cfg(test)]
@@ -100,13 +163,7 @@ impl KbApp {
         root: impl AsRef<Path>,
         embedding: Box<dyn EmbeddingModel + Send + Sync>,
     ) -> Result<Self> {
-        let mut workspace = Workspace::open(root)?;
-        workspace.recover_interrupted_tasks()?;
-        Ok(Self {
-            workspace,
-            embedding,
-            worker: None,
-        })
+        Self::open_with_compiled_policy(root, embedding)
     }
 
     pub fn import(&mut self, document: &NewDocument) -> Result<ImportOutcome> {
@@ -205,9 +262,18 @@ impl KbApp {
     }
 
     pub async fn search(&self, request: &SearchRequest) -> Result<SearchOutcome> {
-        self.workspace
-            .search(request, self.embedding.as_ref())
-            .await
+        let mut outcome = self
+            .workspace
+            .search_with_evidence_policy(request, self.embedding.as_ref(), &self.evidence_policy)
+            .await?;
+        if let Some(notice) = self
+            .evidence_policy_origin
+            .override_notice(&self.evidence_policy)
+            && !outcome.notices.contains(&notice)
+        {
+            outcome.notices.push(notice);
+        }
+        Ok(outcome)
     }
 
     pub async fn search_now(&self, query: &str, limit: usize) -> Result<SearchOutcome> {
