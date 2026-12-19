@@ -1,0 +1,66 @@
+{
+  "schema_version": 1,
+  "kind": "frozen-acceptance",
+  "frozen_on": "2026-12-19",
+  "upstream_repository": "https://github.com/whthomas/china-laws",
+  "upstream_revision": "5c7becc96df4c72597793ea5bbbdefda11626081",
+  "data_bundled": false,
+  "license_note": "Upstream scripts and documentation are MIT; legal-text data is outside that grant and is supplied locally by the operator.",
+  "query_file": "queries.jsonl",
+  "query_file_sha256": "cb6d0fdce605fbb0985021296e11dc3ae1075682749c5f8624858fc673017f94",
+  "query_count": 35,
+  "query_split": "acceptance",
+  "selection_note": "Ten effective national laws and 35 queries (25 answerable, 10 no-answer) were selected and this query file was frozen before any retrieval run. Labels must not be changed after observing rankings.",
+  "files": [
+    {
+      "path": "法律/中华人民共和国公司法（2023）.md",
+      "size": 97331,
+      "sha256": "bcba257d015ae31b356e4fe99f76375d727da743c6869d7e3bbf5104d7895907"
+    },
+    {
+      "path": "法律/中华人民共和国刑法（2020）.md",
+      "size": 220632,
+      "sha256": "a00b4ffb34f9dd15eb4ef27ffc9118ed2a8c56381554a288edbdcfb325c34a6e"
+    },
+    {
+      "path": "法律/中华人民共和国民事诉讼法（2023）.md",
+      "size": 105317,
+      "sha256": "8d1b4bc8433201a0e825d91aad827537320861bc7ec8cd994585ac5e19a9241f"
+    },
+    {
+      "path": "法律/中华人民共和国行政诉讼法.md",
+      "size": 37713,
+      "sha256": "6b49de133ad3a6bacdd95f77021737f26ec8ea2838236b62a6f775e5f44d9e01"
+    },
+    {
+      "path": "法律/中华人民共和国食品安全法（2025）.md",
+      "size": 92299,
+      "sha256": "91f686b8dfe12f4268dae5dad273a2d681771710af56349bc4db382eb7a86567"
+    },
+    {
+      "path": "法律/中华人民共和国网络安全法（2025）.md",
+      "size": 33478,
+      "sha256": "961767aa9d9444ecf0a7002bc542c99c8c7c4bc1494ba70dd3d2f9993fff78b0"
+    },
+    {
+      "path": "法律/中华人民共和国证券法.md",
+      "size": 102288,
+      "sha256": "b82c63e192a0f6b7efe7e6d1b6628bdf8c6d0e48455069a31a0f1e5235c15653"
+    },
+    {
+      "path": "法律/中华人民共和国产品质量法.md",
+      "size": 26322,
+      "sha256": "6903d8fa0fda91168d062266fd598728b0c9af8b65fbdff66a1c32cd95591d1f"
+    },
+    {
+      "path": "法律/中华人民共和国劳动法.md",
+      "size": 27483,
+      "sha256": "5f2da86136e70688e2c297b55b6d11f06b17bc7aa61888fbc0dfdcdf3715d48f"
+    },
+    {
+      "path": "法律/中华人民共和国反不正当竞争法（2025）.md",
+      "size": 18450,
+      "sha256": "d1849386a327887c429842dc334c8053bf7445afadd129fccdf26eb072173d90"
+    }
+  ]
+}
