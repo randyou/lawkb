@@ -184,3 +184,21 @@ the same query labels and file hashes were run once into new result paths:
 This is stronger acceptance evidence for BGE, but five laws and sixteen
 queries are still a smoke-sized holdout, not a release-quality statistical
 benchmark.
+
+### Large frozen holdout
+
+A second independent fixture, `china-laws-large-holdout-v1`, froze ten
+different effective national laws and 35 queries (25 answerable, 10
+no-answer/adversarial) before any retrieval run. It imported 2293 blocks:
+
+- hash: MRR `0.846667`, Hit@1 `0.760000`, Hit@5 `0.960000`, answerable
+  sufficient `25/25`, safe refusal `2/10`, filter violations `0`;
+- BGE: MRR `0.853333`, Hit@1 `0.720000`, Hit@5 `1.000000`, answerable
+  sufficient `25/25`, safe refusal `5/10`, filter violations `0`;
+- BGE improved Hit@5 and number normalization, but was not uniformly better at
+  top-rank precision and still accepted five adversarial no-answer probes.
+
+The combined report is
+`reports/eval/china-laws-large-holdout-summary.md`. This larger holdout makes
+the remaining refusal false-positive rate explicit: BGE safe refusal is
+materially better than hash, but `5/10` is not release-ready.

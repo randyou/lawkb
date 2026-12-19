@@ -129,7 +129,8 @@ and reports without storing statute text. The development fixture is for
 iteration; the separate acceptance fixture requires a frozen manifest checksum,
 `--run-frozen-acceptance`, exact corpus hashes, and non-overwriting outputs.
 See [`real-corpus-evaluation.md`](real-corpus-evaluation.md) for commands,
-artifact semantics, and the current hash-vs-BGE results.
+artifact semantics, the five-law and ten-law frozen fixtures, and the current
+hash-vs-BGE results.
 
 ## Notes and Maintenance in Desktop
 
