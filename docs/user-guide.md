@@ -321,6 +321,21 @@ The packager supports `--skip-build` with explicit binary paths, optional BGE/ON
 resources, and `--sign-command`/`--notarize-command` hooks. It never stores
 credentials in the package or prints hook output.
 
+On macOS, create a local-acceptance package with signed Mach-O binaries:
+
+```sh
+./scripts/package-macos-self-signed.sh \
+  --version 0.1.0-acceptance.1 \
+  --embedding-pack /path/to/bge-pack \
+  --onnx-runtime-lib /path/to/libonnxruntime.dylib
+```
+
+This uses a temporary self-signed code-signing identity, exports only the
+public certificate in `trust/lawkb-self-signed.cer`, and prunes the private
+key/keychain on exit. It is not Developer ID signed or notarized, and
+Gatekeeper may require explicit per-machine approval. See
+[offline-packaging.md](offline-packaging.md).
+
 For a per-user Windows installer, install NSIS and build from the verified
 portable package:
 

@@ -35,6 +35,9 @@ FIXED_FILES = {
 }
 PYTHON_VERIFIER = "verify-package.py"
 POWERSHELL_VERIFIER = "verify-package.ps1"
+MACOS_SELF_SIGNED_CERTIFICATE = "trust/lawkb-self-signed.cer"
+MACOS_SELF_SIGNED_EVIDENCE = "trust/lawkb-self-signed-evidence.json"
+HEX = set("0123456789abcdef")
 
 
 class VerificationError(RuntimeError):
@@ -158,6 +161,12 @@ def verify_package(
         fail("package is unsigned but --require-signed was requested")
     if mode == "release" and not signed:
         fail("release mode requires signed package binaries")
+    signature_status = package.get("signature_status")
+    if (
+        mode == "release"
+        and signature_status == "self-signed-local-acceptance"
+    ):
+        fail("release mode rejects self-signed local-acceptance signatures")
     if mode == "release" and platform_name == "macos" and not notarized:
         fail("release mode requires macOS notarization evidence")
 
@@ -246,6 +255,125 @@ def verify_package(
             "component evidence-policy must point to "
             "config/evidence-policy.json"
         )
+    if signature_status == "self-signed-local-acceptance":
+        if platform_name != "macos" or not signed or notarized:
+            fail(
+                "self-signed local-acceptance evidence is valid only for a "
+                "signed, non-notarized macOS package"
+            )
+        if (
+            package.get("signature_timestamped") is not False
+            or package.get("signature_full_chain_trusted") is not False
+            or package.get("code_signature_verified") is not True
+        ):
+            fail("macOS self-signed package trust and verification flags are invalid")
+        for field in (
+            "signature_subject",
+            "signature_identity_hash",
+            "signature_certificate_sha256",
+        ):
+            if not nonempty(package.get(field)):
+                fail(f"macOS self-signed package {field} must not be empty")
+        certificate = contained_path(
+            root,
+            MACOS_SELF_SIGNED_CERTIFICATE,
+            "macOS self-signed certificate",
+        )
+        evidence_path = contained_path(
+            root,
+            MACOS_SELF_SIGNED_EVIDENCE,
+            "macOS self-signed evidence",
+        )
+        regular_file(certificate, "macOS self-signed certificate")
+        regular_file(evidence_path, "macOS self-signed evidence")
+        if sha256_file(certificate) != package.get("signature_certificate_sha256"):
+            fail("macOS self-signed certificate SHA-256 does not match manifest")
+        for component_id in (
+            "macos-self-signed-certificate",
+            "macos-self-signed-signing-evidence",
+        ):
+            item = component_ids.get(component_id)
+            if item is None or item.get("required") is not True:
+                fail(f"required macOS signing component is missing: {component_id}")
+        if (
+            component_ids["macos-self-signed-certificate"].get("artifact")
+            != MACOS_SELF_SIGNED_CERTIFICATE
+        ):
+            fail("macos-self-signed-certificate points to the wrong artifact")
+        if (
+            component_ids["macos-self-signed-signing-evidence"].get("artifact")
+            != MACOS_SELF_SIGNED_EVIDENCE
+        ):
+            fail("macos-self-signed-signing-evidence points to the wrong artifact")
+        try:
+            evidence = json.loads(evidence_path.read_text(encoding="utf-8"))
+        except (OSError, UnicodeDecodeError, json.JSONDecodeError) as error:
+            fail(f"macOS self-signed evidence is invalid JSON: {error}")
+        if not isinstance(evidence, dict):
+            fail("macOS self-signed evidence must be an object")
+        if (
+            evidence.get("schema_version") != 1
+            or evidence.get("mode") != "self-signed-local-acceptance"
+            or evidence.get("platform") != "macos"
+        ):
+            fail("macOS self-signed evidence identity is invalid")
+        if evidence.get("certificate_sha256") != package.get(
+            "signature_certificate_sha256"
+        ):
+            fail("macOS self-signed evidence certificate hash does not match manifest")
+        if evidence.get("identity_hash") != package.get("signature_identity_hash"):
+            fail("macOS self-signed evidence identity hash does not match manifest")
+        if evidence.get("subject") != package.get("signature_subject"):
+            fail("macOS self-signed evidence subject does not match manifest")
+        for field in (
+            "timestamped",
+            "full_chain_trusted",
+            "notarized",
+            "code_signature_verified",
+        ):
+            if not isinstance(evidence.get(field), bool):
+                fail(f"macOS self-signed evidence {field} must be boolean")
+        if (
+            evidence["timestamped"]
+            or evidence["full_chain_trusted"]
+            or evidence["notarized"]
+            or not evidence["code_signature_verified"]
+        ):
+            fail("macOS self-signed evidence makes an unsupported trust claim")
+        evidence_files = evidence.get("files")
+        if not isinstance(evidence_files, list) or len(evidence_files) != 3:
+            fail("macOS self-signed evidence must describe three binaries")
+        expected_evidence_paths = set(expected_binaries.values())
+        actual_evidence_paths: set[str] = set()
+        for index, item in enumerate(evidence_files):
+            if not isinstance(item, dict):
+                fail(f"macOS self-signed evidence files[{index}] must be an object")
+            relative = safe_relative(
+                item.get("path"),
+                f"macOS self-signed evidence files[{index}]",
+            )
+            if (
+                relative not in expected_evidence_paths
+                or relative in actual_evidence_paths
+            ):
+                fail(f"unexpected macOS signed binary path: {relative}")
+            actual_evidence_paths.add(relative)
+            binary = contained_path(root, relative, "macOS signed binary")
+            if item.get("sha256") != sha256_file(binary):
+                fail(f"macOS signed binary hash mismatch: {relative}")
+            if item.get("size") != binary.stat().st_size:
+                fail(f"macOS signed binary size mismatch: {relative}")
+            cdhash = item.get("cdhash")
+            if (
+                not isinstance(cdhash, str)
+                or len(cdhash) not in {40, 64}
+                or any(character not in HEX for character in cdhash)
+            ):
+                fail(f"invalid macOS cdhash: {relative}")
+            if not nonempty(item.get("identifier")):
+                fail(f"missing macOS codesign identifier: {relative}")
+        if actual_evidence_paths != expected_evidence_paths:
+            fail("macOS signed evidence does not cover all required binaries")
 
     for document in FIXED_FILES:
         path = contained_path(root, document, document)

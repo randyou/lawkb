@@ -183,6 +183,40 @@ commit the private key. The package verifier checks that the signer
 thumbprint and certificate file agree and rejects missing, mismatched or
 hash-broken Authenticode signatures.
 
+### macOS self-signed local-acceptance package
+
+The macOS self-signed path is also for local acceptance/community preview,
+not Apple Developer ID distribution. Run it on macOS:
+
+```sh
+./scripts/package-macos-self-signed.sh \
+  --version 0.1.0-acceptance.1 \
+  --embedding-pack /path/to/bge-pack \
+  --onnx-runtime-lib /path/to/libonnxruntime.dylib
+```
+
+The script creates an ephemeral RSA-3072/SHA-256 code-signing identity in a
+temporary password-protected keychain, signs `lawkb-cli`, `lawkb-worker`, and
+`lawkb-desktop` with `/usr/bin/codesign`, verifies each signature strictly, and
+records only sanitized evidence in
+`trust/lawkb-self-signed-evidence.json`. Only the public DER certificate is
+copied to `trust/lawkb-self-signed.cer`; private key, PKCS#12, keychain and
+passwords stay in the temporary state directory and are removed on exit.
+
+The manifest records `signed=true`,
+`signature_status=self-signed-local-acceptance`, certificate/identity hashes,
+and `notarized=false`, `signature_timestamped=false`,
+`signature_full_chain_trusted=false`. Development verification accepts that
+local-acceptance state and reports its warnings. Production release mode
+always rejects it and still requires Developer ID signing plus notarization.
+The package contains no `.app` bundle or DMG yet.
+
+Gatekeeper does not trust this certificate automatically. On a dedicated test
+machine, inspect `codesign --verify --strict --verbose=2 <binary>` and
+`codesign -dv --verbose=4 <binary>`, then explicitly trust the exported public
+certificate or remove quarantine from extracted files if appropriate. Do not
+disable Gatekeeper globally and do not treat this as a public-trust signature.
+
 ### Windows NSIS installer
 
 With NSIS installed (`winget install --id NSIS.NSIS -e`), build a per-user

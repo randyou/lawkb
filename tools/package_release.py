@@ -50,6 +50,8 @@ ARCH_ALIASES = {
 }
 VERSION_PATTERN = re.compile(r"^[0-9]+\.[0-9]+\.[0-9]+(?:[+-][A-Za-z0-9.-]+)?$")
 EVIDENCE_POLICY_RELATIVE = "config/evidence-policy.json"
+MACOS_SELF_SIGNED_CERTIFICATE_RELATIVE = "trust/lawkb-self-signed.cer"
+MACOS_SELF_SIGNED_EVIDENCE_RELATIVE = "trust/lawkb-self-signed-evidence.json"
 
 
 class PackagingError(RuntimeError):
@@ -58,6 +60,10 @@ class PackagingError(RuntimeError):
 
 def fail(message: str) -> None:
     raise PackagingError(message)
+
+
+def nonempty(value: Any) -> bool:
+    return isinstance(value, str) and bool(value.strip())
 
 
 def sha256_file(path: Path) -> str:
@@ -250,6 +256,94 @@ def run_hook(
         fail(f"{label} command failed with exit code {completed.returncode}")
 
 
+def verify_macos_self_signed_evidence(package_dir: Path) -> dict[str, Any]:
+    certificate_path = contained(
+        package_dir,
+        MACOS_SELF_SIGNED_CERTIFICATE_RELATIVE,
+        "macOS self-signed certificate",
+    )
+    regular_file(certificate_path, "macOS self-signed certificate")
+    if certificate_path.stat().st_size == 0:
+        fail("macOS self-signed certificate is empty")
+    evidence_path = contained(
+        package_dir,
+        MACOS_SELF_SIGNED_EVIDENCE_RELATIVE,
+        "macOS self-signed evidence",
+    )
+    regular_file(evidence_path, "macOS self-signed evidence")
+    try:
+        evidence = json.loads(evidence_path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as error:
+        fail(f"macOS self-signed evidence is invalid JSON: {error}")
+    if not isinstance(evidence, dict):
+        fail("macOS self-signed evidence must be an object")
+    if evidence.get("schema_version") != 1:
+        fail("macOS self-signed evidence schema_version must be 1")
+    if evidence.get("mode") != "self-signed-local-acceptance":
+        fail("macOS self-signed evidence mode is unsupported")
+    if evidence.get("platform") != "macos":
+        fail("macOS self-signed evidence platform must be macos")
+    if not nonempty(evidence.get("subject")):
+        fail("macOS self-signed evidence subject must not be empty")
+    for field in (
+        "timestamped",
+        "full_chain_trusted",
+        "notarized",
+        "code_signature_verified",
+    ):
+        if not isinstance(evidence.get(field), bool):
+            fail(f"macOS self-signed evidence {field} must be boolean")
+    if evidence["timestamped"] or evidence["full_chain_trusted"] or evidence["notarized"]:
+        fail("macOS self-signed local-acceptance evidence cannot claim timestamp, public trust, or notarization")
+    if evidence["code_signature_verified"] is not True:
+        fail("macOS self-signed codesign verification was not recorded as passed")
+    identity_hash = evidence.get("identity_hash")
+    if (
+        not isinstance(identity_hash, str)
+        or len(identity_hash) not in {40, 64}
+        or any(character not in "0123456789abcdef" for character in identity_hash)
+    ):
+        fail("macOS self-signed identity_hash must be 40 or 64 lowercase hex characters")
+    certificate_sha256 = evidence.get("certificate_sha256")
+    if certificate_sha256 != sha256_file(certificate_path):
+        fail("macOS self-signed certificate SHA-256 does not match evidence")
+    files = evidence.get("files")
+    if not isinstance(files, list) or len(files) != 3:
+        fail("macOS self-signed evidence must describe exactly three signed binaries")
+    expected_paths = {
+        "bin/lawkb-cli",
+        "bin/lawkb-worker",
+        "bin/lawkb-desktop",
+    }
+    actual_paths: set[str] = set()
+    for index, item in enumerate(files):
+        label = f"macOS self-signed evidence files[{index}]"
+        if not isinstance(item, dict):
+            fail(f"{label} must be an object")
+        relative = safe_relative(item.get("path"), label)
+        if relative not in expected_paths or relative in actual_paths:
+            fail(f"{label} has an unexpected or duplicate binary path: {relative}")
+        actual_paths.add(relative)
+        binary = contained(package_dir, relative, label)
+        regular_file(binary, label)
+        if item.get("size") != binary.stat().st_size:
+            fail(f"{label} size does not match signed binary")
+        if item.get("sha256") != sha256_file(binary):
+            fail(f"{label} SHA-256 does not match signed binary")
+        cdhash = item.get("cdhash")
+        if (
+            not isinstance(cdhash, str)
+            or len(cdhash) not in {40, 64}
+            or any(character not in "0123456789abcdef" for character in cdhash)
+        ):
+            fail(f"{label} cdhash must be 40 or 64 lowercase hex characters")
+        if not nonempty(item.get("identifier")):
+            fail(f"{label} codesign identifier must not be empty")
+    if actual_paths != expected_paths:
+        fail("macOS self-signed evidence does not cover all three binaries")
+    return evidence
+
+
 def component(
     package_dir: Path,
     *,
@@ -343,6 +437,14 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--project-license", type=Path)
     parser.add_argument("--sign-command")
     parser.add_argument("--sign-arg", action="append", default=[])
+    parser.add_argument(
+        "--macos-self-signed",
+        action="store_true",
+        help=(
+            "Record macOS local-acceptance self-signed codesign evidence "
+            "written by the signing hook."
+        ),
+    )
     parser.add_argument("--notarize-command")
     parser.add_argument("--notarize-arg", action="append", default=[])
     parser.add_argument("--require-signed", action="store_true")
@@ -622,6 +724,17 @@ def main() -> int:
                 "signing",
             )
             signed = True
+        if args.macos_self_signed:
+            if platform_name != "macos":
+                fail("--macos-self-signed is valid only for macOS packages")
+            if not args.sign_command:
+                fail("--macos-self-signed requires --sign-command")
+            if args.notarize_command:
+                fail("self-signed local-acceptance packages must not claim notarization")
+
+        self_signed_evidence: dict[str, Any] | None = None
+        if args.macos_self_signed:
+            self_signed_evidence = verify_macos_self_signed_evidence(package_dir)
 
         license_source = regular_file(
             args.project_license or repo / "LICENSE",
@@ -650,6 +763,44 @@ def main() -> int:
             .replace("{{ARCH}}", arch)
             .replace("{{ARCHIVE}}", archive_name)
             .replace("{{VERIFY_COMMAND}}", verify_command)
+            .replace(
+                "{{SIGNING_LABEL}}",
+                (
+                    "self-signed local-acceptance"
+                    if self_signed_evidence is not None
+                    else "unsigned development"
+                ),
+            )
+            .replace(
+                "{{SIGNING_DETAIL}}",
+                (
+                    "The three binaries are signed with a local macOS self-signed "
+                    "code-signing certificate. They are not Developer ID signed, "
+                    "not notarized, and not trusted by Gatekeeper or the public "
+                    "Apple trust chain."
+                    if self_signed_evidence is not None
+                    else "It is hash-verified at assembly time and is not a signed "
+                    "or notarized release."
+                ),
+            )
+            .replace(
+                "{{SIGNING_GUIDANCE}}",
+                (
+                    "## macOS local self-signed signature\n\n"
+                    "The three binaries are signed with the self-signed certificate "
+                    "in `trust/lawkb-self-signed.cer`; sanitized `codesign` evidence "
+                    "is in `trust/lawkb-self-signed-evidence.json`. Verify with "
+                    "`codesign --verify --strict --verbose=2 <binary>` and "
+                    "`codesign -dv --verbose=4 <binary>`. This certificate has no "
+                    "public Apple trust chain and the package is not notarized. "
+                    "Gatekeeper may block first launch. For a dedicated test machine, "
+                    "explicitly trust the exported public certificate or remove the "
+                    "quarantine attribute from the extracted files; do not disable "
+                    "Gatekeeper globally."
+                    if self_signed_evidence is not None
+                    else ""
+                ),
+            )
         )
         write_text(package_dir / "README.md", readme)
 
@@ -724,6 +875,38 @@ def main() -> int:
                 builtin=True,
             ),
         ]
+
+        if self_signed_evidence is not None:
+            components.extend(
+                [
+                    component(
+                        package_dir,
+                        component_id="macos-self-signed-certificate",
+                        kind="configuration",
+                        required=True,
+                        artifact=MACOS_SELF_SIGNED_CERTIFICATE_RELATIVE,
+                        license_name="Public certificate (self-signed)",
+                        notes=(
+                            "Public DER certificate for local macOS acceptance "
+                            "signature verification."
+                        ),
+                        platform_id=platform_id,
+                    ),
+                    component(
+                        package_dir,
+                        component_id="macos-self-signed-signing-evidence",
+                        kind="configuration",
+                        required=True,
+                        artifact=MACOS_SELF_SIGNED_EVIDENCE_RELATIVE,
+                        license_name="MIT",
+                        notes=(
+                            "Sanitized macOS codesign evidence; no private key, "
+                            "keychain, or password."
+                        ),
+                        platform_id=platform_id,
+                    ),
+                ]
+            )
 
         if embedding_included and embedding_manifest_data is not None:
             components.append(
@@ -817,10 +1000,19 @@ def main() -> int:
         unresolved: list[dict[str, Any]] = [
             {
                 "id": f"{platform_name}-code-signing",
-                "status": "resolved" if signed else "pending",
+                "status": (
+                    "resolved"
+                    if signed and self_signed_evidence is None
+                    else "pending"
+                ),
                 "blocking_release": True,
                 "reason": (
-                    "Binaries were signed by the configured external hook."
+                    (
+                        "Binaries carry a local macOS self-signed signature only; "
+                        "Developer ID signing and notarization remain pending."
+                        if self_signed_evidence is not None
+                        else "Binaries were signed by the configured external hook."
+                    )
                     if signed
                     else "Package binaries are unsigned; no signing certificate or timestamp evidence is included."
                 ),
@@ -877,7 +1069,11 @@ def main() -> int:
                 "platform": platform_id,
                 "architecture": arch,
                 "signed": signed,
-                "signature_status": "signed-hook" if signed else "unsigned",
+                "signature_status": (
+                    "self-signed-local-acceptance"
+                    if self_signed_evidence is not None
+                    else ("signed-hook" if signed else "unsigned")
+                ),
                 "notarized": False,
                 "notarization_status": (
                     "hook-configured-post-archive"
@@ -903,6 +1099,19 @@ def main() -> int:
             "components": components,
             "unresolved_release_inputs": unresolved,
         }
+        if self_signed_evidence is not None:
+            manifest["package"].update(
+                {
+                    "signature_subject": self_signed_evidence["subject"],
+                    "signature_identity_hash": self_signed_evidence["identity_hash"],
+                    "signature_certificate_sha256": self_signed_evidence[
+                        "certificate_sha256"
+                    ],
+                    "signature_timestamped": False,
+                    "signature_full_chain_trusted": False,
+                    "code_signature_verified": True,
+                }
+            )
         write_text(
             package_dir / "release-manifest.json",
             json.dumps(manifest, indent=2, ensure_ascii=False) + "\n",

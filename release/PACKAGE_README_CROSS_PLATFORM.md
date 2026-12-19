@@ -1,7 +1,7 @@
 # lawkb {{VERSION}} offline package for {{PLATFORM}}
 
-This is an **unsigned development package** built from profile `{{PROFILE}}`.
-It is hash-verified at assembly time and is not a signed or notarized release.
+This is a **{{SIGNING_LABEL}} package** built from profile `{{PROFILE}}`.
+{{SIGNING_DETAIL}}
 
 ## Contents
 
@@ -31,6 +31,8 @@ library.
 Reject the package if verification fails. A development package reports
 expected release warnings for pending signing, notarization, and final
 acceptance.
+
+{{SIGNING_GUIDANCE}}
 
 ## Run
 

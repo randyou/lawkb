@@ -1,0 +1,111 @@
+name: macos-selfsigned-smoke
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - ".github/workflows/macos-selfsigned-smoke.yml"
+      - "release/PACKAGE_README_CROSS_PLATFORM.md"
+      - "scripts/package-macos-self-signed.sh"
+      - "scripts/sign-macos-self-signed.sh"
+      - "tools/package_release.py"
+      - "tools/verify_release_package.py"
+      - "tools/write_macos_self_signed_evidence.py"
+      - "tools/test_macos_self_signed.py"
+  pull_request:
+    paths:
+      - ".github/workflows/macos-selfsigned-smoke.yml"
+      - "release/PACKAGE_README_CROSS_PLATFORM.md"
+      - "scripts/package-macos-self-signed.sh"
+      - "scripts/sign-macos-self-signed.sh"
+      - "tools/package_release.py"
+      - "tools/verify_release_package.py"
+      - "tools/write_macos_self_signed_evidence.py"
+      - "tools/test_macos_self_signed.py"
+  workflow_dispatch:
+
+jobs:
+  self-signed-package:
+    runs-on: macos-14
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Validate shell and Python tests
+        run: |
+          bash -n scripts/package-macos-self-signed.sh
+          bash -n scripts/sign-macos-self-signed.sh
+          python -m unittest discover -s tools -p "test_macos_self_signed.py" -v
+      - name: Build a real self-signed macOS package
+        run: |
+          set -euo pipefail
+          fixture="$RUNNER_TEMP/macho-fixtures"
+          output="$RUNNER_TEMP/dist"
+          mkdir -p "$fixture"
+          for name in lawkb-cli lawkb-worker lawkb-desktop; do
+            printf '#include <unistd.h>\nint main(void){return getpid() ? 0 : 1;}\n' |
+              clang -x c - -o "$fixture/$name"
+          done
+          bash scripts/package-macos-self-signed.sh \
+            --version 0.1.0-smoke \
+            --arch auto \
+            --output-root "$output" \
+            --skip-build \
+            --cli "$fixture/lawkb-cli" \
+            --worker "$fixture/lawkb-worker" \
+            --desktop "$fixture/lawkb-desktop"
+          archive="$output/lawkb-v0.1.0-smoke-macos-$(uname -m | sed 's/x86_64/x86_64/;s/arm64/arm64/').tar.gz"
+          test -f "$archive"
+          test -f "$archive.sha256"
+          mkdir -p "$RUNNER_TEMP/extracted"
+          tar -xzf "$archive" -C "$RUNNER_TEMP/extracted"
+          package="$(find "$RUNNER_TEMP/extracted" -type f -name release-manifest.json -print -quit | xargs dirname)"
+          python3 tools/verify_release_package.py "$package"
+          python3 - "$package" <<'PY'
+          import json
+          from pathlib import Path
+          import sys
+          root = Path(sys.argv[1])
+          manifest = json.loads((root / "release-manifest.json").read_text())
+          package = manifest["package"]
+          assert package["signed"] is True
+          assert package["signature_status"] == "self-signed-local-acceptance"
+          assert package["notarized"] is False
+          assert package["signature_timestamped"] is False
+          assert package["signature_full_chain_trusted"] is False
+          assert package["code_signature_verified"] is True
+          ids = {item["id"] for item in manifest["components"]}
+          assert "macos-self-signed-certificate" in ids
+          assert "macos-self-signed-signing-evidence" in ids
+          forbidden = [
+              path for path in root.rglob("*")
+              if path.is_file() and (
+                  path.suffix in {".pem", ".p12", ".key"}
+                  or "keychain" in path.name.lower()
+                  or path.name == "identity.p12"
+              )
+          ]
+          assert not forbidden, forbidden
+          PY
+          for binary in "$package"/bin/lawkb-cli "$package"/bin/lawkb-worker "$package"/bin/lawkb-desktop; do
+            codesign --verify --strict --verbose=2 "$binary"
+            codesign -dv --verbose=4 "$binary" 2>&1 | grep -E '^(Identifier|CDHash|TeamIdentifier|Authority|Timestamp)='
+          done
+          if python3 tools/verify_release_package.py "$package" --mode release; then
+            echo "self-signed package must not pass production release mode" >&2
+            exit 1
+          fi
+      - name: Archive smoke evidence
+        run: |
+          archive="$(find "$RUNNER_TEMP/dist" -maxdepth 1 -name '*.tar.gz' -print -quit)"
+          mkdir -p reports/acceptance/macos-selfsigned-smoke
+          cp "$archive.sha256" reports/acceptance/macos-selfsigned-smoke/
+          cp "$RUNNER_TEMP/extracted"/*/release-manifest.json reports/acceptance/macos-selfsigned-smoke/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos-selfsigned-smoke-${{ github.sha }}
+          path: reports/acceptance/macos-selfsigned-smoke
+          retention-days: 14
