@@ -6,6 +6,7 @@ license.workspace = true
 rust-version.workspace = true
 
 [dependencies]
+fs2.workspace = true
 lawkb-app = { path = "../lawkb-app" }
 gpui-kit = { workspace = true, optional = true }
 tokio.workspace = true
@@ -14,6 +15,7 @@ time.workspace = true
 [features]
 default = []
 gpui-ui = ["dep:gpui-kit"]
+driver = ["gpui-ui", "gpui-kit/driver"]
 
 [dev-dependencies]
 tempfile.workspace = true

@@ -6,6 +6,9 @@ use std::sync::{Arc, Mutex, mpsc};
 use std::thread;
 use std::time::{Duration, Instant};
 
+#[cfg(windows)]
+use std::os::windows::process::CommandExt;
+
 use thiserror::Error;
 
 use crate::document::ParsedFile;
@@ -38,6 +41,9 @@ pub enum WorkerClientError {
 
 type StreamEvent = std::result::Result<ServerFrame, String>;
 
+#[cfg(windows)]
+const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+
 /// A single-request-at-a-time client for the managed local worker process.
 pub struct WorkerClient {
     program: PathBuf,
@@ -55,15 +61,17 @@ impl WorkerClient {
 
     pub fn spawn(program: impl Into<PathBuf>) -> Result<Self, WorkerClientError> {
         let program = program.into();
-        let mut child = Command::new(&program)
+        let mut command = Command::new(&program);
+        command
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
-            .stderr(Stdio::null())
-            .spawn()
-            .map_err(|source| WorkerClientError::Spawn {
-                program: program.display().to_string(),
-                source,
-            })?;
+            .stderr(Stdio::null());
+        #[cfg(windows)]
+        command.creation_flags(CREATE_NO_WINDOW);
+        let mut child = command.spawn().map_err(|source| WorkerClientError::Spawn {
+            program: program.display().to_string(),
+            source,
+        })?;
         let stdin = child
             .stdin
             .take()

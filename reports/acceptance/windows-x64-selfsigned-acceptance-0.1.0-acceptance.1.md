@@ -1,7 +1,7 @@
 # Windows x64 self-signed acceptance package 0.1.0-acceptance.1
 
 Date: 2026-12-19  
-Source commits: `d5ae691` (package), `72f1ec7` (Windows GUI subsystem fix), `da97b3d` (FXC/DXBC renderer fix), `b308d1a` (compact window)  
+Source commits: `d5ae691` (package), `72f1ec7` (Windows GUI subsystem fix), `da97b3d` (FXC/DXBC renderer fix), `b308d1a` (compact window), `ec90fff` (worker/results/single-instance)  
 Platform: Windows 11 x86_64, GNU Rust toolchain  
 Package profile: `release`
 
@@ -15,9 +15,9 @@ notarized production release.
 | Artifact | Value |
 |---|---|
 | ZIP | `dist/lawkb-v0.1.0-acceptance.1-windows-x64.zip` |
-| ZIP bytes | `313,978,154` |
-| ZIP SHA-256 | `cea1267e28aaeaa3bb8f23ca29833b5b25ebfe04b9639c06455bef11665bed20` |
-| Expanded package bytes | `968,027,950` |
+| ZIP bytes | `313,982,837` |
+| ZIP SHA-256 | `3b2055445c9c8a3091473fb4818288a79bd327cff7e779552f83d9f078f6e266` |
+| Expanded package bytes | `968,032,766` |
 | Release label | `0.1.0-acceptance.1-windows-x64-release-self-signed` |
 
 The ZIP and expanded directory are build outputs under the ignored `dist/`
@@ -34,7 +34,7 @@ to a fresh directory and its packaged verifier passed there.
 |---|---:|---|
 | `bin/lawkb-cli.exe` | 392,509,512 | `9677766100aeb9524590e2a6adde60501c1f13823340af93d259ab9f05cfbb3a` |
 | `bin/lawkb-worker.exe` | 12,514,120 | `3cdd04ab2cec6d2e3e787be9ec5856204ebc53287a13ccfd0cf60fb78ef9378a` |
-| `bin/lawkb-desktop.exe` | 450,488,392 | `107eed751f2b93530897b482c657d27fede3463028ed7143106c487b940220f5` |
+| `bin/lawkb-desktop.exe` | 450,493,720 | `d69c0fa3c61789073b0467d7d593233f11da239a77ae79be5dc1bcc09331670e` |
 | `config/evidence-policy.json` | 7,191 | `75d32a395278bffb9385acc3881fcbe5a2ffe8c3c3ae3d31283d54624e84373b` |
 | `bin/onnxruntime.dll` | 17,253,176 | `0c42dc4e278f0968fdf9ebf1b1e54a74c657a9942e70803e453c91993451cf4c` |
 | `models/embedding/embedding-pack.json` | 1,101 | `cdd062b84db707215f0cf7a819580efb00cef1a8129881119e92b03470ef61d7` |
@@ -97,6 +97,11 @@ The following runtime checks used the extracted release package with
    `GPUI window opened`. The initial window is centered at `1200×800` logical
    pixels with a `760×520` minimum; the main page scrolls vertically for the
    compact layout. Interactive UI acceptance remains for the user.
+7. The final signed desktop was launched twice against the same per-user
+   single-instance lock: the first stayed alive, while the second exited 0
+   within five seconds and logged `another LawKB desktop instance is already
+   running`. The lock is an OS file lock and is released automatically when
+   the first process exits.
 
 ## Build and source validation
 
@@ -148,6 +153,24 @@ embedding pack and ONNX Runtime are supplied.
   `1536×1095` default with the centered `1200×800` initial size and makes the
   main surface vertically scrollable. The final package was rebuilt,
   re-signed, re-verified, and startup-smoked after this layout change.
+- The worker-spawn correction (`ec90fff`) adds Windows `CREATE_NO_WINDOW`.
+  Opening a workspace/rebuilding BGE now starts `lawkb-worker.exe` without a
+  visible console or another Windows Terminal tab.
+- The compact layout initially collapsed the results flex row to zero height.
+  The results/reader split now has a `520px` minimum height. A real GPUI
+  driver run with `--features driver` opened the `1200×800` window, typed a
+  workspace, opened it, imported the consumer-protection law, searched the
+  seven-day return question, received 10 results, scrolled the main page,
+  clicked result `1`, loaded 消费者权益保护法第二十五条 as authoritative text,
+  created a note, and exposed its `Append revision` action. The startup log
+  recorded `Showing 第二十五条…` and a saved note revision UUID.
+- A separate packaged-CLI acceptance run imported all five laws into 465
+  blocks with active BGE generation
+  `9dd61c1a-2273-58a2-9e91-d497912be7b0`; five valid queries returned
+  `mode=hybrid` with sufficient evidence and correct target articles within
+  top five; fabricated-space-law and Mars-noise queries returned
+  `insufficient`; backup, restore, BGE index rebuild, and restored hybrid
+  search all succeeded.
 - BGE/ORT enable real semantic hybrid retrieval; no GGUF generation model is
   included, and OCR remains excluded.
 - The model and runtime are resolved from the app package. User-facing data
