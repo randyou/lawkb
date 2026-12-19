@@ -225,6 +225,18 @@ newlines; **Clear filters** resets those inputs before the next search. Filter
 conditions are passed through `lawkb-app` to the same hard-filter path used by
 the CLI and appear in the result notices.
 
+The workspace, embedding-pack, and import rows have native folder/file picker
+buttons; typed paths remain available for automation and unusual layouts.
+Import selection rejects files outside `.md`, `.markdown`, and `.txt` before
+changing the field. Cancelling a picker leaves the existing value untouched.
+
+The **Backup and restore** panel creates a unique `lawkb-backup-<timestamp>`
+directory under the selected existing parent folder. Restore reads a selected
+backup and creates a separate `lawkb-restored-<timestamp>` workspace under its
+selected parent, then opens that workspace and rebuilds its derived index.
+Restore never overwrites the currently active workspace; invalid parents or
+failed rebuilds keep the previous session visible.
+
 ## Optional Model Generation
 
 Direct environment-key profile:
@@ -257,6 +269,10 @@ recorded real-provider smoke result in
 [the DeepSeek smoke report](../reports/acceptance/deepseek-http-smoke.md).
 
 ## Backup and Restore
+
+The desktop **Backup and restore** panel performs the same authority backup,
+new-directory restore, and post-restore index rebuild described below. The CLI
+form remains available for scripts:
 
 ```powershell
 lawkb --workspace .tmp/demo backup create .tmp/demo-backup

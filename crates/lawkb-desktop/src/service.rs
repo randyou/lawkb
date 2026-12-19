@@ -6,10 +6,10 @@ use std::sync::mpsc::{self, Sender};
 use std::thread;
 
 use lawkb_app::{
-    AnswerError, AnswerEvent, AnswerRequest, AuthorityFilter, AuthorityStatus, BlockRevisionId,
-    CleanupReport, ConsentGrant, GenerationId, ImportOutcome, KbApp, MaintenanceSnapshot,
-    ModelProfile, NewDocument, Note, NoteId, RecoveryReport, SearchFilters, SearchOutcome,
-    SearchRequest, SourceKind, StoredBlock,
+    AnswerError, AnswerEvent, AnswerRequest, AuthorityFilter, AuthorityStatus, BackupOutcome,
+    BlockRevisionId, CleanupReport, ConsentGrant, GenerationId, ImportOutcome, KbApp,
+    MaintenanceSnapshot, ModelProfile, NewDocument, Note, NoteId, RecoveryReport, RestoreOutcome,
+    SearchFilters, SearchOutcome, SearchRequest, SourceKind, StoredBlock,
 };
 use tokio::sync::mpsc::{UnboundedReceiver, unbounded_channel};
 
@@ -21,6 +21,14 @@ pub enum Command {
     },
     Import {
         path: PathBuf,
+    },
+    Backup {
+        parent: PathBuf,
+    },
+    Restore {
+        backup_dir: PathBuf,
+        parent: PathBuf,
+        embedding_pack: Option<PathBuf>,
     },
     Rebuild,
     RefreshMaintenance,
@@ -66,6 +74,21 @@ pub enum WorkerEvent {
     Imported {
         outcome: ImportOutcome,
         generation: GenerationId,
+        maintenance: Option<MaintenanceSnapshot>,
+    },
+    BackupCreated {
+        backup_dir: PathBuf,
+        database_sha256: String,
+        database_size: u64,
+        object_count: usize,
+    },
+    Restored {
+        backup_dir: PathBuf,
+        restored_dir: PathBuf,
+        objects_restored: usize,
+        generation: GenerationId,
+        embedding_pack: Option<PathBuf>,
+        embedding_identity: String,
         maintenance: Option<MaintenanceSnapshot>,
     },
     Indexed {
@@ -280,6 +303,43 @@ fn handle_command(
                 Err(error) => Some(failure(None, error)),
             },
         },
+        Command::Backup { parent } => match app.as_ref() {
+            None => Some(failure(None, "open a workspace first")),
+            Some(app) => match create_desktop_backup(app, &parent) {
+                Ok(outcome) => Some(WorkerEvent::BackupCreated {
+                    backup_dir: outcome.backup_dir,
+                    database_sha256: outcome.manifest.database_sha256,
+                    database_size: outcome.manifest.database_size,
+                    object_count: outcome.manifest.objects.len(),
+                }),
+                Err(error) => Some(failure(None, error)),
+            },
+        },
+        Command::Restore {
+            backup_dir,
+            parent,
+            embedding_pack,
+        } => match restore_desktop_workspace(
+            app,
+            active_path,
+            &backup_dir,
+            &parent,
+            embedding_pack.as_deref(),
+            runtime,
+        ) {
+            Ok((outcome, generation, embedding_identity, maintenance)) => {
+                Some(WorkerEvent::Restored {
+                    backup_dir,
+                    restored_dir: outcome.root,
+                    objects_restored: outcome.objects_restored,
+                    generation,
+                    embedding_pack: effective_embedding_pack(embedding_pack),
+                    embedding_identity,
+                    maintenance,
+                })
+            }
+            Err(error) => Some(failure(None, error)),
+        },
         Command::Rebuild => match app.as_mut() {
             None => Some(failure(None, "open a workspace first")),
             Some(app) => match runtime.block_on(app.rebuild_index()) {
@@ -485,6 +545,96 @@ fn stream_answer(
     }
 }
 
+fn create_desktop_backup(app: &KbApp, parent: &Path) -> Result<BackupOutcome, String> {
+    let destination = unique_child_directory(parent, "lawkb-backup")?;
+    app.create_backup(&destination)
+        .map_err(|error| error.to_string())
+}
+
+fn restore_desktop_workspace(
+    app: &mut Option<KbApp>,
+    active_path: &mut Option<PathBuf>,
+    backup_dir: &Path,
+    parent: &Path,
+    embedding_pack: Option<&Path>,
+    runtime: &tokio::runtime::Runtime,
+) -> Result<
+    (
+        RestoreOutcome,
+        GenerationId,
+        String,
+        Option<MaintenanceSnapshot>,
+    ),
+    String,
+> {
+    if !backup_dir.is_dir() {
+        return Err(format!(
+            "backup directory does not exist or is not a directory: {}",
+            backup_dir.display()
+        ));
+    }
+    let canonical_parent = fs::canonicalize(parent)
+        .map_err(|error| format!("restore parent directory is invalid: {error}"))?;
+    if let Some(active) = active_path.as_deref()
+        && let Ok(active) = fs::canonicalize(active)
+        && canonical_parent.starts_with(&active)
+    {
+        return Err("restore parent must be outside the currently active workspace".into());
+    }
+    let parent = user_facing_path(canonical_parent);
+    let destination = unique_child_directory(&parent, "lawkb-restored")?;
+    let outcome =
+        KbApp::restore_backup(backup_dir, &destination).map_err(|error| error.to_string())?;
+    let mut restored = open_workspace(&destination, embedding_pack)?;
+    let generation = runtime
+        .block_on(restored.rebuild_index())
+        .map_err(|error| error.to_string())?;
+    let embedding_identity = restored.configured_embedding_identity();
+    let maintenance = restored.maintenance_snapshot().ok();
+    *active_path = Some(destination);
+    *app = Some(restored);
+    Ok((outcome, generation, embedding_identity, maintenance))
+}
+
+fn user_facing_path(path: PathBuf) -> PathBuf {
+    #[cfg(windows)]
+    {
+        if let Some(text) = path.to_str() {
+            if let Some(path) = text.strip_prefix(r"\\?\UNC\") {
+                return PathBuf::from(format!(r"\\{path}"));
+            }
+            if let Some(path) = text.strip_prefix(r"\\?\") {
+                return PathBuf::from(path);
+            }
+        }
+    }
+    path
+}
+
+fn unique_child_directory(parent: &Path, prefix: &str) -> Result<PathBuf, String> {
+    let metadata = fs::metadata(parent)
+        .map_err(|error| format!("parent directory is unavailable: {error}"))?;
+    if !metadata.is_dir() {
+        return Err(format!(
+            "parent path is not a directory: {}",
+            parent.display()
+        ));
+    }
+    let timestamp = time::OffsetDateTime::now_utc().unix_timestamp();
+    for suffix in 0..1000 {
+        let name = if suffix == 0 {
+            format!("{prefix}-{timestamp}")
+        } else {
+            format!("{prefix}-{timestamp}-{suffix}")
+        };
+        let candidate = parent.join(name);
+        if !candidate.exists() {
+            return Ok(candidate);
+        }
+    }
+    Err("could not allocate a new output directory".into())
+}
+
 fn open_workspace(path: &Path, embedding_pack: Option<&Path>) -> Result<KbApp, String> {
     match embedding_pack {
         Some(pack) => KbApp::open_with_embedding_pack(path, pack),
@@ -633,6 +783,97 @@ mod tests {
         assert!(error.contains("embedding") || error.contains("manifest"));
         assert_eq!(app.configured_embedding_identity(), before);
         assert!(app.index_status().is_ok());
+    }
+
+    #[test]
+    fn backup_and_restore_create_new_dirs_rebuild_and_switch_sessions() {
+        let directory = tempfile::tempdir().unwrap();
+        let workspace = directory.path().join("workspace");
+        let backup_parent = directory.path().join("backups");
+        let restore_parent = directory.path().join("restore");
+        fs::create_dir_all(&backup_parent).unwrap();
+        fs::create_dir_all(&restore_parent).unwrap();
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+
+        let mut app = None;
+        install_workspace(&mut app, &workspace, None).unwrap();
+        let document = directory.path().join("contract.md");
+        fs::write(
+            &document,
+            "第一条 劳动合同解除\n用人单位应当依法支付经济补偿。\n",
+        )
+        .unwrap();
+        import_markdown(app.as_mut().unwrap(), &document, &runtime).unwrap();
+        let mut active_path = Some(workspace.clone());
+
+        let backup = create_desktop_backup(app.as_ref().unwrap(), &backup_parent).unwrap();
+        assert!(backup.backup_dir.starts_with(&backup_parent));
+        assert!(backup.backup_dir.is_dir());
+        assert_eq!(backup.manifest.database_sha256.len(), 64);
+        assert_eq!(backup.manifest.objects.len(), 1);
+
+        let (restore, generation, embedding, maintenance) = restore_desktop_workspace(
+            &mut app,
+            &mut active_path,
+            &backup.backup_dir,
+            &restore_parent,
+            None,
+            &runtime,
+        )
+        .unwrap();
+        assert!(restore.needs_index_rebuild);
+        assert_eq!(
+            restore.root.parent(),
+            Some(user_facing_path(fs::canonicalize(&restore_parent).unwrap()).as_path())
+        );
+        assert_ne!(restore.root, workspace);
+        assert_ne!(restore.root, backup.backup_dir);
+        assert_eq!(active_path.as_deref(), Some(restore.root.as_path()));
+        assert!(generation.to_string().len() >= 32);
+        assert!(embedding.contains("local-hash-char-ngram-v1"));
+        assert!(maintenance.is_some());
+        assert!(app.as_ref().unwrap().index_status().unwrap().is_some());
+        let search = runtime
+            .block_on(app.as_ref().unwrap().search_now("劳动合同解除", 5))
+            .unwrap();
+        assert_ne!(search.hits.len(), 0);
+        assert!(
+            workspace.is_dir(),
+            "the original authority workspace is retained"
+        );
+    }
+
+    #[test]
+    fn restore_parent_inside_active_workspace_is_rejected_without_switching_session() {
+        let directory = tempfile::tempdir().unwrap();
+        let workspace = directory.path().join("workspace");
+        let backup_parent = directory.path().join("backups");
+        fs::create_dir_all(&backup_parent).unwrap();
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+        let mut app = None;
+        install_workspace(&mut app, &workspace, None).unwrap();
+        let backup = create_desktop_backup(app.as_ref().unwrap(), &backup_parent).unwrap();
+        let mut active_path = Some(workspace.clone());
+        let unsafe_parent = workspace.join("nested-restore");
+        fs::create_dir_all(&unsafe_parent).unwrap();
+        let error = restore_desktop_workspace(
+            &mut app,
+            &mut active_path,
+            &backup.backup_dir,
+            &unsafe_parent,
+            None,
+            &runtime,
+        )
+        .unwrap_err();
+        assert!(error.contains("outside the currently active workspace"));
+        assert_eq!(active_path.as_deref(), Some(workspace.as_path()));
+        assert!(app.is_some());
     }
 
     #[test]
