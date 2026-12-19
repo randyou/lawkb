@@ -81,6 +81,19 @@ or notarized status without placing secrets in package files.
 
 ## 4. Offline Acceptance
 
+### Unsigned CI release artifacts
+
+`release-packages.yml` is manually dispatchable and runs for `v*` tags. It
+builds release `lawkb-cli`, default `lawkb-worker`, and GPUI
+`lawkb-desktop` on Ubuntu, macOS, and Windows, assembles their portable
+archives with `tools/package_release.py`, verifies each archive hash, and
+uploads artifacts for 30 days. A `v*` tag also publishes the verified unsigned
+archives and `.sha256` sidecars to a GitHub Release.
+
+These artifacts do not contain model weights, ONNX Runtime, or a code-signing
+identity. Artifact download is not a substitute for clean-machine offline
+acceptance.
+
 On each claimed platform, disconnect networking and verify:
 
 1. initialize a workspace;
@@ -100,9 +113,10 @@ that either option meets final semantic/refusal quality gates.
 Run the checksum-frozen real-law holdout exactly once for each candidate
 system using `tools/run_real_corpus_eval.py ... --run-frozen-acceptance` as
 documented in [real-corpus-evaluation.md](real-corpus-evaluation.md). The
-2026-12-19 five-law run showed improved BGE ranking but both systems still
-marked one plausible-looking nonexistent law as sufficient; do not clear this
-gate by editing acceptance labels.
+2026-12-19 five-law run under the final BGE rule reached answerable sufficient
+`12/12` and safe refusal `4/4`; the hash baseline remained `3/4`. Do not clear
+the release gate by editing acceptance labels, and keep expanding the
+independent frozen sample and adversarial negatives.
 
 ## 5. Optional Model Resources
 
