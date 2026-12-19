@@ -181,10 +181,12 @@ The initial window is centered at `1200×800` logical pixels, with a
 `760×520` minimum. The main page scrolls vertically so the compact initial
 window does not clip the lower search, reading, and note areas.
 
-The desktop is single-instance: a second launch acquires no lock and exits
-without starting another window or worker. The lock is an OS file lock under
-the per-user local runtime directory and is released automatically when the
-first process exits. On Windows the managed worker is spawned with
+The desktop is single-instance: a second launch acquires no lock, reads the
+first process PID, and exits without starting another window or worker. On
+Windows it restores, raises, and activates the first instance's visible
+window before exiting. The lock is an OS file lock under the per-user local
+runtime directory and is released automatically when the first process exits.
+On Windows the managed worker is spawned with
 `CREATE_NO_WINDOW`, so opening a workspace or rebuilding BGE does not open a
 black console window.
 
@@ -192,6 +194,12 @@ After a search, scroll the main page to the `检索结果` / `权威原文` spli
 The results of each search remain independently scrollable and are kept at a
 usable minimum height even when the compact window is shorter than the
 configuration panels above them.
+
+An `insufficient` evidence result is rendered as a clear refusal panel. The
+desktop hides ranked candidates and does not load authoritative text for that
+query, so an unrelated nearest neighbour cannot look like an answer. The
+backend still returns candidates to CLI/evaluation callers for audit and
+threshold analysis.
 
 For repeatable UI automation, build with `--features driver`; the key inputs
 and status expose stable accessibility ids such as `workspace-input`,

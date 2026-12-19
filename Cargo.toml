@@ -41,7 +41,8 @@ llama-cpp-2 = { version = "0.1.161", default-features = false }
 fastembed = { version = "8.0.0", default-features = false, features = ["onnx", "ort-load-dynamic"] }
 
 [workspace.lints.rust]
-unsafe_code = "forbid"
+# FFI is denied by default; narrow platform adapters may explicitly allow it.
+unsafe_code = "deny"
 
 [workspace.lints.clippy]
 all = { level = "warn", priority = -1 }
