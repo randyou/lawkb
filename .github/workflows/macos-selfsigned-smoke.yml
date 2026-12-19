@@ -40,6 +40,8 @@ jobs:
           bash -n scripts/sign-macos-self-signed.sh
           python -m unittest discover -s tools -p "test_macos_self_signed.py" -v
       - name: Build a real self-signed macOS package
+        env:
+          LAWKB_PACKAGER_HOOK_DEBUG: "1"
         run: |
           set -euo pipefail
           fixture="$RUNNER_TEMP/macho-fixtures"
