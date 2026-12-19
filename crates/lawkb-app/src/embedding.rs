@@ -163,6 +163,30 @@ fn dense_evidence_threshold_for(id: &str, preprocessing: &str) -> Option<f64> {
         .then_some(BGE_SMALL_ZH_DENSE_EVIDENCE_THRESHOLD)
 }
 
+pub(crate) fn resolve_embedding_pack_path(
+    explicit: Option<&Path>,
+    environment: Option<&Path>,
+    executable: Option<&Path>,
+) -> Option<PathBuf> {
+    if let Some(path) = explicit {
+        return Some(path.to_path_buf());
+    }
+    if let Some(path) = environment {
+        return Some(path.to_path_buf());
+    }
+    let executable = executable?;
+    let directory = executable.parent()?;
+    let candidates = [
+        directory.join("models").join("embedding"),
+        directory
+            .parent()
+            .map(|root| root.join("models").join("embedding"))?,
+    ];
+    candidates
+        .into_iter()
+        .find(|candidate| candidate.join("embedding-pack.json").is_file())
+}
+
 fn prefixed_query(prefix: Option<&str>, text: &str) -> String {
     prefix.map_or_else(|| text.to_owned(), |value| format!("{value}{text}"))
 }
@@ -180,7 +204,10 @@ fn worker_embedding_error(error: WorkerClientError) -> EmbeddingError {
 
 #[cfg(test)]
 mod tests {
-    use super::{dense_evidence_threshold_for, prefixed_query};
+    use super::{dense_evidence_threshold_for, prefixed_query, resolve_embedding_pack_path};
+    use std::fs;
+    use std::path::Path;
+    use tempfile::tempdir;
 
     #[test]
     fn query_prefix_is_optional_and_prepended() {
@@ -205,5 +232,42 @@ mod tests {
             dense_evidence_threshold_for("BAAI/bge-small-zh-v1.5", "other"),
             None
         );
+    }
+
+    #[test]
+    fn explicit_environment_and_packaged_embedding_packs_are_resolved_in_order() {
+        let directory = tempdir().unwrap();
+        let executable = directory
+            .path()
+            .join("lawkb-v0.1.0-windows-x64")
+            .join("bin")
+            .join("lawkb-cli.exe");
+        let pack = directory
+            .path()
+            .join("lawkb-v0.1.0-windows-x64")
+            .join("models")
+            .join("embedding");
+        fs::create_dir_all(&pack).unwrap();
+        fs::write(pack.join("embedding-pack.json"), b"{}").unwrap();
+
+        let explicit = Path::new("explicit-pack");
+        let environment = Path::new("environment-pack");
+        assert_eq!(
+            resolve_embedding_pack_path(Some(explicit), Some(environment), Some(&executable)),
+            Some(explicit.to_path_buf())
+        );
+        assert_eq!(
+            resolve_embedding_pack_path(None, Some(environment), Some(&executable)),
+            Some(environment.to_path_buf())
+        );
+        assert_eq!(
+            resolve_embedding_pack_path(None, None, Some(&executable)),
+            Some(pack)
+        );
+        assert_eq!(
+            resolve_embedding_pack_path(None, None, Some(Path::new("standalone/lawkb-cli.exe"))),
+            None
+        );
+        assert_eq!(resolve_embedding_pack_path(None, None, None), None);
     }
 }

@@ -137,14 +137,19 @@ The profile file contains only the endpoint, model, timeout and credential refer
 
 ## Offline Packages
 
-`scripts/package-windows.ps1` assembles an unsigned portable Windows package
-with CLI, managed worker, desktop binary, license/notices, and a hash-verified
+`scripts/package-windows.ps1` assembles a portable Windows package with CLI,
+managed worker, desktop binary, license/notices, and a hash-verified
 `release-manifest.json`. It also ships the app-owned
 `config/evidence-policy.json`; this tuning resource can be edited to try
 validated evidence-gate settings without rebuilding, and is replaced by app
 updates. Optional BGE embedding/ONNX Runtime or GGUF resources are included
 only when supplied and validated explicitly; the default package contains no
-model weights or native runtime DLLs. See
+model weights or native runtime DLLs. When a verified embedding pack is
+included, packaging builds the worker with `fastembed-embeddings`, and the
+packaged CLI/desktop discover `models/embedding` automatically. Local
+acceptance builds may use `-SelfSign` with the official Windows SDK
+`signtool.exe`; these Authenticode signatures are explicitly self-signed, not
+production CA signatures. See
 [docs/evidence-policy-config.md](docs/evidence-policy-config.md).
 
 ```powershell

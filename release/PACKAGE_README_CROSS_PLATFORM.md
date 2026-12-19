@@ -57,11 +57,14 @@ explicit file without persisting it.
 
 ## Optional local models
 
-Packaged model files are opt-in, not loaded implicitly:
+When a verified pack is declared in `release-manifest.json` and packaged at
+`models/embedding`, the CLI/desktop automatically discovers it. Explicit
+selection still takes precedence:
 
-- set `LAWKB_EMBEDDING_PACK` to the packaged `models/embedding` directory;
+- set `LAWKB_EMBEDDING_PACK` to override the packaged `models/embedding`;
 - point `ORT_DYLIB_PATH` at `bin/onnxruntime.dll`,
-  `bin/libonnxruntime.so`, or `bin/libonnxruntime.dylib` as appropriate;
+  `bin/libonnxruntime.so`, or `bin/libonnxruntime.dylib` when the worker cannot
+  discover the adjacent runtime library;
 - use `--embedding-pack` for an explicit CLI indexing/search selection;
 - packaged GGUF files require the matching embedded-enabled worker and
   runtime libraries declared in `release-manifest.json`.

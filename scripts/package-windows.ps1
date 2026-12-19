@@ -14,7 +14,11 @@ param(
     [string]$EmbeddedModelManifest = "",
     [string]$EmbeddedWorkerPath = "",
     [string]$EmbeddedRuntimeDir = "",
-    [string]$ProjectLicenseFile = ""
+    [string]$ProjectLicenseFile = "",
+    [switch]$SelfSign,
+    [string]$CertificateThumbprint = "",
+    [string]$CertificateSubject = "CN=LawKB Local Acceptance",
+    [string]$SignToolPath = ""
 )
 
 $ErrorActionPreference = "Stop"
@@ -137,14 +141,28 @@ if (-not $ProjectLicenseFile) {
 }
 $projectLicenseFile = Assert-RegularFile ([IO.Path]::GetFullPath($ProjectLicenseFile)) "project license file"
 
+$hasEmbedding = -not [string]::IsNullOrWhiteSpace($EmbeddingPack)
+$hasOnnx = -not [string]::IsNullOrWhiteSpace($OnnxRuntimeDll)
+if ($hasEmbedding -ne $hasOnnx) {
+    Fail "-EmbeddingPack and -OnnxRuntimeDll must be supplied together"
+}
+
 if (-not $SkipBuild) {
-    $cargoArguments = @("build", "-p", "lawkb-cli", "-p", "lawkb-worker")
+    $cargoArguments = @("build", "--locked")
     if ($Profile -eq "release") {
         $cargoArguments += "--release"
     }
-    & cargo.exe @cargoArguments
+    & cargo.exe @cargoArguments -p lawkb-cli
     if ($LASTEXITCODE -ne 0) {
-        Fail "cargo build failed with exit code $LASTEXITCODE"
+        Fail "CLI cargo build failed with exit code $LASTEXITCODE"
+    }
+    $workerArguments = @($cargoArguments + @("-p", "lawkb-worker"))
+    if ($hasEmbedding) {
+        $workerArguments += @("--features", "fastembed-embeddings")
+    }
+    & cargo.exe @workerArguments
+    if ($LASTEXITCODE -ne 0) {
+        Fail "worker cargo build failed with exit code $LASTEXITCODE"
     }
 
     $desktopArguments = @(
@@ -174,12 +192,6 @@ $cliSource = Assert-RegularFile ([IO.Path]::GetFullPath($CliPath)) "CLI binary"
 $workerSource = Assert-RegularFile ([IO.Path]::GetFullPath($WorkerPath)) "worker binary"
 $desktopSource = Assert-RegularFile ([IO.Path]::GetFullPath($DesktopPath)) "desktop binary"
 
-$hasEmbedding = -not [string]::IsNullOrWhiteSpace($EmbeddingPack)
-$hasOnnx = -not [string]::IsNullOrWhiteSpace($OnnxRuntimeDll)
-if ($hasEmbedding -ne $hasOnnx) {
-    Fail "-EmbeddingPack and -OnnxRuntimeDll must be supplied together"
-}
-
 $embeddedInputs = @($EmbeddedModelPath, $EmbeddedModelManifest, $EmbeddedWorkerPath, $EmbeddedRuntimeDir)
 $hasEmbedded = @($embeddedInputs | Where-Object { -not [string]::IsNullOrWhiteSpace($_) }).Count -gt 0
 if ($hasEmbedded) {
@@ -208,16 +220,67 @@ Copy-Item -LiteralPath (Join-Path $repo "config\evidence-policy.json") -Destinat
 Copy-Item -LiteralPath $projectLicenseFile -Destination (Join-Path $packageDir "LICENSE")
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot "verify-release-package.ps1") -Destination (Join-Path $packageDir "verify-package.ps1")
 
+$selfSigned = $false
+$signingEvidence = $null
+$selfSignedCertificateRelative = ""
+if ($SelfSign) {
+    $packagedCli = Join-Path $binDir "lawkb-cli.exe"
+    $packagedWorker = Join-Path $binDir "lawkb-worker.exe"
+    $packagedDesktop = Join-Path $binDir "lawkb-desktop.exe"
+    $selfSignedCertificateRelative = "trust/lawkb-self-signed.cer"
+    $certificateOutput = Resolve-ContainedPath $packageDir $selfSignedCertificateRelative
+    $signingEvidence = & (Join-Path $PSScriptRoot "sign-windows-self-signed.ps1") `
+        -Files @($packagedCli, $packagedWorker, $packagedDesktop) `
+        -Subject $CertificateSubject `
+        -CertificateThumbprint $CertificateThumbprint `
+        -CertificateOutputPath $certificateOutput `
+        -SignToolPath $SignToolPath
+    if (-not $signingEvidence -or [string]$signingEvidence.mode -ne "self-signed") {
+        Fail "self-signed Authenticode signing did not return verification evidence"
+    }
+    $selfSigned = $true
+}
+
+$signingLabel = if ($selfSigned) { "self-signed local-acceptance" } else { "unsigned development" }
+$signingDescription = if ($selfSigned) {
+    "The three binaries carry Authenticode signatures from a local self-signed certificate. The certificate is not publicly trusted; this package is for local acceptance and is not a production-signed release."
+} else {
+    "It is unsigned and does not imply production acceptance."
+}
+$certificateLine = if ($selfSigned) {
+    "- ``trust\lawkb-self-signed.cer``: public certificate for the self-signed local-acceptance signature;"
+} else {
+    ""
+}
+$embeddingDiscoveryNote = if ($hasEmbedding) {
+    "This package includes the declared Chinese semantic embedding pack and ONNX Runtime. CLI and desktop automatically load ``models\embedding`` when it is present beside the packaged app; explicit ``--embedding-pack`` or ``LAWKB_EMBEDDING_PACK`` still takes precedence. Keep ``bin\onnxruntime.dll`` beside the worker."
+} else {
+    "This package does not include model weights or an ONNX Runtime DLL. The deterministic hashing baseline is used until an explicit verified pack is configured."
+}
+$signingLimit = if ($selfSigned) {
+    "- The Authenticode signatures use a self-signed certificate and are not backed by a public CA or timestamp authority. Import ``trust\lawkb-self-signed.cer`` only on a test machine if local trust is required; production signing is still pending."
+} else {
+    "- The package is unsigned; obtain it through a channel you trust."
+}
+
 $readme = [IO.File]::ReadAllText((Join-Path $repo "release\PACKAGE_README.md"), [Text.Encoding]::UTF8)
-$readme = $readme.Replace("{{VERSION}}", $Version).Replace("{{PROFILE}}", $Profile)
+$readme = $readme.Replace("{{VERSION}}", $Version).Replace("{{PROFILE}}", $Profile).Replace("{{SIGNING_LABEL}}", $signingLabel).Replace("{{SIGNING_DESCRIPTION}}", $signingDescription).Replace("{{SELF_SIGNED_CERTIFICATE_LINE}}", $certificateLine).Replace("{{EMBEDDING_DISCOVERY_NOTE}}", $embeddingDiscoveryNote).Replace("{{SIGNING_LIMIT}}", $signingLimit)
 Write-Utf8NoBom (Join-Path $packageDir "README.md") $readme
 Copy-Item -LiteralPath (Join-Path $repo "release\THIRD_PARTY_NOTICES.md") -Destination (Join-Path $packageDir "THIRD_PARTY_NOTICES.md")
 
 $components = @()
 $components += New-Artifact "lawkb-cli" "binary" $true "bin/lawkb-cli.exe" "MIT" "Offline CLI; uses the adjacent managed worker."
 $components += New-Artifact "lawkb-worker" "binary" $true "bin/lawkb-worker.exe" "MIT" "Isolated parser and optional model worker."
-$components += New-Artifact "lawkb-desktop" "binary" $true "bin/lawkb-desktop.exe" "MIT" "GPUI desktop build; platform signing pending."
+$desktopSigningNote = if ($selfSigned) {
+    "GPUI desktop build; Authenticode self-signed for local acceptance."
+} else {
+    "GPUI desktop build; platform signing pending."
+}
+$components += New-Artifact "lawkb-desktop" "binary" $true "bin/lawkb-desktop.exe" "MIT" $desktopSigningNote
 $components += New-Artifact "evidence-policy" "configuration" $true "config/evidence-policy.json" "MIT" "Versioned app-owned evidence-policy tuning resource; replaced when the package is updated."
+if ($selfSigned) {
+    $components += New-Artifact "self-signed-certificate" "configuration" $false $selfSignedCertificateRelative "Public certificate (self-signed)" "Public certificate for local Authenticode signature inspection and explicit test-machine trust."
+}
 $components += [ordered]@{
     id = "local-hash-char-ngram-v1"
     kind = "builtin-model"
@@ -400,27 +463,44 @@ if ($hasEmbedded) {
 }
 
 $generatedAt = [DateTimeOffset]::UtcNow.ToString("yyyy-MM-ddTHH:mm:ssZ")
-$releaseLabel = "$Version-windows-x64-$Profile-unsigned"
+$signingStatus = if ($selfSigned) { "self-signed" } else { "unsigned" }
+$releaseLabel = "$Version-windows-x64-$Profile-$signingStatus"
+$packageManifestFields = [ordered]@{
+    name = $packageName
+    version = $Version
+    profile = $Profile
+    platform = "windows-x86_64"
+    architecture = "x86_64"
+    signed = $selfSigned
+    signature_status = $(if ($selfSigned) { "self-signed-local-acceptance" } else { "unsigned" })
+    notarized = $false
+    notarization_status = "not-applicable"
+    optional_resources = [ordered]@{
+        semantic_embedding_pack = $embeddingPackIncluded
+        onnx_runtime = $embeddingPackIncluded
+        embedded_generation_model = $embeddedModelIncluded
+    }
+}
+if ($selfSigned) {
+    $packageManifestFields["signature_subject"] = [string]$signingEvidence.subject
+    $packageManifestFields["signature_thumbprint"] = [string]$signingEvidence.thumbprint
+    $packageManifestFields["signature_certificate_sha256"] = [string]$signingEvidence.certificate_sha256
+    $packageManifestFields["signature_timestamped"] = $false
+    $packageManifestFields["signature_full_chain_trusted"] = $false
+}
 $manifest = [ordered]@{
     schema_version = 1
     release = $releaseLabel
     generated_at = $generatedAt
-    package = [ordered]@{
-        name = $packageName
-        version = $Version
-        profile = $Profile
-        platform = "windows-x86_64"
-        signed = $false
-        optional_resources = [ordered]@{
-            semantic_embedding_pack = $embeddingPackIncluded
-            onnx_runtime = $embeddingPackIncluded
-            embedded_generation_model = $embeddedModelIncluded
-        }
-    }
+    package = $packageManifestFields
     platforms = @([ordered]@{
         id = "windows-x86_64"
         status = "pending"
-        evidence = "Unsigned local package assembled and verified; code signing and distribution acceptance are still pending."
+        evidence = $(if ($selfSigned) {
+            "Self-signed Authenticode local-acceptance package assembled and verified; public-CA timestamped signing and distribution acceptance remain pending."
+        } else {
+            "Unsigned local package assembled and verified; code signing and distribution acceptance are still pending."
+        })
     })
     components = $components
     unresolved_release_inputs = @(
@@ -428,7 +508,11 @@ $manifest = [ordered]@{
             id = "windows-code-signing"
             status = "pending"
             blocking_release = $true
-            reason = "Package is unsigned; no signing certificate or timestamp evidence is included."
+            reason = $(if ($selfSigned) {
+                "Package binaries use a local self-signed Authenticode certificate without a timestamp; public-CA production signing remains pending."
+            } else {
+                "Package is unsigned; no signing certificate or timestamp evidence is included."
+            })
         },
         [ordered]@{
             id = "linux-macos-release-validation"
@@ -478,4 +562,10 @@ if (-not $DoNotZip) {
 }
 Write-Output "package_dir=$packageDir"
 Write-Output "release=$releaseLabel"
+Write-Output "signature_status=$signingStatus"
+if ($selfSigned) {
+    Write-Output "signature_subject=$([string]$signingEvidence.subject)"
+    Write-Output "signature_thumbprint=$([string]$signingEvidence.thumbprint)"
+    Write-Output "signature_certificate_sha256=$([string]$signingEvidence.certificate_sha256)"
+}
 Write-Output "size_bytes=$((Get-ChildItem -LiteralPath $packageDir -Recurse -File | Measure-Object Length -Sum).Sum)"

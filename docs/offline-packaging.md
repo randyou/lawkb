@@ -144,12 +144,44 @@ directory and the official ONNX Runtime DLL:
   -OnnxRuntimeDll D:\LegalRuntime\onnxruntime.dll
 ```
 
-The script parses `embedding-pack.json`, requires a resolved license, rejects
+The script builds the worker with the `fastembed-embeddings` feature, parses
+`embedding-pack.json`, requires a resolved license, rejects
 unsafe/symlinked paths, and verifies every declared file's size and SHA-256
 before copying it to `models\embedding`. The ONNX Runtime DLL is copied beside
 the worker as `bin\onnxruntime.dll` and declared as its own runtime component.
-The package remains explicit: users must still pass `--embedding-pack` or set
-`LAWKB_EMBEDDING_PACK`.
+When these declared files are present, the packaged CLI and desktop
+automatically discover `models\embedding`; an explicit `--embedding-pack` or
+`LAWKB_EMBEDDING_PACK` still takes precedence. A missing or invalid discovered
+manifest is an error rather than a silent model switch.
+
+### Local self-signed acceptance package
+
+For a Windows acceptance build that signs binaries without pretending to have
+public-CA credentials:
+
+```powershell
+.\scripts\package-windows.ps1 -Profile release `
+  -Version 0.1.0-acceptance.1 `
+  -EmbeddingPack D:\LegalModels\bge-small-zh-v1.5 `
+  -OnnxRuntimeDll D:\LegalRuntime\onnxruntime.dll `
+  -SelfSign `
+  -SignToolPath C:\path\to\signtool.exe
+```
+
+The helper creates or reuses a non-exportable RSA-3072/SHA-256 code-signing
+certificate in `Cert:\CurrentUser\My`, signs the three packaged executables
+with SHA-256 Authenticode, and exports only the public certificate to
+`trust\lawkb-self-signed.cer`. The manifest records `signed=true`,
+`signature_status=self-signed-local-acceptance`, the subject, thumbprint and
+certificate SHA-256, while public-CA signing remains a blocking unresolved
+release input. `signtool.exe` comes from the Windows SDK or the official
+`Microsoft.Windows.SDK.BuildTools` package.
+
+Self-signed signatures deliberately report an untrusted-root chain until a
+test machine explicitly imports the public certificate. Never export or
+commit the private key. The package verifier checks that the signer
+thumbprint and certificate file agree and rejects missing, mismatched or
+hash-broken Authenticode signatures.
 
 ## Optional GGUF pack and embedded worker
 

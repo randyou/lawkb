@@ -32,8 +32,9 @@ FIXED_FILES = {
     "README.md",
     "LICENSE",
     "THIRD_PARTY_NOTICES.md",
-    "verify-package.py",
 }
+PYTHON_VERIFIER = "verify-package.py"
+POWERSHELL_VERIFIER = "verify-package.ps1"
 
 
 class VerificationError(RuntimeError):
@@ -164,7 +165,7 @@ def verify_package(
     if not isinstance(components, list) or not components:
         fail("manifest must declare components")
     declared: set[str] = set()
-    allowed: set[str] = set(FIXED_FILES)
+    allowed: set[str] = set(FIXED_FILES) | {PYTHON_VERIFIER, POWERSHELL_VERIFIER}
     component_ids: dict[str, dict[str, Any]] = {}
     model_pack_artifacts: list[str] = []
     runtime_artifacts: list[str] = []
@@ -250,6 +251,15 @@ def verify_package(
         path = contained_path(root, document, document)
         regular_file(path, document)
         allowed.add(document)
+    packaged_verifiers = [
+        name
+        for name in (PYTHON_VERIFIER, POWERSHELL_VERIFIER)
+        if (root / name).is_file() and not (root / name).is_symlink()
+    ]
+    if not packaged_verifiers:
+        fail(
+            "package must contain verify-package.py or verify-package.ps1"
+        )
 
     for pack_manifest_relative in model_pack_artifacts:
         if PurePosixPath(pack_manifest_relative).name != "embedding-pack.json":

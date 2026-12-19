@@ -238,4 +238,41 @@ foreach ($relative in $packageFiles.Keys) {
     }
 }
 
+if ($manifest.package.signed -eq $true -and
+    [string]$manifest.package.signature_status -eq "self-signed-local-acceptance") {
+    if (-not $componentIds.ContainsKey("self-signed-certificate")) {
+        Fail "self-signed package is missing the self-signed-certificate component"
+    }
+    if ([string]$componentIds["self-signed-certificate"].artifact -ne "trust/lawkb-self-signed.cer") {
+        Fail "self-signed-certificate must point to trust/lawkb-self-signed.cer"
+    }
+    $expectedThumbprint = ([string]$manifest.package.signature_thumbprint -replace "\s", "").ToUpperInvariant()
+    if ($expectedThumbprint -notmatch '^[0-9A-F]{40}$') {
+        Fail "self-signed package must record a valid signer thumbprint"
+    }
+    if ([string]$manifest.package.signature_certificate_sha256 -notmatch '^[0-9a-f]{64}$') {
+        Fail "self-signed package must record a valid certificate SHA-256"
+    }
+    if ((Get-Sha256 (Resolve-PackagePath $root "trust/lawkb-self-signed.cer")) -ne
+        [string]$manifest.package.signature_certificate_sha256) {
+        Fail "self-signed public certificate SHA-256 does not match the manifest"
+    }
+    foreach ($binaryRelative in @(
+        "bin/lawkb-cli.exe",
+        "bin/lawkb-worker.exe",
+        "bin/lawkb-desktop.exe"
+    )) {
+        $binaryPath = Resolve-PackagePath $root $binaryRelative
+        $signature = Get-AuthenticodeSignature -LiteralPath $binaryPath
+        if ($signature.SignatureType -ne "Authenticode" -or
+            -not $signature.SignerCertificate -or
+            $signature.SignerCertificate.Thumbprint -ne $expectedThumbprint) {
+            Fail "self-signed Authenticode signer is missing or mismatched: $binaryRelative"
+        }
+        if ($signature.Status -notin @("Valid", "UnknownError")) {
+            Fail "self-signed Authenticode signature is invalid for $binaryRelative`: $($signature.Status)"
+        }
+    }
+}
+
 Write-Output ("verified package: {0} manifest component(s), {1} file(s), {2} declared artifact(s)" -f $manifest.components.Count, $packageFiles.Count, $declared.Count)

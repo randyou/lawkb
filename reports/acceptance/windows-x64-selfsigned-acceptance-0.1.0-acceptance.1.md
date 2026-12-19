@@ -1,0 +1,133 @@
+# Windows x64 self-signed acceptance package 0.1.0-acceptance.1
+
+Date: 2026-12-19  
+Source commit: `d5ae691`  
+Platform: Windows 11 x86_64, GNU Rust toolchain  
+Package profile: `release`
+
+## Result
+
+The first local Windows acceptance package was built successfully with the
+real BGE-small Chinese ONNX pack and ONNX Runtime 1.31.0 bundled. It is a
+portable ZIP for acceptance; it is self-signed and is not a public-CA or
+notarized production release.
+
+| Artifact | Value |
+|---|---|
+| ZIP | `dist/lawkb-v0.1.0-acceptance.1-windows-x64.zip` |
+| ZIP bytes | `314,006,003` |
+| ZIP SHA-256 | `5a6afcada336a3c7f1a57e944cc307699046e0b15ef5bda4af278434ae4bae69` |
+| Expanded package bytes | `968,054,142` |
+| Release label | `0.1.0-acceptance.1-windows-x64-release-self-signed` |
+
+The ZIP and expanded directory are build outputs under the ignored `dist/`
+directory and are not committed to Git.
+
+## Contents and integrity
+
+Both the packaged PowerShell verifier and the generic Python verifier accept
+the expanded package: 9 components, 17 files, 12 declared artifacts, signed
+true, notarized false, one declared native runtime. The ZIP was also expanded
+to a fresh directory and its packaged verifier passed there.
+
+| Component | Bytes | SHA-256 |
+|---|---:|---|
+| `bin/lawkb-cli.exe` | 392,509,512 | `9677766100aeb9524590e2a6adde60501c1f13823340af93d259ab9f05cfbb3a` |
+| `bin/lawkb-worker.exe` | 12,514,120 | `3cdd04ab2cec6d2e3e787be9ec5856204ebc53287a13ccfd0cf60fb78ef9378a` |
+| `bin/lawkb-desktop.exe` | 450,514,584 | `9c0f49bda9a6b13480a5d86993f5f7bd8ff3d739d7934b545b163813d1baa6cf` |
+| `config/evidence-policy.json` | 7,191 | `75d32a395278bffb9385acc3881fcbe5a2ffe8c3c3ae3d31283d54624e84373b` |
+| `bin/onnxruntime.dll` | 17,253,176 | `0c42dc4e278f0968fdf9ebf1b1e54a74c657a9942e70803e453c91993451cf4c` |
+| `models/embedding/embedding-pack.json` | 1,101 | `cdd062b84db707215f0cf7a819580efb00cef1a8129881119e92b03470ef61d7` |
+| `trust/lawkb-self-signed.cer` | 1,046 | `ead09fa33a757f31a8fda9a7874ae7ddeced63f1ba037f646d4e7ad63d382ab8` |
+
+The embedding pack contains the five files declared by
+`embedding-pack.json`, including the 94,781,076-byte model with SHA-256
+`1294ea4b6331115a353d81f96b85e8c8d7fdcc284453d5b2fab5b016230aad38`.
+Undeclared development files from the source directory were not copied.
+
+## Authenticode self-signature
+
+`scripts/sign-windows-self-signed.ps1` created or reused a non-exportable
+RSA-3072/SHA-256 code-signing certificate in `Cert:\CurrentUser\My` and used
+the official Microsoft Windows SDK BuildTools `signtool.exe` with SHA-256.
+No private key was exported or written into the package.
+
+- Subject: `CN=LawKB Local Acceptance`
+- SHA-1 thumbprint: `BAA5C6958FB91A275C27162334178B625E48080F`
+- Public certificate SHA-256:
+  `ead09fa33a757f31a8fda9a7874ae7ddeced63f1ba037f646d4e7ad63d382ab8`
+- Valid through: 2028-12-18 (UTC)
+- Timestamped: no
+- Full public chain trusted: no
+
+All three packaged executables report `SignatureType=Authenticode`, the
+expected signer thumbprint, and `Status=UnknownError`. The status message is
+the expected self-signed chain termination: the root is not trusted by the
+test machine. Import `trust/lawkb-self-signed.cer` only into a test machine's
+trusted publishers/root store when local trust is desired.
+
+## Runtime smoke
+
+The following runtime checks used the extracted release package with
+`LAWKB_EMBEDDING_PACK`, `LAWKB_EVIDENCE_POLICY`, `ORT_DYLIB_PATH`, and
+`LAWKB_WORKER_BIN` unset.
+
+1. `lawkb-cli.exe init` succeeded.
+2. Import of a generated five-block Chinese labour-law fixture with `--index`
+   succeeded and published generation
+   `1872ef5a-25bc-5114-955e-2a2e624b9d65`.
+3. `index status` reported the calibrated BGE embedding fingerprint,
+   `fastembed` tokenizer fingerprint, 512 dimensions, and five expected items.
+   This proves the packaged CLI discovered `models/embedding` and the adjacent
+   `onnxruntime.dll` without configuration variables.
+4. Search for `劳动合同解除需要提前多久通知` returned `mode=hybrid`,
+   `evidence_status=sufficient`, five hits, dense-anchor cosine `0.7977`, and
+   the evidence-policy override notice for the packaged
+   `lawkb-refusal-v2` SHA-256
+   `ac5d921d943ebacc142c22928b3a48b5e109159469de82616097e5e31e8f791c`.
+5. Backup creation, restore into a new workspace, index rebuild, and search
+   after restore all succeeded. The restored search again returned
+   `mode=hybrid`, `evidence_status=sufficient`, and five hits.
+6. `lawkb-desktop.exe` was started with a hidden window, remained alive for
+   eight seconds at about 50 MB working set, then was terminated by the test
+   harness. This is startup smoke only; interactive UI acceptance remains for
+   the user.
+
+## Build and source validation
+
+The release build compiled the CLI, a worker with
+`fastembed-embeddings`, and the GPUI desktop. Desktop linking emitted a GNU
+ld warning, `.rsrc merge failure: multiple non-default manifests`, but
+produced the executable and passed the startup smoke above.
+
+Validation passed:
+
+- `cargo fmt --all -- --check`
+- `cargo test -p lawkb-engine -p lawkb-app -p lawkb-cli -p lawkb-worker`
+- `cargo clippy -p lawkb-engine -p lawkb-app -p lawkb-cli -p lawkb-worker --all-targets -- -D warnings`
+- `cargo check -p lawkb-desktop --features gpui-ui`
+- `python -m unittest discover -s tools -p "test_*.py"` — 49 passed, one
+  existing platform condition skipped
+- dependency-direction check
+- `scripts/test-package-windows.ps1` — package smoke tests passed
+
+The new packaging behavior is that a declared `models/embedding` pack is
+discovered automatically by both packaged CLI and desktop, explicit
+`--embedding-pack`/`LAWKB_EMBEDDING_PACK` still wins, and invalid discovered
+manifest content fails instead of silently switching models. The Windows
+packaging script builds the worker with `fastembed-embeddings` whenever an
+embedding pack and ONNX Runtime are supplied.
+
+## Limits and acceptance boundary
+
+- Self-signing is for local acceptance only. Public-CA Authenticode,
+  timestamping, MSI/NSIS packaging, clean-VM acceptance, macOS/Linux
+  signatures/notarization, and final model redistribution approval remain
+  release gates.
+- The packaged GUI was startup-smoked but not driven through import, index,
+  search, settings, or notes by an interactive GUI harness.
+- BGE/ORT enable real semantic hybrid retrieval; no GGUF generation model is
+  included, and OCR remains excluded.
+- The model and runtime are resolved from the app package. User-facing data
+  backup excludes derived indexes and models as designed; restoring requires
+  rebuilding the derived index.
