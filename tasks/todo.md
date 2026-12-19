@@ -7,11 +7,11 @@ Spec: [最小个人法律知识库架构设计 v0.2](../docs/architecture/minima
 
 ## Audit Snapshot — 2026-12-19
 
-审计基线：`main` / `a34d556`（包含第十五波下载件验收、release-profile BGE 基准、Windows release CLI 烟测与拒答策略 v2 独立冻结 holdout）。
+审计基线：`main` / `0bb95ae`（包含第十五波发布证据与拒答 v2，以及第十六波 app 自有可配置拒答策略资源）。
 状态图例：`[x]` 当前 v0.1 基线完成；`[~]` 部分完成；`[ ]` 尚未开始。  
 此矩阵是任务总体状态；下面卡片中原始验收复选框用于记录完整验收细节，不替代本审计结论。
 
-### 累计新增证据（截至第十五波，2026-12-19）
+### 累计新增证据（截至第十六波，2026-12-19）
 
 - **故障验收**：新增 6 个真实子进程/崩溃/租约场景，`lawkb-engine` 39 个测试通过；见 `reports/acceptance/fault-acceptance.md`。
 - **语料导入**：新增 `lawkb import-corpus`，可选导入用户本地 `china-laws` Markdown/frontmatter 树并整批只发布一次索引；未打包上游法规全文，并记录上游两层授权边界；见 `docs/china-laws-corpus-import.md`。
@@ -35,8 +35,9 @@ Spec: [最小个人法律知识库架构设计 v0.2](../docs/architecture/minima
 - **下载件完整性与 Windows release CLI 烟测**：使用新增 `tools/verify_release_artifact.py` 重新验收 run `50423495796` 的三个真实 GitHub Actions 下载件；outer API digest/size、inner `.sha256`、上传 manifest 与包内 manifest 字节一致性、全部声明文件哈希、archive 路径/链接/加密成员和无未声明模型检查均通过。三包里 Linux/Windows 为 x86_64、macOS 为 arm64，各含 8 个文件且未带 BGE/ORT/GGUF；Windows 解压后的 release `lawkb-cli.exe` + 邻接 worker 完成 init、导入索引、检索、备份、恢复、重建和再次检索 7 步真实烟测。Linux/macOS 仅做结构/哈希验证，三包仍未签名/公证；见 `reports/acceptance/ci-release-artifact-acceptance.md`。
 - **Release-profile BGE 常驻 worker**：在 Windows x86_64 上构建 release worker/example，三次独立冷工作区、每次 5 法/465 块/160 warm samples；三次中位 P50 `116.328ms`、P95 `314.224ms`、P99 `441.241ms`，P95 范围 `237.680–479.362ms`，cold index 中位 `19.238s`。相较 debug 基线中位 P50 降约 51%、P95 降约 14%，但 P99 高约 5% 且尾部随主机活动波动；报告没有把最佳一轮当保证。仍是一台 Windows 主机、5 法小集、CLI/应用门面近似，不含 GPUI 渲染、RAM 或三平台 P95；见 `reports/acceptance/desktop-steady-bge-release.md`。
 - **拒答策略 v2 与新独立冻结 holdout**：只在 tuning/development 与新增对抗开发探针上设计分层证据门：未解析法名/条号、纯泛词、辖区和极性冲突先 fail-closed；校准 dense 高置信可放行，边界 dense 需强文本支持，lexical-only/未校准路径需确定性显著文本证据。规则冻结后新取 12 部与旧 5/10 法不重叠的有效国家法律、1416 块、36 查询（24 可回答、12 对抗/无答案）并只运行一次：Hash `24/24` 可回答 sufficient、`12/12` 安全拒绝、MRR `0.861111`、Hit@5 `0.958333`；BGE `24/24`、`12/12`、MRR `0.888889`、Hit@5 `1.0`、过滤违规 `0`。安全拒绝继续保留候选供人工检查而阻断生成，strict empty 仍为 `0/12`；旧十法 holdout 的 v1 失败只作历史动机，未用于调参或重跑；见 `reports/eval/china-laws-refusal-v2-holdout-summary.md`。
+- **可配置拒答调优（app 发布资源）**：拒答 v2 的阈值、margin、覆盖率、标题规则、泛词/停用词、辖区别名与极性词表统一外置到 `config/evidence-policy.json`；内置默认与该文件同源，避免双重维护。配置使用严格 schema/边界/重复项校验，默认指纹为 `sha256:ac5d921d943ebacc142c22928b3a48b5e109159469de82616097e5e31e8f791c`；显式 `--evidence-policy`/`LAWKB_EVIDENCE_POLICY`、可执行文件旁或包内 `config/evidence-policy.json` 可运行期覆盖，非法/缺失的显式文件 fail-closed，外部来源在搜索 notices 记录 id/指纹/路径。策略只影响证据门，不改变索引 generation；dense 阈值覆盖只对已校准模型生效，hash 不能被配置伪装成 calibrated。便携包将配置列为 required `configuration` component 并校验大小/SHA-256，升级整包替换；它不是用户设置，桌面不热监听但重启即可生效。117 项 Rust、48 项 Python、GPUI check、fmt/clippy、Windows 打包与显式/包内/非法配置 smoke 通过；未重复运行已观察过的 frozen holdout；见 `docs/evidence-policy-config.md`。
 
-本波没有把任何部分完成节点整体上调为完成：拒答证据门槛和 Windows release 性能已显著加强，但文档布局/OCR、代表性语料与法律专家评审、三平台 release P95、干净环境/桌面启动、签名公证和安装器仍未闭合。下一优先项转为签名/安装与 clean-machine 验收、三平台 BGE release 实测，以及内嵌模型目标矩阵。
+配置化 wave 属于可维护性与发布资源配置能力，不新增 roadmap 节点，也没有把任何部分完成节点整体上调为完成：拒答证据门槛和 Windows release 性能已显著加强，但文档布局/OCR、代表性语料与法律专家评审、三平台 release P95、干净环境/桌面启动、签名公证和安装器仍未闭合。下一优先项转为签名/安装与 clean-machine 验收、三平台 BGE release 实测，以及内嵌模型目标矩阵。
 
 ### 已完成：31 / 38
 
