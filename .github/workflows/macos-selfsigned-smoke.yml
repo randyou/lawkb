@@ -1,4 +1,4 @@
-name: macos-selfsigned-smoke
+﻿name: macos-selfsigned-smoke
 
 on:
   push:
@@ -27,7 +27,7 @@ on:
 
 jobs:
   self-signed-package:
-    runs-on: macos-14
+    runs-on: macos-latest
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
