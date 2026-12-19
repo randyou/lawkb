@@ -76,6 +76,30 @@ class RealCorpusEvalTests(unittest.TestCase):
             for ref in query["expected_refs"]:
                 self.assertIn(ref["path"], manifest_paths)
 
+    def test_large_frozen_holdout_fixture_is_pinned_and_not_bundled(self) -> None:
+        fixture = ROOT / "tests/fixtures/china-laws-large-holdout-v1"
+        queries_path = fixture / "queries.jsonl"
+        queries = runner.load_query_specs(queries_path)
+        manifest = runner.load_fixture_manifest(fixture / "manifest.json")
+        self.assertTrue(
+            runner.validate_queries_against_manifest(queries_path, queries, manifest)
+        )
+        self.assertEqual(len(queries), 35)
+        self.assertEqual(sum(1 for query in queries if not query["expect_empty"]), 25)
+        self.assertEqual(sum(1 for query in queries if query["expect_empty"]), 10)
+        self.assertEqual(len(manifest["files"]), 10)
+        self.assertFalse(manifest["data_bundled"])
+        self.assertEqual(
+            manifest["query_file_sha256"],
+            runner.sha256_canonical_jsonl(queries_path),
+        )
+        manifest_paths = {item["path"] for item in manifest["files"]}
+        for query in queries:
+            self.assertNotIn("expected_text", query)
+            self.assertNotIn("expected_excerpt", query)
+            for ref in query["expected_refs"]:
+                self.assertIn(ref["path"], manifest_paths)
+
     def test_frozen_query_tamper_and_manifest_errors_are_rejected(self) -> None:
         query_path, corpus_root, _cli, _root = self._write_frozen_fixture()
         manifest_path = query_path.with_name("manifest.json")
