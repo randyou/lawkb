@@ -183,6 +183,49 @@ commit the private key. The package verifier checks that the signer
 thumbprint and certificate file agree and rejects missing, mismatched or
 hash-broken Authenticode signatures.
 
+### Windows NSIS installer
+
+With NSIS installed (`winget install --id NSIS.NSIS -e`), build a per-user
+installer from an already verified and signed portable package:
+
+```powershell
+.\scripts\build-windows-installer.ps1 `
+  -PackageDir .\dist\lawkb-v0.1.0-acceptance.1-windows-x64 `
+  -Version 0.1.0-acceptance.1 `
+  -OutputDir .\dist `
+  -SelfSign `
+  -SignToolPath C:\path\to\signtool.exe
+```
+
+The builder first runs the input package's `verify-package.ps1`, rejects a
+version mismatch or unsigned package unless `-AllowUnsignedPackage` is passed
+for a development fixture, and compiles `scripts/windows-installer.nsi`.
+Installer output is `lawkb-v<version>-windows-x64-setup.exe` plus `.sha256`
+and a machine-readable `.manifest.json` containing the installer hash and a
+deterministic SHA-256 of the complete payload file tree.
+
+The installer defaults to a per-user installation under
+`%LOCALAPPDATA%\Programs\LawKB\app`, creates Start Menu and desktop shortcuts,
+and writes an uninstall registry entry under HKCU. Silent installation is
+supported for clean-machine tests:
+
+```powershell
+.\lawkb-v0.1.0-acceptance.1-windows-x64-setup.exe /S /D=D:\LawKB-Test\install
+```
+
+`/D=` must be last and the path should not contain spaces for NSIS silent
+mode. Upgrades replace only the dedicated `app` subdirectory. The uninstaller
+removes that subdirectory, shortcuts, and HKCU uninstall keys; it never
+deletes workspaces, backups, `%APPDATA%` preferences, or files placed outside
+`app`. Close a running desktop app before interactive upgrade.
+
+`-SelfSign` also signs the installer with the local acceptance certificate and
+writes a public `.cer`; this remains an untrusted, untimestamped local
+acceptance artifact. `scripts/test-windows-installer.ps1` builds an unsigned
+small fixture, checks tamper/version rejection, silently installs, re-verifies
+the installed payload, silently uninstalls, and confirms a user sentinel
+outside `app` survives.
+
 ## Optional GGUF pack and embedded worker
 
 An embedded generation pack is accepted only when all four inputs are

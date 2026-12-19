@@ -321,6 +321,21 @@ The packager supports `--skip-build` with explicit binary paths, optional BGE/ON
 resources, and `--sign-command`/`--notarize-command` hooks. It never stores
 credentials in the package or prints hook output.
 
+For a per-user Windows installer, install NSIS and build from the verified
+portable package:
+
+```powershell
+.\scripts\build-windows-installer.ps1 `
+  -PackageDir .\dist\lawkb-v0.1.0-acceptance.1-windows-x64 `
+  -Version 0.1.0-acceptance.1 `
+  -OutputDir .\dist
+```
+
+The installer creates Start Menu/desktop shortcuts and an uninstaller.
+Uninstalling preserves user workspaces, backups, and APPDATA preferences.
+Add `-SelfSign -SignToolPath <signtool.exe>` for a local acceptance installer;
+public-CA signing and timestamping remain a production release requirement.
+
 Restore always targets a new directory. The restored authority is readable,
 but no old derived index is trusted.
 
