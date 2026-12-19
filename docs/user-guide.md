@@ -120,6 +120,25 @@ Model weights are never committed or downloaded by `lawkb`. See
 [`embedding-model.md`](embedding-model.md) for the pinned model revision,
 manifest, license, and packaging boundary.
 
+For a long-lived desktop-like worker measurement, run the
+`lawkb-app` example `retrieval_latency` with a fresh workspace:
+
+```powershell
+$env:LAWKB_WORKER_BIN = "D:\path\to\fastembed-enabled\lawkb-worker.exe"
+$env:ORT_DYLIB_PATH = "D:\path\to\onnxruntime.dll"
+cargo run -p lawkb-app --example retrieval_latency -- `
+  --workspace .tmp\steady-benchmark `
+  --docs D:\LegalCorpora\sample\markdown `
+  --queries tests\fixtures\china-laws-acceptance-v1\queries.jsonl `
+  --embedding-pack D:\LegalModels\bge-small-zh-v1.5 `
+  --iterations 10 --warmup-passes 2 --limit 5 --as-of 2026-12-18
+```
+
+It separates cold open/import/index timings from warm p50/p95/p99 retrieval
+latency and reports model fingerprints plus workspace/index sizes. The
+2026-12-19 Windows result and limits are in
+[`reports/acceptance/desktop-steady-bge.md`](../reports/acceptance/desktop-steady-bge.md).
+
 ## Real-Corpus Development and Frozen Acceptance Evaluation
 
 `tools/run_real_corpus_eval.py` runs a small, reproducible evaluation against
