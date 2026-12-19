@@ -4,10 +4,17 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from types import SimpleNamespace
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from generate_sbom import build_sbom, normalize_spdx_expression, serialize
+from generate_sbom import (
+    build_sbom,
+    load_cargo_metadata,
+    normalize_spdx_expression,
+    serialize,
+)
 
 
 def fixture_metadata() -> dict:
@@ -85,6 +92,20 @@ class SbomTests(unittest.TestCase):
         self.assertEqual(
             normalize_spdx_expression("MIT/Apache-2.0"), "MIT OR Apache-2.0"
         )
+
+    def test_cargo_metadata_decodes_utf8_on_windows_console_code_pages(self):
+        completed = SimpleNamespace(
+            returncode=0,
+            stdout='{"packages": [], "workspace_members": [], "resolve": {"nodes": []}}',
+            stderr="warning: 中文诊断",
+        )
+        with mock.patch(
+            "generate_sbom.subprocess.run", return_value=completed
+        ) as run:
+            metadata = load_cargo_metadata()
+        self.assertEqual(metadata["packages"], [])
+        self.assertEqual(run.call_args.kwargs["encoding"], "utf-8")
+        self.assertEqual(run.call_args.kwargs["errors"], "replace")
 
     def test_check_mode_detects_match_and_stale_file(self):
         script = Path(__file__).resolve().parent / "generate_sbom.py"
