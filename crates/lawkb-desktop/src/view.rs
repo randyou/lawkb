@@ -11,6 +11,7 @@ use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
     AppContext as _, Context, Entity, FontWeight, InteractiveElement as _, IntoElement,
     ParentElement as _, Render, StatefulInteractiveElement as _, Styled as _, Task, Window, div,
+    px,
 };
 
 use crate::presenter::{Phase, Presenter};
@@ -88,6 +89,10 @@ impl DesktopView {
                 if this
                     .update(cx, |view, cx| {
                         view.presenter.apply(event);
+                        crate::startup_log(format!("desktop status: {}", view.presenter.status));
+                        if let Some(error) = &view.presenter.error {
+                            crate::startup_log(format!("desktop error: {error}"));
+                        }
                         cx.notify();
                     })
                     .is_err()
@@ -120,6 +125,7 @@ impl DesktopView {
     }
 
     fn send(&mut self, label: &str, command: Command, cx: &mut Context<Self>) {
+        crate::startup_log(format!("desktop command: {label}"));
         self.presenter.begin_operation(label);
         if let Err(message) = self.service.send(command) {
             self.presenter.apply(WorkerEvent::Failed {
@@ -465,7 +471,14 @@ impl Render for DesktopView {
                     .flex_row()
                     .items_center()
                     .gap_2()
-                    .child(div().flex_1().child(Input::new(&self.note_input)))
+                    .child(
+                        div().flex_1().child(
+                            Input::new(&self.note_input)
+                                .id("note-input")
+                                .accessibility_id("note-input")
+                                .aria_label("Note"),
+                        ),
+                    )
                     .child(
                         Button::new("create-note")
                             .label("Create note")
@@ -737,7 +750,14 @@ impl Render for DesktopView {
                     .flex_row()
                     .items_center()
                     .gap_2()
-                    .child(div().flex_1().child(Input::new(&self.workspace_input)))
+                    .child(
+                        div().flex_1().child(
+                            Input::new(&self.workspace_input)
+                                .id("workspace-input")
+                                .accessibility_id("workspace-input")
+                                .aria_label("Workspace directory"),
+                        ),
+                    )
                     .child(
                         Button::new("open")
                             .primary()
@@ -753,7 +773,12 @@ impl Render for DesktopView {
                     .child(Label::new(
                         "Embedding model pack (optional local directory). Leave empty for default or LAWKB_EMBEDDING_PACK.",
                     ))
-                    .child(Input::new(&self.embedding_pack_input))
+                    .child(
+                        Input::new(&self.embedding_pack_input)
+                            .id("embedding-pack-input")
+                            .accessibility_id("embedding-pack-input")
+                            .aria_label("Embedding model pack"),
+                    )
                     .child(Label::new(embedding_summary).text_color(embedding_color)),
             )
             .child(
@@ -762,7 +787,14 @@ impl Render for DesktopView {
                     .flex_row()
                     .items_center()
                     .gap_2()
-                    .child(div().flex_1().child(Input::new(&self.import_input)))
+                    .child(
+                        div().flex_1().child(
+                            Input::new(&self.import_input)
+                                .id("import-input")
+                                .accessibility_id("import-input")
+                                .aria_label("Import document"),
+                        ),
+                    )
                     .child(
                         Button::new("import")
                             .label("导入并索引")
@@ -780,7 +812,14 @@ impl Render for DesktopView {
                     .flex_row()
                     .items_center()
                     .gap_2()
-                    .child(div().flex_1().child(Input::new(&self.query_input)))
+                    .child(
+                        div().flex_1().child(
+                            Input::new(&self.query_input)
+                                .id("query-input")
+                                .accessibility_id("query-input")
+                                .aria_label("Search query"),
+                        ),
+                    )
                     .child(
                         Button::new("search")
                             .primary()
@@ -824,7 +863,9 @@ impl Render for DesktopView {
                     .rounded_md()
                     .bg(cx.theme().muted)
                     .text_color(status_color)
-                    .child(self.presenter.status.clone()),
+                    .child(
+                        Label::new(self.presenter.status.clone()).id("desktop-status"),
+                    ),
             )
             .when(self.presenter.error.is_some(), |this| {
                 let error = self.presenter.error.clone().unwrap_or_default();
@@ -844,7 +885,7 @@ impl Render for DesktopView {
                     .flex_row()
                     .gap_4()
                     .flex_1()
-                    .min_h_0()
+                    .min_h(px(520.0))
                     .child(
                         div()
                             .flex()

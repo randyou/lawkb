@@ -181,6 +181,22 @@ The initial window is centered at `1200×800` logical pixels, with a
 `760×520` minimum. The main page scrolls vertically so the compact initial
 window does not clip the lower search, reading, and note areas.
 
+The desktop is single-instance: a second launch acquires no lock and exits
+without starting another window or worker. The lock is an OS file lock under
+the per-user local runtime directory and is released automatically when the
+first process exits. On Windows the managed worker is spawned with
+`CREATE_NO_WINDOW`, so opening a workspace or rebuilding BGE does not open a
+black console window.
+
+After a search, scroll the main page to the `检索结果` / `权威原文` split.
+The results of each search remain independently scrollable and are kept at a
+usable minimum height even when the compact window is shorter than the
+configuration panels above them.
+
+For repeatable UI automation, build with `--features driver`; the key inputs
+and status expose stable accessibility ids such as `workspace-input`,
+`import-input`, `query-input`, `note-input`, and `desktop-status`.
+
 The desktop can open a workspace, import, search/read, create immutable note
 revisions, show anchor/review state, and recover/clean generations. The
 maintenance screen distinguishes active, pending, verified, failed, and retired

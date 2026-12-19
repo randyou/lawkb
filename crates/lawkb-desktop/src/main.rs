@@ -7,6 +7,8 @@
 mod presenter;
 #[cfg(any(feature = "gpui-ui", test))]
 mod service;
+#[cfg(any(feature = "gpui-ui", test))]
+mod single_instance;
 #[cfg(feature = "gpui-ui")]
 mod view;
 
@@ -40,6 +42,22 @@ fn startup_log(message: impl AsRef<str>) {
 
 #[cfg(feature = "gpui-ui")]
 fn main() {
+    let _instance = match single_instance::SingleInstanceGuard::acquire_default() {
+        Ok(guard) => guard,
+        Err(single_instance::SingleInstanceError::AlreadyRunning(path)) => {
+            startup_log(format!(
+                "another LawKB desktop instance is already running (lock: {})",
+                path.display()
+            ));
+            return;
+        }
+        Err(error) => {
+            startup_log(format!(
+                "could not acquire the single-instance lock: {error}"
+            ));
+            std::process::exit(1);
+        }
+    };
     startup_log("entering desktop main");
     application().with_assets(assets::Assets).run(|cx| {
         startup_log("GPUI event loop entered");
