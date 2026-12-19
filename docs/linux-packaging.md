@@ -118,3 +118,6 @@ resource preparation in `tools/prepare_linux_release_resources.py`, Debian
 assembly in `tools/build_linux_deb.py`, and runtime acceptance in
 `tools/smoke_linux_release.py`. Focused tests live in
 `tools/test_linux_release.py`.
+
+The first observed Ubuntu runner result is recorded in
+[reports/acceptance/linux-official-package.md](../reports/acceptance/linux-official-package.md).
