@@ -15,6 +15,11 @@ The lawkb workspace is licensed under the MIT License as declared in
 - DOCX/HTML/PDF extraction uses `zip`, `roxmltree`, `html2text`, and
   `pdf-extract` under their permissive MIT / Apache-2.0 licenses.
 
+The locked Cargo dependency graph is enumerated with declared licenses,
+sources, checksums, and dependency edges in `release/sbom.cdx.json`. See
+[`docs/sbom-and-licenses.md`](../docs/sbom-and-licenses.md) for regeneration
+and the release-asset notice requirements that the Rust SBOM does not cover.
+
 ## Optional runtime and model resources
 
 Optional files are included only when declared in `release-manifest.json`.
