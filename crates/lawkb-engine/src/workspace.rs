@@ -1240,8 +1240,18 @@ fn truncate_chars(value: &str, limit: usize) -> String {
 const STRONG_CJK_MIN_BIGRAMS: usize = 2;
 const STRONG_CJK_MIN_RUNS: usize = 2;
 const STRONG_CJK_MIN_COVERAGE_PERCENT: usize = 15;
+const STRONG_CJK_EXACT_PHRASE_MIN_BIGRAMS: usize = 4;
+const STRONG_CJK_EXACT_PHRASE_MIN_COVERAGE_PERCENT: usize = 50;
+const VERY_STRONG_CJK_MIN_BIGRAMS: usize = 3;
+const VERY_STRONG_CJK_MIN_COVERAGE_PERCENT: usize = 20;
+const VERY_STRONG_CJK_EXACT_PHRASE_MIN_COVERAGE_PERCENT: usize = 60;
 const STRONG_LATIN_MIN_WORDS: usize = 3;
 const STRONG_LATIN_MIN_COVERAGE_PERCENT: usize = 60;
+const VERY_STRONG_LATIN_MIN_WORDS: usize = 4;
+const VERY_STRONG_LATIN_MIN_COVERAGE_PERCENT: usize = 75;
+const DENSE_SEMANTIC_ONLY_MARGIN: f64 = 0.03;
+const DENSE_POLARITY_OVERRIDE_MARGIN: f64 = 0.10;
+const DENSE_TEXTUAL_FLOOR_MARGIN: f64 = 0.05;
 const CJK_FUNCTION_CHARS: &str = "的了是有在和与及或对为将把被这那哪些什么怎么怎样如何是否能够可以应当需要规定情况时候吗呢啊吧么";
 const GENERIC_LEGAL_BIGRAMS: &[&str] = &[
     "需要", "规定", "情况", "时候", "什么", "怎么", "怎样", "如何", "可以", "应当", "应该", "是否",
@@ -1249,10 +1259,152 @@ const GENERIC_LEGAL_BIGRAMS: &[&str] = &[
     "已经", "没有", "但没", "有没", "么办", "哪些", "这个", "本次", "某次",
 ];
 const LATIN_STOP_WORDS: &[&str] = &[
-    "the", "a", "an", "is", "are", "was", "were", "be", "been", "to", "of", "and", "or", "for",
-    "in", "on", "with", "by", "from", "what", "how", "which", "who", "whom", "when", "where",
-    "this", "that", "these", "those", "it", "its", "as", "at", "do", "does", "did", "can", "could",
-    "should", "would", "may", "might", "not", "no",
+    "the",
+    "a",
+    "an",
+    "is",
+    "are",
+    "was",
+    "were",
+    "be",
+    "been",
+    "to",
+    "of",
+    "and",
+    "or",
+    "for",
+    "in",
+    "on",
+    "with",
+    "by",
+    "from",
+    "what",
+    "how",
+    "which",
+    "who",
+    "whom",
+    "when",
+    "where",
+    "this",
+    "that",
+    "these",
+    "those",
+    "it",
+    "its",
+    "as",
+    "at",
+    "do",
+    "does",
+    "did",
+    "can",
+    "could",
+    "should",
+    "would",
+    "may",
+    "might",
+    "not",
+    "no",
+    "law",
+    "laws",
+    "legal",
+    "rule",
+    "rules",
+    "regulation",
+    "regulations",
+    "article",
+    "section",
+    "provision",
+    "provisions",
+    "say",
+    "says",
+];
+const FOREIGN_JURISDICTION_GROUPS: &[(&str, &[&str])] = &[
+    (
+        "us",
+        &[
+            "united states",
+            "usa",
+            "california",
+            "new york",
+            "texas",
+            "美国",
+            "加州",
+            "加利福尼亚",
+            "纽约州",
+            "德克萨斯",
+            "得克萨斯",
+        ],
+    ),
+    (
+        "uk",
+        &[
+            "united kingdom",
+            "england",
+            "wales",
+            "scotland",
+            "英国",
+            "英格兰",
+        ],
+    ),
+    ("eu", &["european union", "欧盟", "欧洲联盟"]),
+    ("de", &["germany", "德国"]),
+    ("fr", &["france", "法国"]),
+    ("jp", &["japan", "日本"]),
+    ("kr", &["south korea", "korea", "韩国"]),
+    ("sg", &["singapore", "新加坡"]),
+    ("ca", &["canada", "加拿大"]),
+    ("au", &["australia", "澳大利亚"]),
+    ("in", &["india", "印度"]),
+    ("ru", &["russia", "俄罗斯"]),
+    ("hk", &["hong kong", "香港"]),
+    ("mo", &["macau", "macao", "澳门"]),
+    ("tw", &["taiwan", "台湾"]),
+];
+const HUMAN_LANGUAGE_CUES: &[&str] = &[
+    "请问",
+    "怎么",
+    "怎样",
+    "如何",
+    "什么",
+    "哪些",
+    "哪个",
+    "谁",
+    "何时",
+    "多少",
+    "为什么",
+    "是否",
+    "能否",
+    "可以",
+    "应当",
+    "应该",
+    "规定",
+    "适用",
+    "属于",
+    "构成",
+    "需要",
+    "处理",
+    "怎么办",
+    "吗",
+    "呢",
+];
+const LEGAL_TITLE_SUFFIXES: &[&str] = &[
+    "法典", "法律", "条例", "规定", "办法", "细则", "解释", "决定", "规则", "意见", "通知", "批复",
+    "准则", "法",
+];
+const LEGAL_TITLE_BOUNDARIES: &[&str] = &[
+    "第", "规定", "的", "中", "里", "关于", "对于", "适用", "怎么", "如何", "什么", "有", "是否",
+    "要求", "可以", "应当", "应该", "吗", "呢", "在", "对", "根据", "依据", "按照", "依照",
+];
+const POLARITY_CUES: &[&str] = &[
+    "不得",
+    "禁止",
+    "未经",
+    "不适用",
+    "除外",
+    "例外",
+    "但书",
+    "不承担",
+    "不负责",
 ];
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -1260,10 +1412,17 @@ enum EvidenceReason {
     ExactMatch,
     LexicalMatch,
     DenseSemanticMatch,
+    DenseAndTextualMatch,
     StrongTextualOverlap,
     NoCandidates,
     DenseUncalibrated,
     DenseBelowThreshold,
+    DenseNeedsTextualSupport,
+    LexicalBelowThreshold,
+    UnresolvedLegalReference,
+    GenericQuery,
+    JurisdictionMismatch,
+    PolarityMismatch,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -1289,6 +1448,55 @@ struct TextualOverlap {
     runs: usize,
 }
 
+impl TextualOverlap {
+    fn is_strong(self) -> bool {
+        match self.kind {
+            OverlapKind::CjkBigrams => {
+                let coverage = self.matched.saturating_mul(100);
+                self.matched >= STRONG_CJK_MIN_BIGRAMS
+                    && (self.runs >= STRONG_CJK_MIN_RUNS
+                        || (self.matched >= STRONG_CJK_EXACT_PHRASE_MIN_BIGRAMS
+                            && coverage
+                                >= self
+                                    .total
+                                    .saturating_mul(STRONG_CJK_EXACT_PHRASE_MIN_COVERAGE_PERCENT)))
+                    && coverage >= self.total.saturating_mul(STRONG_CJK_MIN_COVERAGE_PERCENT)
+            }
+            OverlapKind::LatinWords => {
+                self.matched >= STRONG_LATIN_MIN_WORDS
+                    && self.matched.saturating_mul(100)
+                        >= self.total.saturating_mul(STRONG_LATIN_MIN_COVERAGE_PERCENT)
+            }
+        }
+    }
+
+    fn is_very_strong(self) -> bool {
+        match self.kind {
+            OverlapKind::CjkBigrams => {
+                let coverage = self.matched.saturating_mul(100);
+                self.matched >= VERY_STRONG_CJK_MIN_BIGRAMS
+                    && (self.runs >= STRONG_CJK_MIN_RUNS
+                        || (self.matched >= STRONG_CJK_EXACT_PHRASE_MIN_BIGRAMS
+                            && coverage
+                                >= self.total.saturating_mul(
+                                    VERY_STRONG_CJK_EXACT_PHRASE_MIN_COVERAGE_PERCENT,
+                                )))
+                    && coverage
+                        >= self
+                            .total
+                            .saturating_mul(VERY_STRONG_CJK_MIN_COVERAGE_PERCENT)
+            }
+            OverlapKind::LatinWords => {
+                self.matched >= VERY_STRONG_LATIN_MIN_WORDS
+                    && self.matched.saturating_mul(100)
+                        >= self
+                            .total
+                            .saturating_mul(VERY_STRONG_LATIN_MIN_COVERAGE_PERCENT)
+            }
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug)]
 struct EvidenceDecision {
     status: EvidenceStatus,
@@ -1299,8 +1507,13 @@ struct EvidenceDecision {
 }
 
 #[cfg(test)]
-fn assess_evidence(hits: &[SearchHit], threshold: Option<f64>) -> EvidenceDecision {
-    assess_evidence_with_anchor(hits, threshold, None, "")
+fn assess_evidence(
+    query: &str,
+    hits: &[SearchHit],
+    threshold: Option<f64>,
+    dense_anchor_hint: Option<f64>,
+) -> EvidenceDecision {
+    assess_evidence_with_anchor(hits, threshold, dense_anchor_hint, query)
 }
 
 fn assess_evidence_with_anchor(
@@ -1313,15 +1526,6 @@ fn assess_evidence_with_anchor(
         return EvidenceDecision {
             status: EvidenceStatus::Sufficient,
             reason: EvidenceReason::ExactMatch,
-            dense_anchor_similarity: None,
-            threshold,
-            overlap: None,
-        };
-    }
-    if threshold.is_none() && hits.iter().any(|hit| hit.lexical_rank.is_some()) {
-        return EvidenceDecision {
-            status: EvidenceStatus::Sufficient,
-            reason: EvidenceReason::LexicalMatch,
             dense_anchor_similarity: None,
             threshold,
             overlap: None,
@@ -1342,24 +1546,138 @@ fn assess_evidence_with_anchor(
             overlap: None,
         };
     }
-    let Some(threshold) = threshold else {
+    if canonical_exact_reference_is_unresolved(query) {
         return EvidenceDecision {
             status: EvidenceStatus::Insufficient,
-            reason: EvidenceReason::DenseUncalibrated,
+            reason: EvidenceReason::UnresolvedLegalReference,
             dense_anchor_similarity,
-            threshold: None,
+            threshold,
             overlap: None,
         };
+    }
+    if explicit_legal_title_is_unresolved(query, hits) {
+        return EvidenceDecision {
+            status: EvidenceStatus::Insufficient,
+            reason: EvidenceReason::UnresolvedLegalReference,
+            dense_anchor_similarity,
+            threshold,
+            overlap: None,
+        };
+    }
+    if article_reference_is_unresolved(query, hits) {
+        return EvidenceDecision {
+            status: EvidenceStatus::Insufficient,
+            reason: EvidenceReason::UnresolvedLegalReference,
+            dense_anchor_similarity,
+            threshold,
+            overlap: None,
+        };
+    }
+    let best_overlap = best_textual_overlap(query, hits);
+    if !has_distinctive_query_signal(query) {
+        return EvidenceDecision {
+            status: EvidenceStatus::Insufficient,
+            reason: EvidenceReason::GenericQuery,
+            dense_anchor_similarity,
+            threshold,
+            overlap: best_overlap,
+        };
+    }
+    if jurisdiction_evidence_is_missing(query, hits) {
+        return EvidenceDecision {
+            status: EvidenceStatus::Insufficient,
+            reason: EvidenceReason::JurisdictionMismatch,
+            dense_anchor_similarity,
+            threshold,
+            overlap: best_overlap,
+        };
+    }
+    let polarity_mismatch = polarity_evidence_mismatches(query, hits);
+    let has_dense_neighbours =
+        dense_anchor_similarity.is_some() || hits.iter().any(|hit| hit.dense_rank.is_some());
+    let Some(threshold) = threshold else {
+        if let Some(overlap) = best_overlap.filter(|overlap| {
+            overlap.is_very_strong() || (overlap.is_strong() && !polarity_mismatch)
+        }) {
+            return EvidenceDecision {
+                status: EvidenceStatus::Sufficient,
+                reason: EvidenceReason::LexicalMatch,
+                dense_anchor_similarity,
+                threshold: None,
+                overlap: Some(overlap),
+            };
+        }
+        return EvidenceDecision {
+            status: EvidenceStatus::Insufficient,
+            reason: if polarity_mismatch && best_overlap.is_some_and(TextualOverlap::is_strong) {
+                EvidenceReason::PolarityMismatch
+            } else if has_dense_neighbours {
+                EvidenceReason::DenseUncalibrated
+            } else {
+                EvidenceReason::LexicalBelowThreshold
+            },
+            dense_anchor_similarity,
+            threshold: None,
+            overlap: best_overlap,
+        };
     };
-    if dense_anchor_similarity.is_some_and(|similarity| similarity >= threshold) {
+    let similarity = dense_anchor_similarity.unwrap_or(f64::NEG_INFINITY);
+    let semantic_only_threshold = threshold + DENSE_SEMANTIC_ONLY_MARGIN;
+    let polarity_override_threshold = threshold + DENSE_POLARITY_OVERRIDE_MARGIN;
+    if similarity >= semantic_only_threshold
+        && (!polarity_mismatch || similarity >= polarity_override_threshold)
+    {
         EvidenceDecision {
             status: EvidenceStatus::Sufficient,
             reason: EvidenceReason::DenseSemanticMatch,
             dense_anchor_similarity,
             threshold: Some(threshold),
-            overlap: None,
+            overlap: best_overlap,
         }
-    } else if let Some(overlap) = strong_textual_overlap(query, hits) {
+    } else if similarity >= threshold {
+        if let Some(overlap) = best_overlap.filter(|overlap| overlap.is_strong()) {
+            if polarity_mismatch && !overlap.is_very_strong() {
+                EvidenceDecision {
+                    status: EvidenceStatus::Insufficient,
+                    reason: EvidenceReason::PolarityMismatch,
+                    dense_anchor_similarity,
+                    threshold: Some(threshold),
+                    overlap: Some(overlap),
+                }
+            } else {
+                EvidenceDecision {
+                    status: EvidenceStatus::Sufficient,
+                    reason: EvidenceReason::DenseAndTextualMatch,
+                    dense_anchor_similarity,
+                    threshold: Some(threshold),
+                    overlap: Some(overlap),
+                }
+            }
+        } else if polarity_mismatch {
+            EvidenceDecision {
+                status: EvidenceStatus::Insufficient,
+                reason: EvidenceReason::PolarityMismatch,
+                dense_anchor_similarity,
+                threshold: Some(threshold),
+                overlap: best_overlap,
+            }
+        } else {
+            EvidenceDecision {
+                status: EvidenceStatus::Insufficient,
+                reason: EvidenceReason::DenseNeedsTextualSupport,
+                dense_anchor_similarity,
+                threshold: Some(threshold),
+                overlap: best_overlap,
+            }
+        }
+    } else if let Some(overlap) = best_overlap.filter(|overlap| {
+        if polarity_mismatch {
+            overlap.is_very_strong()
+        } else {
+            overlap.is_very_strong()
+                || (overlap.is_strong() && similarity >= threshold - DENSE_TEXTUAL_FLOOR_MARGIN)
+        }
+    }) {
         EvidenceDecision {
             status: EvidenceStatus::Sufficient,
             reason: EvidenceReason::StrongTextualOverlap,
@@ -1367,18 +1685,31 @@ fn assess_evidence_with_anchor(
             threshold: Some(threshold),
             overlap: Some(overlap),
         }
+    } else if polarity_mismatch && best_overlap.is_some_and(TextualOverlap::is_strong) {
+        EvidenceDecision {
+            status: EvidenceStatus::Insufficient,
+            reason: EvidenceReason::PolarityMismatch,
+            dense_anchor_similarity,
+            threshold: Some(threshold),
+            overlap: best_overlap,
+        }
     } else {
         EvidenceDecision {
             status: EvidenceStatus::Insufficient,
             reason: EvidenceReason::DenseBelowThreshold,
             dense_anchor_similarity,
             threshold: Some(threshold),
-            overlap: None,
+            overlap: best_overlap,
         }
     }
 }
 
+#[cfg(test)]
 fn strong_textual_overlap(query: &str, hits: &[SearchHit]) -> Option<TextualOverlap> {
+    best_textual_overlap(query, hits).filter(|overlap| overlap.is_strong())
+}
+
+fn best_textual_overlap(query: &str, hits: &[SearchHit]) -> Option<TextualOverlap> {
     let query_bigrams = distinctive_cjk_bigrams(query);
     let query_words = latin_words(query);
     let mut best: Option<TextualOverlap> = None;
@@ -1390,11 +1721,7 @@ fn strong_textual_overlap(query: &str, hits: &[SearchHit]) -> Option<TextualOver
             let matched = query_bigrams.intersection(&candidate_bigrams).count();
             let total = query_bigrams.len();
             let runs = matched_cjk_bigram_runs(query, &query_bigrams, &candidate_bigrams);
-            if matched >= STRONG_CJK_MIN_BIGRAMS
-                && runs >= STRONG_CJK_MIN_RUNS
-                && matched.saturating_mul(100)
-                    >= total.saturating_mul(STRONG_CJK_MIN_COVERAGE_PERCENT)
-            {
+            if matched > 0 {
                 consider_overlap(
                     &mut best,
                     TextualOverlap {
@@ -1410,10 +1737,7 @@ fn strong_textual_overlap(query: &str, hits: &[SearchHit]) -> Option<TextualOver
             let candidate_words = latin_words(&text);
             let matched = query_words.intersection(&candidate_words).count();
             let total = query_words.len();
-            if matched >= STRONG_LATIN_MIN_WORDS
-                && matched.saturating_mul(100)
-                    >= total.saturating_mul(STRONG_LATIN_MIN_COVERAGE_PERCENT)
-            {
+            if matched > 0 {
                 consider_overlap(
                     &mut best,
                     TextualOverlap {
@@ -1429,6 +1753,452 @@ fn strong_textual_overlap(query: &str, hits: &[SearchHit]) -> Option<TextualOver
     best
 }
 
+fn has_distinctive_query_signal(query: &str) -> bool {
+    !distinctive_cjk_bigrams(query).is_empty() || !latin_words(query).is_empty()
+}
+
+fn canonical_exact_reference_is_unresolved(query: &str) -> bool {
+    let Some(parsed) = parse_exact_query(query) else {
+        return false;
+    };
+    let lower = query.to_lowercase();
+    let has_natural_language = HUMAN_LANGUAGE_CUES.iter().any(|cue| lower.contains(cue));
+    !has_natural_language
+        && parsed.title.chars().count() <= 48
+        && has_legal_title_suffix(&parsed.title)
+}
+
+fn explicit_legal_title_is_unresolved(query: &str, hits: &[SearchHit]) -> bool {
+    explicit_legal_title_mentions(query).iter().any(|mention| {
+        !hits.iter().any(|hit| {
+            title_matches(&hit.document_title, mention)
+                || title_matches(&hit.title, mention)
+                || normalized_contains(&hit.document_title, mention)
+                || normalized_contains(&hit.title, mention)
+        })
+    })
+}
+
+fn article_reference_is_unresolved(query: &str, hits: &[SearchHit]) -> bool {
+    let Some(article_key) = query_article_key(query) else {
+        return false;
+    };
+    let chars: Vec<char> = query.chars().collect();
+    let has_explicit_title = !explicit_legal_title_mentions(query).is_empty()
+        || extract_title_before_article(&chars).is_some();
+    if !has_explicit_title {
+        return false;
+    }
+    !hits.iter().any(|hit| {
+        detect_article_key(&hit.title)
+            .and_then(|key| normalize_article_key(&key))
+            .is_some_and(|key| key == article_key)
+    })
+}
+
+fn query_article_key(query: &str) -> Option<String> {
+    let chars: Vec<char> = query.chars().collect();
+    for (index, character) in chars.iter().enumerate() {
+        if *character != '条' {
+            continue;
+        }
+        let mut start = index;
+        while start > 0 && is_article_numeral_char(chars[start - 1]) {
+            start -= 1;
+        }
+        if start == index {
+            continue;
+        }
+        let number: String = chars[start..index].iter().collect();
+        let Some(number) = parse_article_number(&number) else {
+            continue;
+        };
+        let mut key = number.to_string();
+        if let Some(part) = query_article_suffix(&chars, index + 1) {
+            key.push('-');
+            key.push_str(&part.to_string());
+        }
+        return Some(key);
+    }
+    None
+}
+
+fn query_article_suffix(chars: &[char], start: usize) -> Option<u32> {
+    if chars.get(start) != Some(&'之') {
+        return None;
+    }
+    let mut end = start + 1;
+    while end < chars.len() && is_article_numeral_char(chars[end]) {
+        end += 1;
+    }
+    if end == start + 1 {
+        return None;
+    }
+    let part: String = chars[start + 1..end].iter().collect();
+    parse_article_number(&part).filter(|part| *part > 0)
+}
+
+fn parse_article_number(value: &str) -> Option<u32> {
+    if value.is_empty() {
+        return None;
+    }
+    if value.chars().all(|character| character.is_ascii_digit()) {
+        return value.parse::<u32>().ok().filter(|number| *number > 0);
+    }
+    let mut total = 0_u32;
+    let mut current_digit: Option<u32> = None;
+    let mut saw_any = false;
+    for character in value.chars() {
+        let digit = match character {
+            '零' | '〇' => Some(0),
+            '一' => Some(1),
+            '二' | '两' => Some(2),
+            '三' => Some(3),
+            '四' => Some(4),
+            '五' => Some(5),
+            '六' => Some(6),
+            '七' => Some(7),
+            '八' => Some(8),
+            '九' => Some(9),
+            _ => None,
+        };
+        if let Some(digit) = digit {
+            if digit == 0 {
+                if current_digit.is_some() {
+                    return None;
+                }
+                saw_any = true;
+                continue;
+            }
+            if current_digit.is_some() {
+                return None;
+            }
+            current_digit = Some(digit);
+            saw_any = true;
+            continue;
+        }
+        let unit = match character {
+            '十' => 10,
+            '百' => 100,
+            '千' => 1000,
+            _ => return None,
+        };
+        let digit = current_digit.take().unwrap_or(1);
+        total = total.checked_add(digit.checked_mul(unit)?)?;
+        saw_any = true;
+    }
+    if let Some(digit) = current_digit {
+        total = total.checked_add(digit)?;
+    }
+    saw_any.then_some(total).filter(|number| *number > 0)
+}
+
+fn explicit_legal_title_mentions(query: &str) -> Vec<String> {
+    let chars: Vec<char> = query.chars().collect();
+    let mut mentions = Vec::new();
+    let mut index = 0;
+    while index < chars.len() {
+        if chars[index] == '《' {
+            let start = index + 1;
+            let mut end = start;
+            while end < chars.len() && chars[end] != '》' {
+                end += 1;
+            }
+            if end < chars.len() {
+                let mention = normalize_legal_title(&chars[start..end].iter().collect::<String>());
+                if valid_legal_title_mention(&mention) {
+                    push_unique(&mut mentions, mention);
+                }
+                index = end + 1;
+                continue;
+            }
+        }
+        index += 1;
+    }
+
+    let nation: Vec<char> = "中华人民共和国".chars().collect();
+    let mut index = 0;
+    while index + nation.len() <= chars.len() {
+        if chars[index..index + nation.len()] == nation {
+            if let Some(mention) = extract_title_after_nation(&chars, index) {
+                push_unique(&mut mentions, mention);
+            }
+            index += nation.len();
+        } else {
+            index += 1;
+        }
+    }
+
+    if let Some(mention) = extract_title_before_article(&chars) {
+        push_unique(&mut mentions, mention);
+    }
+    for mention in extract_short_titles_at_boundaries(&chars) {
+        push_unique(&mut mentions, mention);
+    }
+    mentions
+}
+
+fn extract_title_after_nation(chars: &[char], prefix_start: usize) -> Option<String> {
+    let mut buffer = String::new();
+    for (offset, character) in chars.iter().skip(prefix_start).take(40).enumerate() {
+        if is_cjk(*character) || character.is_ascii_alphanumeric() {
+            buffer.push(*character);
+        } else {
+            break;
+        }
+        if valid_legal_title_mention(&buffer)
+            && legal_title_boundary_at(chars, prefix_start + offset + 1)
+        {
+            return Some(normalize_legal_title(&buffer));
+        }
+    }
+    None
+}
+
+fn extract_title_before_article(chars: &[char]) -> Option<String> {
+    let mut index = 0;
+    while index < chars.len() {
+        if chars[index] != '条' {
+            index += 1;
+            continue;
+        }
+        let mut start = index;
+        while start > 0 && is_article_numeral_char(chars[start - 1]) {
+            start -= 1;
+        }
+        if start > 0 && chars[start - 1] == '第' {
+            start -= 1;
+        } else if start == index {
+            index += 1;
+            continue;
+        }
+        let mut title_start = start;
+        while title_start > 0
+            && start - title_start < 24
+            && (is_cjk(chars[title_start - 1]) || chars[title_start - 1].is_ascii_alphanumeric())
+        {
+            title_start -= 1;
+        }
+        let raw: String = chars[title_start..start].iter().collect();
+        let mention = strip_legal_context(&raw);
+        if valid_legal_title_mention(&mention) {
+            return Some(mention);
+        }
+        index += 1;
+    }
+    None
+}
+
+fn extract_short_titles_at_boundaries(chars: &[char]) -> Vec<String> {
+    let mut mentions = Vec::new();
+    for (end, character) in chars.iter().enumerate() {
+        if !is_cjk(*character) || !legal_title_boundary_at(chars, end + 1) {
+            continue;
+        }
+        let mut start = end + 1;
+        while start > 0
+            && end + 1 - start < 18
+            && (is_cjk(chars[start - 1]) || chars[start - 1].is_ascii_alphanumeric())
+        {
+            start -= 1;
+        }
+        let raw: String = chars[start..=end].iter().collect();
+        let mention = strip_legal_context(&raw);
+        if valid_legal_title_mention(&mention) {
+            push_unique(&mut mentions, mention);
+        }
+    }
+    mentions
+}
+
+fn legal_title_boundary_at(chars: &[char], index: usize) -> bool {
+    let Some(character) = chars.get(index) else {
+        return true;
+    };
+    if !is_cjk(*character) && !character.is_ascii_alphanumeric() {
+        return true;
+    }
+    let tail: String = chars.iter().skip(index).take(4).collect();
+    LEGAL_TITLE_BOUNDARIES
+        .iter()
+        .any(|boundary| tail.starts_with(boundary))
+}
+
+fn valid_legal_title_mention(value: &str) -> bool {
+    let length = value.chars().count();
+    if !(3..=48).contains(&length)
+        || matches!(
+            value,
+            "法律规定" | "相关法律" | "根据规定" | "按照规定" | "有关规定" | "条的规定"
+        )
+    {
+        return false;
+    }
+    let weak_suffix = [
+        "规定", "解释", "决定", "规则", "意见", "通知", "批复", "准则",
+    ]
+    .iter()
+    .any(|suffix| value.ends_with(suffix));
+    if weak_suffix
+        && ![
+            "中华人民共和国",
+            "最高人民法院",
+            "最高人民检察院",
+            "国务院",
+            "委员会",
+            "人民政府",
+        ]
+        .iter()
+        .any(|authority| value.contains(authority))
+    {
+        return false;
+    }
+    has_legal_title_suffix(value)
+}
+
+fn has_legal_title_suffix(value: &str) -> bool {
+    LEGAL_TITLE_SUFFIXES
+        .iter()
+        .any(|suffix| value.ends_with(suffix))
+}
+
+fn strip_legal_context(value: &str) -> String {
+    let normalized = normalize_legal_title(value);
+    let mut candidate = normalized.as_str();
+    for marker in [
+        "需要知道",
+        "想了解",
+        "请问",
+        "查询",
+        "查一下",
+        "根据",
+        "依据",
+        "按照",
+        "依照",
+        "关于",
+        "对于",
+        "知道",
+        "了解",
+        "这个",
+        "那个",
+        "适用于",
+        "适用",
+    ] {
+        if let Some(position) = candidate.rfind(marker) {
+            candidate = &candidate[position + marker.len()..];
+        }
+    }
+    if let Some(stripped) = candidate.strip_prefix("我国") {
+        candidate = stripped;
+    }
+    normalize_legal_title(candidate)
+}
+
+fn normalize_legal_title(value: &str) -> String {
+    value
+        .chars()
+        .filter(|character| is_cjk(*character) || character.is_ascii_alphanumeric())
+        .flat_map(char::to_lowercase)
+        .collect()
+}
+
+fn normalized_contains(haystack: &str, needle: &str) -> bool {
+    let normalized = normalize_legal_title(haystack);
+    !needle.is_empty() && normalized.contains(needle)
+}
+
+fn push_unique(values: &mut Vec<String>, value: String) {
+    if !values.contains(&value) {
+        values.push(value);
+    }
+}
+
+fn is_article_numeral_char(character: char) -> bool {
+    character.is_ascii_digit()
+        || matches!(
+            character,
+            '零' | '〇'
+                | '一'
+                | '二'
+                | '两'
+                | '三'
+                | '四'
+                | '五'
+                | '六'
+                | '七'
+                | '八'
+                | '九'
+                | '十'
+                | '百'
+                | '千'
+        )
+}
+
+fn jurisdiction_evidence_is_missing(query: &str, hits: &[SearchHit]) -> bool {
+    let lower_query = query.to_lowercase();
+    let query_words = latin_words(query);
+    let hinted: Vec<&str> = FOREIGN_JURISDICTION_GROUPS
+        .iter()
+        .filter(|(_, aliases)| {
+            aliases.iter().any(|alias| {
+                if alias.is_ascii() {
+                    if alias.contains(' ') {
+                        lower_query.contains(alias)
+                    } else {
+                        query_words.contains(*alias)
+                    }
+                } else {
+                    lower_query.contains(alias)
+                }
+            })
+        })
+        .map(|(code, _)| *code)
+        .collect();
+    if hinted.is_empty() {
+        return false;
+    }
+    hinted.iter().any(|code| {
+        let aliases = FOREIGN_JURISDICTION_GROUPS
+            .iter()
+            .find(|(candidate, _)| candidate == code)
+            .map_or(&[][..], |(_, aliases)| *aliases);
+        !hits
+            .iter()
+            .any(|hit| jurisdiction_hit_matches(hit, code, aliases))
+    })
+}
+
+fn jurisdiction_hit_matches(hit: &SearchHit, code: &str, aliases: &[&str]) -> bool {
+    let metadata_matches = hit
+        .jurisdiction
+        .as_deref()
+        .is_some_and(|jurisdiction| jurisdiction.eq_ignore_ascii_case(code))
+        || hit.tags.iter().any(|tag| tag.eq_ignore_ascii_case(code));
+    if metadata_matches {
+        return true;
+    }
+    let text = format!(
+        "{} {} {} {}",
+        hit.document_title,
+        hit.title,
+        hit.excerpt,
+        hit.jurisdiction.as_deref().unwrap_or_default()
+    )
+    .to_lowercase();
+    aliases.iter().any(|alias| text.contains(alias))
+}
+
+fn polarity_evidence_mismatches(query: &str, hits: &[SearchHit]) -> bool {
+    let query_has_cue = POLARITY_CUES.iter().any(|cue| query.contains(cue));
+    if !query_has_cue {
+        return false;
+    }
+    !hits.iter().any(|hit| {
+        let text = format!("{} {} {}", hit.document_title, hit.title, hit.excerpt);
+        POLARITY_CUES.iter().any(|cue| text.contains(cue))
+    })
+}
+
 fn matched_cjk_bigram_runs(
     query: &str,
     query_bigrams: &HashSet<String>,
@@ -1436,7 +2206,8 @@ fn matched_cjk_bigram_runs(
 ) -> usize {
     let mut runs = 0;
     let mut current = Vec::new();
-    for character in query.chars().chain(std::iter::once(' ')) {
+    let sanitized = strip_generic_legal_phrases(query);
+    for character in sanitized.chars().chain(std::iter::once(' ')) {
         if is_cjk(character) {
             current.push(character);
             continue;
@@ -1467,11 +2238,19 @@ fn consider_overlap(best: &mut Option<TextualOverlap>, candidate: TextualOverlap
 }
 
 fn distinctive_cjk_bigrams(value: &str) -> HashSet<String> {
-    cjk_bigrams(value, true)
+    cjk_bigrams(&strip_generic_legal_phrases(value), true)
 }
 
 fn all_cjk_bigrams(value: &str) -> HashSet<String> {
     cjk_bigrams(value, false)
+}
+
+fn strip_generic_legal_phrases(value: &str) -> String {
+    let mut sanitized = value.to_owned();
+    for phrase in GENERIC_LEGAL_BIGRAMS {
+        sanitized = sanitized.replace(phrase, " ");
+    }
+    sanitized
 }
 
 fn cjk_bigrams(value: &str, distinctive_only: bool) -> HashSet<String> {
@@ -1529,29 +2308,53 @@ fn is_cjk(character: char) -> bool {
 }
 
 fn push_evidence_notice(notices: &mut Vec<String>, decision: &EvidenceDecision) {
+    let overlap = || {
+        decision.overlap.unwrap_or(TextualOverlap {
+            kind: OverlapKind::CjkBigrams,
+            matched: 0,
+            total: 0,
+            runs: 0,
+        })
+    };
+    let format_overlap = |value: TextualOverlap| {
+        format!(
+            "matched {} of {} {} in {} distinct runs",
+            value.matched,
+            value.total,
+            value.kind.label(),
+            value.runs
+        )
+    };
     let notice = match decision.reason {
-        EvidenceReason::ExactMatch | EvidenceReason::LexicalMatch => return,
-        EvidenceReason::DenseSemanticMatch => format!(
-            "evidence sufficient: calibrated dense semantic match accepted \
-             (nearest-neighbour cosine similarity {:.4} >= threshold {:.4})",
-            decision.dense_anchor_similarity.unwrap_or_default(),
-            decision.threshold.unwrap_or_default()
+        EvidenceReason::ExactMatch => return,
+        EvidenceReason::LexicalMatch => format!(
+            "evidence sufficient: deterministic lexical/textual evidence accepted ({})",
+            format_overlap(overlap())
         ),
-        EvidenceReason::StrongTextualOverlap => {
-            let overlap = decision.overlap.unwrap_or(TextualOverlap {
-                kind: OverlapKind::CjkBigrams,
-                matched: 0,
-                total: 0,
-                runs: 0,
-            });
-            format!(
-                "evidence sufficient: strong textual overlap accepted (matched {} of {} {} in {} distinct runs)",
-                overlap.matched,
-                overlap.total,
-                overlap.kind.label(),
-                overlap.runs
+        EvidenceReason::DenseSemanticMatch => format!(
+            "evidence sufficient: calibrated dense semantic match accepted above the \
+             semantic-only margin \
+             (nearest-neighbour cosine similarity {:.4} >= threshold {:.4} + {:.2})",
+            decision.dense_anchor_similarity.unwrap_or_default(),
+            decision.threshold.unwrap_or_default(),
+            DENSE_SEMANTIC_ONLY_MARGIN
+        ),
+        EvidenceReason::DenseAndTextualMatch => format!(
+            "evidence sufficient: calibrated dense match supported by textual overlap \
+             (cosine {:.4} >= threshold {:.4}; {})",
+            decision.dense_anchor_similarity.unwrap_or_default(),
+            decision.threshold.unwrap_or_default(),
+            format_overlap(overlap())
+        ),
+        EvidenceReason::StrongTextualOverlap => format!(
+            "evidence sufficient: strong deterministic textual evidence accepted despite \
+             low dense similarity ({}; dense cosine {})",
+            format_overlap(overlap()),
+            decision.dense_anchor_similarity.map_or_else(
+                || "unavailable".into(),
+                |similarity| format!("{similarity:.4}")
             )
-        }
+        ),
         EvidenceReason::NoCandidates => {
             "insufficient evidence: no candidate matched exact, lexical, or calibrated dense rules"
                 .into()
@@ -1570,6 +2373,40 @@ fn push_evidence_notice(notices: &mut Vec<String>, decision: &EvidenceDecision) 
             ),
             decision.threshold.unwrap_or_default()
         ),
+        EvidenceReason::DenseNeedsTextualSupport => format!(
+            "insufficient evidence: calibrated dense similarity {:.4} meets baseline threshold \
+             {:.4} but needs strong textual support for admission (matched {} of {} {})",
+            decision.dense_anchor_similarity.unwrap_or_default(),
+            decision.threshold.unwrap_or_default(),
+            overlap().matched,
+            overlap().total,
+            overlap().kind.label()
+        ),
+        EvidenceReason::LexicalBelowThreshold => {
+            "insufficient evidence: lexical-only or uncalibrated retrieval lacks strong \
+             deterministic textual support"
+                .into()
+        }
+        EvidenceReason::UnresolvedLegalReference => {
+            "insufficient evidence: query names a specific legal instrument or article that \
+             retrieved evidence does not match"
+                .into()
+        }
+        EvidenceReason::GenericQuery => {
+            "insufficient evidence: query contains no distinctive legal terms after generic \
+             question and legal vocabulary is removed"
+                .into()
+        }
+        EvidenceReason::JurisdictionMismatch => {
+            "insufficient evidence: query names a jurisdiction that retrieved evidence does \
+             not support"
+                .into()
+        }
+        EvidenceReason::PolarityMismatch => {
+            "insufficient evidence: query negation or exception cues are absent from the \
+             candidate and semantic similarity is not high confidence"
+                .into()
+        }
     };
     if !notices.iter().any(|existing| existing == &notice) {
         notices.push(notice);
@@ -2164,18 +3001,29 @@ mod tests {
     }
 
     #[test]
-    fn evidence_assessment_prefers_exact_and_lexical_then_calibrated_dense() {
-        let exact = assess_evidence(&[evidence_hit(true, None, None, None)], Some(0.7));
+    fn evidence_assessment_uses_exact_then_layered_calibrated_signals() {
+        let exact = assess_evidence(
+            "劳动合同解除",
+            &[evidence_hit(true, None, None, None)],
+            Some(0.7),
+            None,
+        );
         assert_eq!(exact.status, EvidenceStatus::Sufficient);
         assert_eq!(exact.reason, EvidenceReason::ExactMatch);
 
-        let lexical = assess_evidence(&[evidence_hit(false, Some(1), Some(1), Some(0.1))], None);
+        let mut lexical_hit = evidence_hit(false, Some(1), None, None);
+        lexical_hit.title = "劳动合同解除".into();
+        lexical_hit.excerpt = "劳动合同解除".into();
+        let lexical = assess_evidence("劳动合同解除", &[lexical_hit.clone()], None, None);
         assert_eq!(lexical.status, EvidenceStatus::Sufficient);
         assert_eq!(lexical.reason, EvidenceReason::LexicalMatch);
+        assert!(lexical.overlap.is_some_and(TextualOverlap::is_very_strong));
 
         let calibrated_lexical = assess_evidence(
+            "劳动合同解除",
             &[evidence_hit(false, Some(1), Some(1), Some(0.1))],
             Some(0.7),
+            Some(0.1),
         );
         assert_eq!(calibrated_lexical.status, EvidenceStatus::Insufficient);
         assert_eq!(
@@ -2183,19 +3031,55 @@ mod tests {
             EvidenceReason::DenseBelowThreshold
         );
 
-        let dense = assess_evidence(&[evidence_hit(false, None, Some(1), Some(0.72))], Some(0.7));
+        let dense = assess_evidence(
+            "quantum zebra satellite",
+            &[evidence_hit(false, None, Some(1), Some(0.82))],
+            Some(0.7),
+            Some(0.82),
+        );
         assert_eq!(dense.status, EvidenceStatus::Sufficient);
         assert_eq!(dense.reason, EvidenceReason::DenseSemanticMatch);
 
-        let weak = assess_evidence(&[evidence_hit(false, None, Some(1), Some(0.69))], Some(0.7));
+        let unsupported = assess_evidence(
+            "quantum zebra satellite",
+            &[evidence_hit(false, None, Some(1), Some(0.72))],
+            Some(0.7),
+            Some(0.72),
+        );
+        assert_eq!(unsupported.status, EvidenceStatus::Insufficient);
+        assert_eq!(unsupported.reason, EvidenceReason::DenseNeedsTextualSupport);
+
+        let mut supported_hit = evidence_hit(false, None, Some(1), Some(0.72));
+        supported_hit.title = "Quantum zebra satellite arbitration record".into();
+        supported_hit.excerpt = supported_hit.title.clone();
+        let supported = assess_evidence(
+            "quantum zebra satellite",
+            &[supported_hit],
+            Some(0.7),
+            Some(0.72),
+        );
+        assert_eq!(supported.status, EvidenceStatus::Sufficient);
+        assert_eq!(supported.reason, EvidenceReason::DenseAndTextualMatch);
+
+        let weak = assess_evidence(
+            "quantum zebra satellite",
+            &[evidence_hit(false, None, Some(1), Some(0.69))],
+            Some(0.7),
+            Some(0.69),
+        );
         assert_eq!(weak.status, EvidenceStatus::Insufficient);
         assert_eq!(weak.reason, EvidenceReason::DenseBelowThreshold);
 
-        let uncalibrated = assess_evidence(&[evidence_hit(false, None, Some(1), Some(0.95))], None);
+        let uncalibrated = assess_evidence(
+            "quantum zebra satellite",
+            &[evidence_hit(false, None, Some(1), Some(0.95))],
+            None,
+            Some(0.95),
+        );
         assert_eq!(uncalibrated.status, EvidenceStatus::Insufficient);
         assert_eq!(uncalibrated.reason, EvidenceReason::DenseUncalibrated);
 
-        let empty = assess_evidence(&[], None);
+        let empty = assess_evidence("quantum zebra satellite", &[], None, None);
         assert_eq!(empty.status, EvidenceStatus::Insufficient);
         assert_eq!(empty.reason, EvidenceReason::NoCandidates);
     }
@@ -2239,13 +3123,13 @@ mod tests {
 
     #[test]
     fn calibrated_dense_failure_can_use_strong_textual_evidence() {
-        let mut hit = evidence_hit(false, None, Some(1), Some(0.42));
+        let mut hit = evidence_hit(false, None, Some(1), Some(0.58));
         hit.title = "演示裁判理由认为，通知义务是否履行应结合送达记录和合理准备时间判断。".into();
         hit.excerpt = "通知义务是否履行应结合送达记录和合理准备时间判断。".into();
         let decision = assess_evidence_with_anchor(
             &[hit],
             Some(0.605),
-            Some(0.42),
+            Some(0.58),
             "公司说已经通知了但没有送达凭据怎么办",
         );
         assert_eq!(decision.status, EvidenceStatus::Sufficient);
@@ -2263,7 +3147,156 @@ mod tests {
         );
         assert_eq!(rejected.status, EvidenceStatus::Insufficient);
         assert_eq!(rejected.reason, EvidenceReason::DenseBelowThreshold);
-        assert!(rejected.overlap.is_none());
+        assert!(!rejected.overlap.is_some_and(TextualOverlap::is_strong));
+    }
+
+    #[test]
+    fn explicit_legal_references_and_fabricated_instruments_fail_closed() {
+        let mut hit = evidence_hit(false, None, Some(1), Some(0.96));
+        hit.document_title = "中华人民共和国民法典".into();
+        hit.title = "第五百七十七条 当事人一方不履行合同义务，应当承担继续履行等违约责任。".into();
+        hit.excerpt = hit.title.clone();
+
+        for query in [
+            "中华人民共和国星际航行税法第3条",
+            "民法典第999条",
+            "民法典第999条是什么",
+            "《中华人民共和国星际航行税法》有哪些规定",
+        ] {
+            let decision =
+                assess_evidence_with_anchor(&[hit.clone()], Some(0.605), Some(0.96), query);
+            assert_eq!(decision.status, EvidenceStatus::Insufficient, "{query}");
+            assert_eq!(
+                decision.reason,
+                EvidenceReason::UnresolvedLegalReference,
+                "{query}"
+            );
+        }
+
+        assert_eq!(
+            assess_evidence_with_anchor(
+                &[hit.clone()],
+                Some(0.605),
+                Some(0.96),
+                "民法典第五百七十七条是什么"
+            )
+            .status,
+            EvidenceStatus::Sufficient
+        );
+        assert_eq!(
+            assess_evidence_with_anchor(
+                &[hit.clone()],
+                Some(0.605),
+                Some(0.96),
+                "民法典第577条是什么"
+            )
+            .status,
+            EvidenceStatus::Sufficient
+        );
+
+        let mut employment = hit;
+        employment.document_title = "中华人民共和国劳动合同法".into();
+        employment.title = "劳动者提前三十日以书面形式通知用人单位，可以解除劳动合同。".into();
+        employment.excerpt = employment.title.clone();
+        let natural = assess_evidence_with_anchor(
+            &[employment],
+            Some(0.605),
+            Some(0.82),
+            "劳动合同法怎么规定解除劳动合同",
+        );
+        assert_eq!(natural.status, EvidenceStatus::Sufficient);
+    }
+
+    #[test]
+    fn generic_and_jurisdiction_mismatch_queries_fail_closed_at_any_dense_score() {
+        let mut domestic = evidence_hit(false, None, Some(1), Some(0.96));
+        domestic.document_title = "中华人民共和国民法典".into();
+        domestic.title = "当事人申请登记，应当提交法律、行政法规规定的材料。".into();
+        domestic.excerpt = domestic.title.clone();
+
+        for query in ["法律规定怎么办", "what does the law say"] {
+            let decision =
+                assess_evidence_with_anchor(&[domestic.clone()], Some(0.605), Some(0.96), query);
+            assert_eq!(decision.status, EvidenceStatus::Insufficient, "{query}");
+            assert_eq!(decision.reason, EvidenceReason::GenericQuery, "{query}");
+        }
+        assert_eq!(
+            assess_evidence_with_anchor(
+                &[domestic.clone()],
+                Some(0.605),
+                Some(0.96),
+                "书面通知的规定"
+            )
+            .status,
+            EvidenceStatus::Sufficient
+        );
+
+        let jurisdiction = assess_evidence_with_anchor(
+            &[domestic],
+            Some(0.605),
+            Some(0.96),
+            "加州离婚冷静期是多少天",
+        );
+        assert_eq!(jurisdiction.status, EvidenceStatus::Insufficient);
+        assert_eq!(jurisdiction.reason, EvidenceReason::JurisdictionMismatch);
+
+        let mut foreign = evidence_hit(false, None, Some(1), Some(0.82));
+        foreign.document_title = "California Family Code (synthetic)".into();
+        foreign.title = "California notice period synthetic provision".into();
+        foreign.excerpt = foreign.title.clone();
+        foreign.jurisdiction = Some("us".into());
+        foreign.tags = vec!["us".into(), "California".into()];
+        let matched = assess_evidence_with_anchor(
+            &[foreign],
+            Some(0.605),
+            Some(0.82),
+            "California notice period",
+        );
+        assert_eq!(matched.status, EvidenceStatus::Sufficient);
+    }
+
+    #[test]
+    fn exception_cues_need_matching_evidence_unless_dense_signal_is_high_confidence() {
+        let mut hit = evidence_hit(false, None, Some(1), Some(0.65));
+        hit.title = "合同通知记录".into();
+        hit.excerpt = "合同通知记录".into();
+        let query = "未经通知解除劳动合同除外吗";
+        let mismatch = assess_evidence_with_anchor(&[hit.clone()], Some(0.605), Some(0.65), query);
+        assert_eq!(mismatch.status, EvidenceStatus::Insufficient);
+        assert_eq!(mismatch.reason, EvidenceReason::PolarityMismatch);
+
+        let mut aligned = hit;
+        aligned.title = "未经通知不得解除劳动合同，合同通知应当送达".into();
+        aligned.excerpt = aligned.title.clone();
+        let accepted =
+            assess_evidence_with_anchor(&[aligned.clone()], Some(0.605), Some(0.65), query);
+        assert_eq!(accepted.status, EvidenceStatus::Sufficient);
+
+        let high_confidence =
+            assess_evidence_with_anchor(&[aligned], Some(0.605), Some(0.75), query);
+        assert_eq!(high_confidence.status, EvidenceStatus::Sufficient);
+        assert_eq!(high_confidence.reason, EvidenceReason::DenseSemanticMatch);
+    }
+
+    #[test]
+    fn lexical_only_and_uncalibrated_paths_need_distinctive_evidence() {
+        let weak = assess_evidence(
+            "劳动合同解除",
+            &[evidence_hit(false, Some(1), None, None)],
+            None,
+            None,
+        );
+        assert_eq!(weak.status, EvidenceStatus::Insufficient);
+        assert_eq!(weak.reason, EvidenceReason::LexicalBelowThreshold);
+
+        let dense_only = assess_evidence(
+            "quantum zebra satellite",
+            &[evidence_hit(false, None, Some(1), Some(0.95))],
+            None,
+            Some(0.95),
+        );
+        assert_eq!(dense_only.status, EvidenceStatus::Insufficient);
+        assert_eq!(dense_only.reason, EvidenceReason::DenseUncalibrated);
     }
 
     #[tokio::test]
