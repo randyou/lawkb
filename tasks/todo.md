@@ -7,11 +7,11 @@ Spec: [最小个人法律知识库架构设计 v0.2](../docs/architecture/minima
 
 ## Audit Snapshot — 2026-12-19
 
-审计基线：`main` / `65b8595`（包含第十四波大规模真实 holdout、稳态基准、三平台 release artifact 与 timeout 修复）。  
+审计基线：`main` / `a34d556`（包含第十五波下载件验收、release-profile BGE 基准、Windows release CLI 烟测与拒答策略 v2 独立冻结 holdout）。
 状态图例：`[x]` 当前 v0.1 基线完成；`[~]` 部分完成；`[ ]` 尚未开始。  
 此矩阵是任务总体状态；下面卡片中原始验收复选框用于记录完整验收细节，不替代本审计结论。
 
-### 累计新增证据（截至第十四波，2026-12-19）
+### 累计新增证据（截至第十五波，2026-12-19）
 
 - **故障验收**：新增 6 个真实子进程/崩溃/租约场景，`lawkb-engine` 39 个测试通过；见 `reports/acceptance/fault-acceptance.md`。
 - **语料导入**：新增 `lawkb import-corpus`，可选导入用户本地 `china-laws` Markdown/frontmatter 树并整批只发布一次索引；未打包上游法规全文，并记录上游两层授权边界；见 `docs/china-laws-corpus-import.md`。
@@ -32,8 +32,11 @@ Spec: [最小个人法律知识库架构设计 v0.2](../docs/architecture/minima
 - **更大真实 frozen holdout**：新增 10 部独立有效法律、2293 块、35 查询（25 可回答、10 无答案/对抗）；hash MRR `0.846667`、Hit@5 `0.96`、安全拒绝 `2/10`；BGE MRR `0.853333`、Hit@5 `1.0`、可回答 sufficient `25/25`、安全拒绝 `5/10`、过滤违规 `0`。BGE 不再全面胜出且仍有 5 个假阳性，拒答门槛明确未关闭；见 `reports/eval/china-laws-large-holdout-summary.md`。
 - **长驻 worker BGE 性能**：5 法/465 块、16 查询 ×10、2 轮 warmup 共 160 样本；open+spawn 约1.33s、冷索引17.16s、首查333ms、warm P50 `239ms`、P95 `366ms`、P99 `422ms`，workspace/index 约6.45/1.47MB。仍为 Windows debug worker 的桌面近似，不是 release profile、GPUI 端到端或三平台 P95；见 `reports/acceptance/desktop-steady-bge.md`。
 - **三平台 Release artifact workflow**：首次 dispatch 暴露 Windows/macOS 超过60分钟上限；将 timeout 提高到180分钟后复验 run `50423495796` 全绿：Linux `3m39s`（暖缓存）、Windows `68m04s`、macOS `83m12s`，分别产出约220.1/189.3/186.0MiB unsigned release artifact（含 archive、SHA-256 sidecar 与 manifest）。尚无证书签名/公证或安装器；见 `reports/acceptance/release-artifacts-ci-smoke.md`。
+- **下载件完整性与 Windows release CLI 烟测**：使用新增 `tools/verify_release_artifact.py` 重新验收 run `50423495796` 的三个真实 GitHub Actions 下载件；outer API digest/size、inner `.sha256`、上传 manifest 与包内 manifest 字节一致性、全部声明文件哈希、archive 路径/链接/加密成员和无未声明模型检查均通过。三包里 Linux/Windows 为 x86_64、macOS 为 arm64，各含 8 个文件且未带 BGE/ORT/GGUF；Windows 解压后的 release `lawkb-cli.exe` + 邻接 worker 完成 init、导入索引、检索、备份、恢复、重建和再次检索 7 步真实烟测。Linux/macOS 仅做结构/哈希验证，三包仍未签名/公证；见 `reports/acceptance/ci-release-artifact-acceptance.md`。
+- **Release-profile BGE 常驻 worker**：在 Windows x86_64 上构建 release worker/example，三次独立冷工作区、每次 5 法/465 块/160 warm samples；三次中位 P50 `116.328ms`、P95 `314.224ms`、P99 `441.241ms`，P95 范围 `237.680–479.362ms`，cold index 中位 `19.238s`。相较 debug 基线中位 P50 降约 51%、P95 降约 14%，但 P99 高约 5% 且尾部随主机活动波动；报告没有把最佳一轮当保证。仍是一台 Windows 主机、5 法小集、CLI/应用门面近似，不含 GPUI 渲染、RAM 或三平台 P95；见 `reports/acceptance/desktop-steady-bge-release.md`。
+- **拒答策略 v2 与新独立冻结 holdout**：只在 tuning/development 与新增对抗开发探针上设计分层证据门：未解析法名/条号、纯泛词、辖区和极性冲突先 fail-closed；校准 dense 高置信可放行，边界 dense 需强文本支持，lexical-only/未校准路径需确定性显著文本证据。规则冻结后新取 12 部与旧 5/10 法不重叠的有效国家法律、1416 块、36 查询（24 可回答、12 对抗/无答案）并只运行一次：Hash `24/24` 可回答 sufficient、`12/12` 安全拒绝、MRR `0.861111`、Hit@5 `0.958333`；BGE `24/24`、`12/12`、MRR `0.888889`、Hit@5 `1.0`、过滤违规 `0`。安全拒绝继续保留候选供人工检查而阻断生成，strict empty 仍为 `0/12`；旧十法 holdout 的 v1 失败只作历史动机，未用于调参或重跑；见 `reports/eval/china-laws-refusal-v2-holdout-summary.md`。
 
-本波没有把任何部分完成节点整体上调为完成：正式语义模型、文档解析、真实法律语料质量/性能、跨平台原生发行和签名仍未闭合。
+本波没有把任何部分完成节点整体上调为完成：拒答证据门槛和 Windows release 性能已显著加强，但文档布局/OCR、代表性语料与法律专家评审、三平台 release P95、干净环境/桌面启动、签名公证和安装器仍未闭合。下一优先项转为签名/安装与 clean-machine 验收、三平台 BGE release 实测，以及内嵌模型目标矩阵。
 
 ### 已完成：31 / 38
 
@@ -75,12 +78,12 @@ Spec: [最小个人法律知识库架构设计 v0.2](../docs/architecture/minima
 
 | ID | 已有 | 尚缺 |
 |---|---|---|
-| VAL-03 | hashing baseline、BGE 中文 MIT 模型包、fastembed/ORT、真实 worker 烟测、五法 16 查询与十法 35 查询两套 independent frozen holdout 已验证 | 具有统计代表性的更大 frozen 法律集与更丰富对抗负例、布局/OCR、三平台资源包与最终发行许可清单 |
+| VAL-03 | hashing baseline、BGE 中文 MIT 模型包、fastembed/ORT、真实 worker 烟测、五法/十法/拒答 v2 十二法多套 holdout、开发与独立冻结拒答证据已验证 | 具有统计代表性的更大 frozen 法律集与法律专家评审、布局/OCR、三平台模型资源包与最终发行许可清单 |
 | ING-02 | plain text/Markdown 层级解析；worker 内 DOCX/HTML/PDF 文本层提取、表格文本、原字节保留与解压安全边界已验证 | OCR/复杂 PDF 布局、完整父子结构、桌面文件选择、人工修正 UI |
-| ING-03 | 256 维 hashing fallback；真实 BGE worker 批量嵌入、模型指纹、取消/失败处理、不匹配降级、两套真实 holdout 与长驻 worker warm P95 `366ms` 已验证 | 代表性验收规模、release/三平台热态 P95、完整 GPUI 端到端与 runtime 打包验收 |
+| ING-03 | 256 维 hashing fallback；真实 BGE worker 批量嵌入、模型指纹、取消/失败处理、不匹配降级、多套真实 holdout；debug warm P95 `366ms`，Windows release 三次中位 P50/P95/P99 `116/314/441ms` 已验证 | 代表性验收规模、三平台 release 热态 P50/P95/P99、完整 GPUI 端到端与运行时模型包验收 |
 | EMB-01 | 默认关闭的 feature、generate 协议/manifest、取消与 16 个 worker 测试；Windows GNU 特性编译/clippy/真实 GGUF 流式烟测已通过 | MSVC/macOS/Linux 原生验证、通用 chat template、发布包体与取消/崩溃跨平台矩阵；默认发行仍不启用 |
-| REL-01 | 三平台核心 CI/原生 GPUI build/跨平台 package smoke 全部通过；release-packages 在180分钟 timeout 下完成三平台真实 release artifact 构建与上传（run `50423495796`） | 真实证书签名/公证、MSI/NSIS/`.app`/Linux installer、自动更新、clean-machine 桌面启动验收与最终资源许可清单 |
-| REL-02 | 单元/协议/备份/隐私/故障测试通过；两套真实 frozen holdout 已归档；长驻 BGE warm P95 `366ms`；十法 35 查询 BGE answerable `25/25` 但 safe refusal 仅 `5/10` | 更强的对抗拒答规则、统计代表性更大的 frozen 法律集、release profile/完整 GPUI 与三平台 P95、断电/文件系统故障与最终归档；strict empty 仍为 `0/10` |
+| REL-01 | 三平台核心 CI/原生 GPUI build/跨平台 package smoke 通过；三平台真实 release artifact 构建上传并完成下载后 outer/inner hash、manifest、安全归档与未声明模型验收；Windows release CLI+邻接 worker 7 步烟测通过 | 真实证书签名/公证、MSI/NSIS/`.app`/Linux installer、自动更新、Linux/macOS clean-machine 真实启动与最终资源许可清单 |
+| REL-02 | 单元/协议/备份/隐私/故障测试通过；拒答 v2 新独立冻结集 BGE/Hash 均 answerable `24/24`、safe refusal `12/12`；Windows release 三次中位 warm P50/P95 `116/314ms` 且 fingerprint/结果计数一致 | 统计代表性更大的 frozen 法律集与法律专家评审、完整 GPUI 与三平台 release P95/RAM、断电/文件系统与 clean-machine 故障矩阵、最终归档；strict empty 为 `0/12`（safe refusal 才阻断生成） |
 | REL-03 | 用户指南、限制与回退手册、发行检查清单已落地 | 最终模型/三平台证据填入后的正式 v0.1 Release Notes 与签名发行 |
 
 ### 尚未开始：0 / 38
