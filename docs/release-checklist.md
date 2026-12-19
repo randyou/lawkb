@@ -74,6 +74,11 @@ Git. They must be versioned and checksummed as release inputs.
 - Confirm the installed CLI can locate `lawkb-worker` through an adjacent
   binary or `LAWKB_WORKER_BIN`.
 - Scan licenses, produce an SBOM, and sign binaries and the installer.
+- Build the Windows per-user NSIS installer from the verified portable
+  package with `scripts/build-windows-installer.ps1`; validate silent install,
+  installed payload verification, shortcuts, uninstall preservation, desktop
+  startup, and single-instance activation. Self-signing is acceptable only for
+  local acceptance.
 
 The repository currently has no MSI/NSIS installer, auto-updater, signing key,
 or provisioned notarization credentials. Both packaging frontends produce
