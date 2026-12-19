@@ -83,3 +83,8 @@ holdout; this set would then become a post-change regression.
 - Eight laws and forty queries are smoke/acceptance sized.
 - Latency is cold CLI subprocess latency including model startup.
 - Text and model weights remain external to Git.
+- The older 12-law refusal-v2 holdout was not rerun for this report: files
+  from the newly cloned upstream revision did not have the raw byte hashes
+  pinned by that old manifest, and substituting different bytes would invalidate
+  its acceptance checksum. It remains a historical observed set, not evidence
+  for the changed ranking rule.
