@@ -35,6 +35,8 @@ pub struct Presenter {
     pub maintenance: Option<MaintenanceSnapshot>,
     pub last_recovery: Option<RecoveryReport>,
     pub last_cleanup: Option<CleanupReport>,
+    pub last_backup: Option<String>,
+    pub last_restore: Option<String>,
 }
 
 impl Presenter {
@@ -116,6 +118,55 @@ impl Presenter {
                 } else {
                     "Document imported and indexed".into()
                 };
+            }
+            WorkerEvent::BackupCreated {
+                backup_dir,
+                database_sha256,
+                database_size,
+                object_count,
+            } => {
+                self.phase = Some(Phase::Ready);
+                self.error = None;
+                self.status = "Backup created".into();
+                self.last_backup = Some(format!(
+                    "Backup created: {} · database {} bytes · {} objects · SHA-256 {}",
+                    backup_dir.display(),
+                    database_size,
+                    object_count,
+                    database_sha256
+                ));
+            }
+            WorkerEvent::Restored {
+                backup_dir,
+                restored_dir,
+                objects_restored,
+                generation,
+                embedding_pack,
+                embedding_identity,
+                maintenance,
+            } => {
+                self.phase = Some(Phase::Ready);
+                self.error = None;
+                self.status = format!("Backup restored and index rebuilt: {generation}");
+                self.last_restore = Some(format!(
+                    "Restored {} objects from {} into {} · generation {} · embedding {}",
+                    objects_restored,
+                    backup_dir.display(),
+                    restored_dir.display(),
+                    generation,
+                    embedding_identity
+                ));
+                self.embedding_pack = embedding_pack.map(|path| path.display().to_string());
+                self.embedding_identity = Some(embedding_identity);
+                self.embedding_needs_rebuild = false;
+                self.maintenance = maintenance;
+                self.search = None;
+                self.selected_block = None;
+                self.selected_notes.clear();
+                self.review_notes.clear();
+                self.answer_draft.clear();
+                self.answer_outcome = None;
+                self.answer_streaming = false;
             }
             WorkerEvent::Indexed {
                 generation,
@@ -294,6 +345,54 @@ mod tests {
         AnchorStatus, AnswerEvidence, BlockRevisionId, EvidenceStatus, LegalVersionId, Note,
         NoteId, NoteRevisionId, NoteTarget, RetrievalMode, SourceKind, StoredBlock,
     };
+
+    #[test]
+    fn backup_and_restore_events_publish_summaries_and_switch_embedding_state() {
+        let mut presenter = Presenter::default();
+        presenter.apply(WorkerEvent::BackupCreated {
+            backup_dir: "backup".into(),
+            database_sha256: "a".repeat(64),
+            database_size: 1234,
+            object_count: 2,
+        });
+        let backup = presenter.last_backup.as_deref().unwrap();
+        assert!(backup.contains("1234 bytes"));
+        assert!(backup.contains("2 objects"));
+        assert!(backup.contains(&"a".repeat(64)));
+        assert_eq!(presenter.status, "Backup created");
+
+        presenter.apply(WorkerEvent::Search {
+            request_id: 0,
+            outcome: SearchOutcome {
+                mode: RetrievalMode::Hybrid,
+                generation_id: None,
+                hits: Vec::new(),
+                evidence_status: EvidenceStatus::Sufficient,
+                pending_index: 0,
+                notices: Vec::new(),
+            },
+        });
+        presenter.apply(WorkerEvent::Restored {
+            backup_dir: "backup".into(),
+            restored_dir: "restored".into(),
+            objects_restored: 2,
+            generation: "00000000-0000-0000-0000-000000000001".parse().unwrap(),
+            embedding_pack: None,
+            embedding_identity: "local-hash-char-ngram-v1:256".into(),
+            maintenance: None,
+        });
+        let restore = presenter.last_restore.as_deref().unwrap();
+        assert!(restore.contains("2 objects"));
+        assert!(restore.contains("restored"));
+        assert!(restore.contains("00000000-0000-0000-0000-000000000001"));
+        assert_eq!(
+            presenter.embedding_identity.as_deref(),
+            Some("local-hash-char-ngram-v1:256")
+        );
+        assert!(presenter.search.is_none());
+        assert!(!presenter.embedding_needs_rebuild);
+        assert!(presenter.status.contains("restored and index rebuilt"));
+    }
 
     #[test]
     fn stale_search_results_and_errors_are_ignored() {

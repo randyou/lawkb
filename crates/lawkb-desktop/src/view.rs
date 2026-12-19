@@ -1,4 +1,5 @@
-use std::path::PathBuf;
+use std::fs;
+use std::path::{Path, PathBuf};
 
 use gpui_kit::component::{
     ActiveTheme,
@@ -10,8 +11,8 @@ use gpui_kit::component::{
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
     AppContext as _, Context, Entity, FontWeight, InteractiveElement as _, IntoElement,
-    ParentElement as _, Render, StatefulInteractiveElement as _, Styled as _, Task, Window, div,
-    px,
+    ParentElement as _, PathPromptOptions, Render, StatefulInteractiveElement as _, Styled as _,
+    Task, Window, div, px,
 };
 
 use crate::presenter::{Phase, Presenter};
@@ -23,6 +24,9 @@ pub struct DesktopView {
     workspace_input: Entity<InputState>,
     embedding_pack_input: Entity<InputState>,
     import_input: Entity<InputState>,
+    backup_parent_input: Entity<InputState>,
+    restore_source_input: Entity<InputState>,
+    restore_parent_input: Entity<InputState>,
     query_input: Entity<InputState>,
     jurisdiction_input: Entity<InputState>,
     source_id_input: Entity<InputState>,
@@ -41,6 +45,16 @@ pub struct DesktopView {
     _event_task: Task<()>,
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum PathPicker {
+    Workspace,
+    EmbeddingPack,
+    Import,
+    BackupParent,
+    RestoreSource,
+    RestoreParent,
+}
+
 impl DesktopView {
     pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
         let workspace_input = cx.new(|cx| {
@@ -52,6 +66,18 @@ impl DesktopView {
         });
         let import_input = cx.new(|cx| {
             InputState::new(window, cx).placeholder("Path to a local .md or .txt document")
+        });
+        let backup_parent_input = cx.new(|cx| {
+            InputState::new(window, cx)
+                .placeholder("Existing folder where a new lawkb-backup-… folder will be created")
+        });
+        let restore_source_input = cx.new(|cx| {
+            InputState::new(window, cx).placeholder("Existing lawkb-backup-… directory to restore")
+        });
+        let restore_parent_input = cx.new(|cx| {
+            InputState::new(window, cx).placeholder(
+                "Existing folder where a new lawkb-restored-… workspace will be created",
+            )
         });
         let query_input = cx.new(|cx| {
             InputState::new(window, cx).placeholder("例如：劳动合同解除后经济补偿如何处理？")
@@ -105,6 +131,9 @@ impl DesktopView {
             workspace_input,
             embedding_pack_input,
             import_input,
+            backup_parent_input,
+            restore_source_input,
+            restore_parent_input,
             query_input,
             jurisdiction_input,
             source_id_input,
@@ -133,6 +162,121 @@ impl DesktopView {
                 message,
             });
         }
+        cx.notify();
+    }
+
+    fn create_backup(&mut self, cx: &mut Context<Self>) {
+        let parent = PathBuf::from(self.backup_parent_input.read(cx).value().trim().to_string());
+        if parent.as_os_str().is_empty() {
+            self.local_error("enter or choose a backup parent directory first", cx);
+            return;
+        }
+        self.send("Creating backup...", Command::Backup { parent }, cx);
+    }
+
+    fn restore_backup(&mut self, cx: &mut Context<Self>) {
+        let backup_dir = PathBuf::from(
+            self.restore_source_input
+                .read(cx)
+                .value()
+                .trim()
+                .to_string(),
+        );
+        let parent = PathBuf::from(
+            self.restore_parent_input
+                .read(cx)
+                .value()
+                .trim()
+                .to_string(),
+        );
+        if backup_dir.as_os_str().is_empty() || parent.as_os_str().is_empty() {
+            self.local_error(
+                "enter or choose both the backup source and a restore parent directory",
+                cx,
+            );
+            return;
+        }
+        let embedding_pack = self.embedding_pack_input.read(cx).value().trim().to_owned();
+        let embedding_pack = (!embedding_pack.is_empty()).then(|| PathBuf::from(embedding_pack));
+        self.send(
+            "Restoring backup and rebuilding index...",
+            Command::Restore {
+                backup_dir,
+                parent,
+                embedding_pack,
+            },
+            cx,
+        );
+    }
+
+    fn pick_path(&mut self, picker: PathPicker, window: &mut Window, cx: &mut Context<Self>) {
+        self.presenter.error = None;
+        let selects_file = picker == PathPicker::Import;
+        let prompt = match picker {
+            PathPicker::Workspace => "Choose or create a LawKB workspace folder",
+            PathPicker::EmbeddingPack => "Choose a verified embedding-pack folder",
+            PathPicker::Import => "Choose a Markdown or text document",
+            PathPicker::BackupParent => "Choose the parent folder for a new backup",
+            PathPicker::RestoreSource => "Choose a LawKB backup directory",
+            PathPicker::RestoreParent => "Choose the parent folder for a restored workspace",
+        };
+        let receiver = cx.prompt_for_paths(PathPromptOptions {
+            files: selects_file,
+            directories: !selects_file,
+            multiple: false,
+            prompt: Some(prompt.into()),
+        });
+        cx.spawn_in(window, async move |this, cx| {
+            let response = receiver.await;
+            let _ = this.update_in(cx, |view, window, cx| {
+                match response {
+                    Ok(Ok(Some(paths))) if !paths.is_empty() => {
+                        let path = &paths[0];
+                        match validate_picked_path(picker, path) {
+                            Ok(()) => view.apply_picked_path(picker, path, window, cx),
+                            Err(message) => view.local_error(message, cx),
+                        }
+                    }
+                    Ok(Ok(_)) => {}
+                    Ok(Err(error)) => {
+                        view.local_error(format!("path picker failed: {error}"), cx);
+                    }
+                    Err(error) => {
+                        view.local_error(format!("path picker response failed: {error}"), cx);
+                    }
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    fn apply_picked_path(
+        &mut self,
+        picker: PathPicker,
+        path: &Path,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let input = match picker {
+            PathPicker::Workspace => &self.workspace_input,
+            PathPicker::EmbeddingPack => &self.embedding_pack_input,
+            PathPicker::Import => &self.import_input,
+            PathPicker::BackupParent => &self.backup_parent_input,
+            PathPicker::RestoreSource => &self.restore_source_input,
+            PathPicker::RestoreParent => &self.restore_parent_input,
+        };
+        let value = path.display().to_string();
+        input.update(cx, |input, cx| input.set_value(value, window, cx));
+        self.presenter.error = None;
+        self.presenter.status = format!("Selected {}", path.display());
+    }
+
+    fn local_error(&mut self, message: impl Into<String>, cx: &mut Context<Self>) {
+        self.presenter.apply(WorkerEvent::Failed {
+            request_id: None,
+            message: message.into(),
+        });
         cx.notify();
     }
 
@@ -326,6 +470,35 @@ impl DesktopView {
             cx,
         );
     }
+}
+
+fn validate_picked_path(picker: PathPicker, path: &Path) -> Result<(), String> {
+    if picker == PathPicker::Import {
+        let supported = path
+            .extension()
+            .and_then(|extension| extension.to_str())
+            .is_some_and(|extension| {
+                matches!(
+                    extension.to_ascii_lowercase().as_str(),
+                    "md" | "markdown" | "txt"
+                )
+            });
+        if !supported {
+            return Err("only .md, .markdown, and .txt documents are supported".into());
+        }
+        if !fs::metadata(path).is_ok_and(|metadata| metadata.is_file()) {
+            return Err(format!(
+                "selected document is unavailable: {}",
+                path.display()
+            ));
+        }
+    } else if !fs::metadata(path).is_ok_and(|metadata| metadata.is_dir()) {
+        return Err(format!(
+            "selected directory is unavailable: {}",
+            path.display()
+        ));
+    }
+    Ok(())
 }
 
 impl Render for DesktopView {
@@ -522,6 +695,119 @@ impl Render for DesktopView {
                             .on_click(cx.listener(|view, _, _, cx| view.create_note(cx))),
                     ),
             );
+
+        let backup_panel = div()
+            .flex()
+            .flex_col()
+            .gap_2()
+            .p_3()
+            .rounded_md()
+            .border_1()
+            .border_color(cx.theme().border)
+            .child(Label::new("Backup and restore").font_weight(FontWeight::SEMIBOLD))
+            .child(Label::new(
+                "Backup writes the authority database and objects; restore always creates a new workspace and rebuilds its derived index.",
+            ))
+            .child(
+                div()
+                    .flex()
+                    .flex_row()
+                    .items_center()
+                    .gap_2()
+                    .child(
+                        div().flex_1().child(
+                            Input::new(&self.backup_parent_input)
+                                .id("backup-parent-input")
+                                .accessibility_id("backup-parent-input")
+                                .aria_label("Backup parent directory"),
+                        ),
+                    )
+                    .child(
+                        Button::new("pick-backup-parent")
+                            .label("选择文件夹…")
+                            .on_click(cx.listener(|view, _, window, cx| {
+                                view.pick_path(PathPicker::BackupParent, window, cx);
+                            })),
+                    )
+                    .child(
+                        Button::new("backup-create")
+                            .label("创建备份")
+                            .on_click(cx.listener(|view, _, _, cx| view.create_backup(cx))),
+                    ),
+            )
+            .child(
+                div()
+                    .flex()
+                    .flex_row()
+                    .items_center()
+                    .gap_2()
+                    .child(
+                        div().flex_1().child(
+                            Input::new(&self.restore_source_input)
+                                .id("restore-source-input")
+                                .accessibility_id("restore-source-input")
+                                .aria_label("Restore backup source"),
+                        ),
+                    )
+                    .child(
+                        Button::new("pick-restore-source")
+                            .label("选择备份…")
+                            .on_click(cx.listener(|view, _, window, cx| {
+                                view.pick_path(PathPicker::RestoreSource, window, cx);
+                            })),
+                    ),
+            )
+            .child(
+                div()
+                    .flex()
+                    .flex_row()
+                    .items_center()
+                    .gap_2()
+                    .child(
+                        div().flex_1().child(
+                            Input::new(&self.restore_parent_input)
+                                .id("restore-parent-input")
+                                .accessibility_id("restore-parent-input")
+                                .aria_label("Restore parent directory"),
+                        ),
+                    )
+                    .child(
+                        Button::new("pick-restore-parent")
+                            .label("选择文件夹…")
+                            .on_click(cx.listener(|view, _, window, cx| {
+                                view.pick_path(PathPicker::RestoreParent, window, cx);
+                            })),
+                    )
+                    .child(
+                        Button::new("restore-run")
+                            .label("恢复并重建索引")
+                            .on_click(cx.listener(|view, _, _, cx| view.restore_backup(cx))),
+                    ),
+            )
+            .when(self.presenter.last_backup.is_some(), |panel| {
+                panel.child(
+                    Label::new(
+                        self.presenter
+                            .last_backup
+                            .clone()
+                            .unwrap_or_default(),
+                    )
+                    .id("backup-result")
+                    .text_color(cx.theme().muted_foreground),
+                )
+            })
+            .when(self.presenter.last_restore.is_some(), |panel| {
+                panel.child(
+                    Label::new(
+                        self.presenter
+                            .last_restore
+                            .clone()
+                            .unwrap_or_default(),
+                    )
+                    .id("restore-result")
+                    .text_color(cx.theme().muted_foreground),
+                )
+            });
 
         let maintenance_panel = if let Some(snapshot) = &self.presenter.maintenance {
             let active = snapshot
@@ -796,6 +1082,13 @@ impl Render for DesktopView {
                         ),
                     )
                     .child(
+                        Button::new("pick-workspace")
+                            .label("选择文件夹…")
+                            .on_click(cx.listener(|view, _, window, cx| {
+                                view.pick_path(PathPicker::Workspace, window, cx);
+                            })),
+                    )
+                    .child(
                         Button::new("open")
                             .primary()
                             .label("打开工作区")
@@ -811,10 +1104,26 @@ impl Render for DesktopView {
                         "Embedding model pack (optional local directory). Leave empty for default or LAWKB_EMBEDDING_PACK.",
                     ))
                     .child(
-                        Input::new(&self.embedding_pack_input)
-                            .id("embedding-pack-input")
-                            .accessibility_id("embedding-pack-input")
-                            .aria_label("Embedding model pack"),
+                        div()
+                            .flex()
+                            .flex_row()
+                            .items_center()
+                            .gap_2()
+                            .child(
+                                div().flex_1().child(
+                                    Input::new(&self.embedding_pack_input)
+                                        .id("embedding-pack-input")
+                                        .accessibility_id("embedding-pack-input")
+                                        .aria_label("Embedding model pack"),
+                                ),
+                            )
+                            .child(
+                                Button::new("pick-embedding-pack")
+                                    .label("选择文件夹…")
+                                    .on_click(cx.listener(|view, _, window, cx| {
+                                        view.pick_path(PathPicker::EmbeddingPack, window, cx);
+                                    })),
+                            ),
                     )
                     .child(Label::new(embedding_summary).text_color(embedding_color)),
             )
@@ -831,6 +1140,13 @@ impl Render for DesktopView {
                                 .accessibility_id("import-input")
                                 .aria_label("Import document"),
                         ),
+                    )
+                    .child(
+                        Button::new("pick-import")
+                            .label("选择文件…")
+                            .on_click(cx.listener(|view, _, window, cx| {
+                                view.pick_path(PathPicker::Import, window, cx);
+                            })),
                     )
                     .child(
                         Button::new("import")
@@ -891,6 +1207,7 @@ impl Render for DesktopView {
                             ),
                     ),
             )
+            .child(backup_panel)
             .child(maintenance_panel)
             .child(ask_panel)
             .child(answer_panel)
@@ -949,5 +1266,27 @@ impl Render for DesktopView {
                             .child(note_panel),
                     ),
             )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{PathPicker, validate_picked_path};
+    use std::fs;
+
+    #[test]
+    fn picked_import_supports_text_formats_and_rejects_other_files() {
+        let directory = tempfile::tempdir().unwrap();
+        let markdown = directory.path().join("law.md");
+        let text = directory.path().join("notes.txt");
+        let unsupported = directory.path().join("scan.pdf");
+        fs::write(&markdown, "# Law\n").unwrap();
+        fs::write(&text, "notes").unwrap();
+        fs::write(&unsupported, "pdf").unwrap();
+        assert!(validate_picked_path(PathPicker::Import, &markdown).is_ok());
+        assert!(validate_picked_path(PathPicker::Import, &text).is_ok());
+        assert!(validate_picked_path(PathPicker::Import, &unsupported).is_err());
+        assert!(validate_picked_path(PathPicker::BackupParent, directory.path()).is_ok());
+        assert!(validate_picked_path(PathPicker::BackupParent, &markdown).is_err());
     }
 }
