@@ -205,6 +205,42 @@ def serialize(sbom: dict) -> bytes:
     )
 
 
+def describe_difference(expected: bytes, actual: bytes) -> str:
+    try:
+        old = json.loads(expected)
+        new = json.loads(actual)
+    except (UnicodeDecodeError, json.JSONDecodeError):
+        return "existing file is not valid UTF-8 CycloneDX JSON"
+    old_components = {item["bom-ref"]: item for item in old.get("components", [])}
+    new_components = {item["bom-ref"]: item for item in new.get("components", [])}
+    missing = sorted(set(old_components) - set(new_components))
+    extra = sorted(set(new_components) - set(old_components))
+    changed = sorted(
+        ref
+        for ref in set(old_components) & set(new_components)
+        if old_components[ref] != new_components[ref]
+    )
+    details = [
+        f"components expected={len(old_components)} actual={len(new_components)}",
+    ]
+    for label, items in (("missing", missing), ("extra", extra), ("changed", changed)):
+        if items:
+            preview = ", ".join(items[:5])
+            suffix = f" (+{len(items) - 5} more)" if len(items) > 5 else ""
+            details.append(f"{label}: {preview}{suffix}")
+    old_dependencies = {
+        item["ref"]: item.get("dependsOn", []) for item in old.get("dependencies", [])
+    }
+    new_dependencies = {
+        item["ref"]: item.get("dependsOn", []) for item in new.get("dependencies", [])
+    }
+    if old_dependencies != new_dependencies:
+        details.append("dependency edges differ")
+    if old.get("metadata") != new.get("metadata"):
+        details.append("metadata differs")
+    return "; ".join(details)
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path, default=DEFAULT_OUTPUT)
@@ -235,9 +271,12 @@ def main(argv: list[str] | None = None) -> int:
         if not args.output.exists():
             print(f"SBOM is missing: {args.output}", file=sys.stderr)
             return 1
-        if args.output.read_bytes() != rendered:
+        existing = args.output.read_bytes()
+        if existing != rendered:
             print(
-                f"SBOM is stale: regenerate with {Path(__file__).as_posix()}",
+                "SBOM is stale: "
+                + describe_difference(existing, rendered)
+                + f". Regenerate with {Path(__file__).as_posix()}",
                 file=sys.stderr,
             )
             return 1
