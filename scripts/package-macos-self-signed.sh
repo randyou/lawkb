@@ -73,8 +73,19 @@ state_dir="$(mktemp -d "${TMPDIR:-/tmp}/lawkb-selfsigned.XXXXXX")"
 keychain="$state_dir/lawkb-selfsigned.keychain-db"
 keychain_password="$("$openssl" rand -hex 24)"
 p12_password="$("$openssl" rand -hex 24)"
+original_keychains=()
+while IFS= read -r line; do
+  line="${line#\"}"
+  line="${line%\"}"
+  if [[ -n "$line" ]]; then
+    original_keychains+=("$line")
+  fi
+done < <("$security" list-keychains -d user)
 
 cleanup() {
+  if [[ "${#original_keychains[@]}" -gt 0 ]]; then
+    "$security" list-keychains -d user -s "${original_keychains[@]}" >/dev/null 2>&1 || true
+  fi
   "$security" delete-keychain "$keychain" >/dev/null 2>&1 || true
   rm -rf "$state_dir"
 }
@@ -122,6 +133,7 @@ chmod 600 "$state_dir/key.pem"
   -S apple-tool:,apple:,codesign: \
   -s -k "$keychain_password" \
   "$keychain" >/dev/null
+"$security" list-keychains -d user -s "$keychain" "${original_keychains[@]}" >/dev/null
 
 identity="$("$security" find-identity -p codesigning "$keychain" |
   sed -n 's/^[[:space:]]*[0-9][0-9]*) \([0-9A-Fa-f]\{40,64\}\).*/\1/p' |
