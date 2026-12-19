@@ -1,7 +1,7 @@
 # Windows x64 self-signed acceptance package 0.1.0-acceptance.1
 
 Date: 2026-12-19  
-Source commits: `d5ae691` (package), `72f1ec7` (Windows GUI subsystem fix), `da97b3d` (FXC/DXBC renderer fix), `b308d1a` (compact window), `ec90fff` (worker/results/single-instance)  
+Source commits: `d5ae691` (package), `72f1ec7` (GUI subsystem), `da97b3d` (FXC/DXBC), `b308d1a` (compact window), `ec90fff` (worker/results/single-instance), `44ee846` (ranking/refusal/focus)  
 Platform: Windows 11 x86_64, GNU Rust toolchain  
 Package profile: `release`
 
@@ -15,9 +15,9 @@ notarized production release.
 | Artifact | Value |
 |---|---|
 | ZIP | `dist/lawkb-v0.1.0-acceptance.1-windows-x64.zip` |
-| ZIP bytes | `313,982,837` |
-| ZIP SHA-256 | `3b2055445c9c8a3091473fb4818288a79bd327cff7e779552f83d9f078f6e266` |
-| Expanded package bytes | `968,032,766` |
+| ZIP bytes | `313,989,622` |
+| ZIP SHA-256 | `9aa6f88a6f1414c75c74c9fec2e1ca7b7572db1100142edd88288641977bdb04` |
+| Expanded package bytes | `968,033,966` |
 | Release label | `0.1.0-acceptance.1-windows-x64-release-self-signed` |
 
 The ZIP and expanded directory are build outputs under the ignored `dist/`
@@ -34,7 +34,7 @@ to a fresh directory and its packaged verifier passed there.
 |---|---:|---|
 | `bin/lawkb-cli.exe` | 392,509,512 | `9677766100aeb9524590e2a6adde60501c1f13823340af93d259ab9f05cfbb3a` |
 | `bin/lawkb-worker.exe` | 12,514,120 | `3cdd04ab2cec6d2e3e787be9ec5856204ebc53287a13ccfd0cf60fb78ef9378a` |
-| `bin/lawkb-desktop.exe` | 450,493,720 | `d69c0fa3c61789073b0467d7d593233f11da239a77ae79be5dc1bcc09331670e` |
+| `bin/lawkb-desktop.exe` | 450,495,720 | `7b096eda855f7382157dcbcb4f2db104150905636b6cfe8939776c1176fa787f` |
 | `config/evidence-policy.json` | 7,191 | `75d32a395278bffb9385acc3881fcbe5a2ffe8c3c3ae3d31283d54624e84373b` |
 | `bin/onnxruntime.dll` | 17,253,176 | `0c42dc4e278f0968fdf9ebf1b1e54a74c657a9942e70803e453c91993451cf4c` |
 | `models/embedding/embedding-pack.json` | 1,101 | `cdd062b84db707215f0cf7a819580efb00cef1a8129881119e92b03470ef61d7` |
@@ -100,8 +100,11 @@ The following runtime checks used the extracted release package with
 7. The final signed desktop was launched twice against the same per-user
    single-instance lock: the first stayed alive, while the second exited 0
    within five seconds and logged `another LawKB desktop instance is already
-   running`. The lock is an OS file lock and is released automatically when
-   the first process exits.
+   running` followed by `existing desktop activation requested`. The second
+   process reads the owner PID, restores the visible window, briefly raises it
+   through the topmost/non-topmost pair, calls `BringWindowToTop` and
+   `SetForegroundWindow`, then exits. The lock is an OS file lock and is
+   released automatically when the first process exits.
 
 ## Build and source validation
 
@@ -116,6 +119,7 @@ Validation passed:
 - `cargo test -p lawkb-engine -p lawkb-app -p lawkb-cli -p lawkb-worker`
 - `cargo clippy -p lawkb-engine -p lawkb-app -p lawkb-cli -p lawkb-worker --all-targets -- -D warnings`
 - `cargo check -p lawkb-desktop --features gpui-ui`
+- `cargo clippy -p lawkb-engine -p lawkb-worker -p lawkb-desktop --features lawkb-desktop/driver --all-targets -- -D warnings`
 - `python -m unittest discover -s tools -p "test_*.py"` — 49 passed, one
   existing platform condition skipped
 - dependency-direction check
@@ -127,6 +131,23 @@ discovered automatically by both packaged CLI and desktop, explicit
 manifest content fails instead of silently switching models. The Windows
 packaging script builds the worker with `fastembed-embeddings` whenever an
 embedding pack and ONNX Runtime are supplied.
+
+## Ranking, refusal, and window activation acceptance
+
+- Query `电商按兴趣推荐商品时是否要给消费者非个性化选项` previously ranked
+  consumer-protection article 38 first. The lexical branch now expands legal
+  abbreviations and statutory phrasing without changing dense embedding:
+  `电商→电子商务`, `兴趣推荐→兴趣爱好 消费习惯`, and
+  `非个性化选项→不针对其个人特征的选项`. Both the packaged CLI over the
+  five-law corpus and a real GPUI desktop run over a two-law workspace now put
+  电子商务法第十八条 first and load its authoritative text. The other four
+  expected law queries retain their previous first-ranked target.
+- `火星基地噪声排放标准是多少分贝` remains `evidence_status=insufficient` in
+  the backend, but the desktop now renders a refusal panel only. A real GPUI
+  driver run recorded status `证据不足：无法回答，已阻止生成`, found zero
+  candidate buttons, and found no note/action attached to an unrelated
+  candidate. Ranked candidates remain available to CLI/evaluation audit
+  output; they are not presented as desktop answers.
 
 ## Limits and acceptance boundary
 
