@@ -416,6 +416,10 @@ pub(crate) fn expand_lexical_query(query: &str) -> String {
         ("网安法", "网络安全法"),
         ("兴趣推荐", "兴趣爱好 消费习惯"),
         ("非个性化选项", "不针对其个人特征的选项"),
+        ("哪些情形", "有下列情形之一"),
+        ("哪些情况", "有下列情形之一"),
+        ("何种情形", "有下列情形之一"),
+        ("哪些行为", "有下列行为之一"),
     ];
     let mut expanded = query.to_owned();
     for (short, full) in ALIASES {
@@ -516,5 +520,15 @@ mod tests {
                 "expanded query must retain article-18 lexical signal {term:?}"
             );
         }
+    }
+
+    #[test]
+    fn enumeration_questions_expand_to_statutory_list_wording() {
+        let situations = expand_lexical_query("哪些情形可以不予处罚");
+        assert!(situations.starts_with("哪些情形可以不予处罚"));
+        assert!(situations.contains("有下列情形之一"));
+        let conduct = expand_lexical_query("哪些行为属于违法");
+        assert!(conduct.contains("有下列行为之一"));
+        assert_eq!(expand_lexical_query("普通合同问题"), "普通合同问题");
     }
 }

@@ -110,10 +110,30 @@ pub struct EvidenceLexicons {
     pub generic_legal_bigrams: Vec<String>,
     pub latin_stop_words: Vec<String>,
     pub foreign_jurisdiction_groups: Vec<ForeignJurisdictionGroup>,
+    #[serde(default = "default_impossible_scenario_cues")]
+    pub impossible_scenario_cues: Vec<String>,
     pub human_language_cues: Vec<String>,
     pub legal_title_suffixes: Vec<String>,
     pub legal_title_boundaries: Vec<String>,
     pub polarity_cues: Vec<String>,
+}
+
+fn default_impossible_scenario_cues() -> Vec<String> {
+    [
+        "火星",
+        "星际",
+        "银河系",
+        "外星",
+        "月球",
+        "时间旅行",
+        "永动机",
+        "太空电梯",
+        "曲率引擎",
+        "戴森球",
+    ]
+    .into_iter()
+    .map(str::to_owned)
+    .collect()
 }
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
@@ -405,6 +425,17 @@ impl EvidenceLexicons {
             }
         }
         validate_terms(&self.human_language_cues, "lexicons.human_language_cues")?;
+        validate_terms(
+            &self.impossible_scenario_cues,
+            "lexicons.impossible_scenario_cues",
+        )?;
+        for value in &self.impossible_scenario_cues {
+            if value.chars().count() < 2 || value.to_lowercase() != *value {
+                return Err(invalid(format!(
+                    "lexicons.impossible_scenario_cues entries must be lowercase and at least two characters: {value:?}"
+                )));
+            }
+        }
         validate_terms(&self.legal_title_suffixes, "lexicons.legal_title_suffixes")?;
         validate_terms(
             &self.legal_title_boundaries,
@@ -594,8 +625,25 @@ mod tests {
         assert_eq!(reparsed.fingerprint(), policy.fingerprint());
         assert_eq!(
             policy.fingerprint(),
-            "ac5d921d943ebacc142c22928b3a48b5e109159469de82616097e5e31e8f791c"
+            "08b805a21682bfd74c5edbec018d6583ad093223352dd0f5c6caed2e861f54d9"
         );
+    }
+
+    #[test]
+    fn older_policy_json_inherits_safe_impossible_scenario_defaults() {
+        let policy = EvidencePolicy::compiled_default();
+        let mut value = serde_json::to_value(policy).unwrap();
+        value["lexicons"]
+            .as_object_mut()
+            .unwrap()
+            .remove("impossible_scenario_cues")
+            .unwrap();
+        let reparsed = EvidencePolicy::from_json_str(&value.to_string()).unwrap();
+        assert_eq!(
+            reparsed.lexicons.impossible_scenario_cues,
+            policy.lexicons.impossible_scenario_cues
+        );
+        assert_eq!(reparsed.fingerprint(), policy.fingerprint());
     }
 
     #[test]
@@ -682,6 +730,29 @@ mod tests {
                 .unwrap_err()
                 .message()
                 .contains("duplicate")
+        );
+
+        let mut duplicate_scenario = base.clone();
+        duplicate_scenario
+            .lexicons
+            .impossible_scenario_cues
+            .push("火星".into());
+        assert!(
+            duplicate_scenario
+                .validate()
+                .unwrap_err()
+                .message()
+                .contains("duplicate")
+        );
+
+        let mut short_scenario = base.clone();
+        short_scenario.lexicons.impossible_scenario_cues = vec!["星".into()];
+        assert!(
+            short_scenario
+                .validate()
+                .unwrap_err()
+                .message()
+                .contains("at least two characters")
         );
 
         let mut jurisdiction = base;

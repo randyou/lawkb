@@ -483,6 +483,7 @@ class RealCorpusEvalTests(unittest.TestCase):
         self.assertIn("0.750000", summary)
         self.assertIn("gen-1", summary)
         self.assertIn("not a frozen acceptance set", summary)
+        self.assertIn("small 4-document sample", summary)
         self.assertIn("not desktop steady-state P95", summary)
         self.assertEqual(
             summary,

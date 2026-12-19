@@ -4,13 +4,19 @@
 generation model. Returning retrieval candidates and being allowed to answer
 are deliberately separate states.
 
-## Refusal policy v2
+## Refusal policy v2 (including the refusal-v3 generalization update)
 
 Policy v2 keeps the public `SearchOutcome` JSON fields unchanged and expresses
 every admission or refusal through `evidence_status` plus an explainable
 `notices` entry. The calibrated BGE threshold remains `0.605`; v2 adds
 structural fail-closed guards and layered evidence requirements before any
 dense or lexical signal can make a query answerable.
+
+The refusal-v3 generalization work described below ships in the same policy
+resource. Its id remains `lawkb-refusal-v2` for continuity with existing
+notices and integrations; the effective values changed, so the canonical
+fingerprint is now
+`08b805a21682bfd74c5edbec018d6583ad093223352dd0f5c6caed2e861f54d9`.
 
 The numeric thresholds and tuning lexicons live in the versioned app resource
 [`config/evidence-policy.json`](../config/evidence-policy.json). Packaged apps
@@ -21,23 +27,26 @@ precedence, validation, and update boundary.
 
 ### Admission order
 
-1. An exact title/article hit is sufficient.
-2. With no hits, the result is `insufficient`.
-3. Explicit legal-reference guards run before semantic scoring:
+1. A query that claims an impossible, extraterrestrial, or fictional scenario
+   is `insufficient`, even when an exact hit or a high-confidence dense
+   neighbour exists.
+2. For every other query, an exact title/article hit is sufficient.
+3. With no hits, the result is `insufficient`.
+4. Explicit legal-reference guards run before semantic scoring:
    - a citation-like query naming a legal instrument or article that retrieved
      evidence does not match is refused;
    - an explicitly named or quoted legal instrument absent from the candidates
      is refused;
    - a real title paired with a missing Arabic/Chinese article or unsupported
      `之一` subsection is refused.
-4. Queries with no distinctive term after generic question/legal vocabulary is
+5. Queries with no distinctive term after generic question/legal vocabulary is
    removed are refused.
-5. A query that names a foreign jurisdiction unsupported by candidate metadata
+6. A query that names a foreign jurisdiction unsupported by candidate metadata
    or text is refused.
-6. Normative negation/exception cues (`不得`, `禁止`, `未经`, `不适用`, `除外`,
+7. Normative negation/exception cues (`不得`, `禁止`, `未经`, `不适用`, `除外`,
    `例外`, `但书`, `不承担`, `不负责`) must be aligned in the candidate unless
    calibrated dense similarity clears the stricter polarity-override margin.
-7. Only then are dense similarity and deterministic textual support evaluated.
+8. Only then are dense similarity and deterministic textual support evaluated.
 
 ### Lexical-only and uncalibrated paths
 
@@ -92,6 +101,10 @@ that need genuinely strong semantic confidence.
   generic query, jurisdiction mismatch, polarity mismatch, missing calibrated
   threshold, below-threshold similarity, insufficient textual support, or
   accepted dense/deterministic evidence.
+- The refusal-v3 impossible-scenario guard lowercases the query and matches
+  the tunable `lexicons.impossible_scenario_cues` list. Its notice is
+  `insufficient evidence: query describes an impossible, extraterrestrial, or
+  fictional scenario that the legal corpus cannot support`.
 
 ### Refusal policy v2 development evidence
 
@@ -167,6 +180,125 @@ Artifacts:
 The earlier ten-law holdout that motivated v2 was already observed and was
 therefore not used to tune v2 and was not rerun. Its v1 false-positive rate is
 historical motivation only.
+
+## Refusal-v3 generalization update
+
+The later forty-query ranking holdout exposed a v2 guard gap: two queries that
+attached impossible Mars scenarios to real statutory wording were admitted
+as sufficient. A general scenario guard now rejects any query that claims a
+setting the legal corpus cannot support, even when the exact-match shortcut
+would otherwise apply or a dense neighbour scores `0.96`. The cue list is part
+of the application's tunable evidence-policy resource rather than hardcoded
+per-law exceptions. Normal questions about the same statutes remain
+admissible.
+
+Two BM25-only generic phrase expansions were also added for enumeration
+questions: `哪些情形` / `哪些情况` / `何种情形` append `有下列情形之一`, and
+`哪些行为` appends `有下列行为之一`. The original query and dense query
+embedding are unchanged. See
+[`embedding-model.md`](embedding-model.md) and the full
+[`refusal-v3 generalization report`](../reports/eval/refusal-v3-generalization-summary.md).
+
+### Development set (rules may be tuned here)
+
+`china-laws-generalization-dev-v1` pinned eight effective national laws
+absent from the earlier 5/10/12-law and ranking-holdout-v1 sets. Its 42
+project-authored tuning rows contain 32 answerable and 10
+no-answer/adversarial probes. Final development results were:
+
+| Metric | Hash v3 | BGE v3 |
+|---|---:|---:|
+| MRR | 0.835938 | 0.963542 |
+| Hit@1 | 0.781250 | 0.937500 |
+| Hit@5 | 0.906250 | 1.000000 |
+| Answerable sufficient | 32/32 | 32/32 |
+| Safe refusal | 10/10 | 10/10 |
+| Filter violations | 0 | 0 |
+| Cold-process P50 / P95 | 244ms / 277ms | 2,186ms / 2,484ms |
+
+All rows are marked `tuning`; these numbers show fit to the development data
+and are not acceptance evidence.
+
+### Independent frozen holdout (single run)
+
+Only after the guard values and lexical expansions were frozen, a new fixture,
+`china-laws-generalization-holdout-v1`, pinned eight different effective
+national laws and 34 untouched project-authored rows: 24 answerable and 10
+adversarial no-answer probes. Its canonical query SHA-256 is
+`738c54e4fd5947791e596dceafaa08dc28c74eb13b4f5f10796d13f769b93213`.
+Hash and BGE were each run once:
+
+| Metric | Hash v3 | BGE v3 |
+|---|---:|---:|
+| MRR | 0.916667 | 0.972222 |
+| Hit@1 | 0.875000 | 0.958333 |
+| Hit@3 | 1.000000 | 1.000000 |
+| Hit@5 | 1.000000 | 1.000000 |
+| nDCG@5 | 0.937500 | 0.979167 |
+| Answerable sufficient | 24/24 | 24/24 |
+| Safe refusal | 10/10 | 10/10 |
+| Strict empty ranking | 0/10 | 0/10 |
+| Filter violations | 0 | 0 |
+| Cold-process P50 / P95 | 233ms / 276ms | 2,377ms / 2,602ms |
+
+The ten adversarial rows comprise five impossible/fictional scenario claims
+attached to real laws, one foreign-jurisdiction claim, one fabricated law,
+one missing article, and generic Chinese and English inputs. BGE's single
+top-1 ranking miss placed the expected `标准化法` article third; all expected
+targets still appeared in the top five. Strict empty ranking remains zero by
+design because candidates stay visible while `evidence_status=insufficient`
+blocks generation.
+
+Artifacts:
+
+- `tests/fixtures/china-laws-generalization-dev-v1/`
+- `tests/fixtures/china-laws-generalization-holdout-v1/`
+- `reports/eval/generalization-dev-v1-{hash,bge}.jsonl`,
+  `reports/eval/generalization-dev-v1-{hash,bge}-report.json`,
+  `reports/eval/generalization-dev-v1-{hash,bge}-summary.md`
+- `reports/eval/generalization-v1-holdout-{hash,bge}.jsonl`,
+  `reports/eval/generalization-v1-holdout-{hash,bge}-report.json`,
+  `reports/eval/generalization-v1-holdout-{hash,bge}-summary.md`
+
+### Previously observed ranking holdout: post-change regression only
+
+The earlier eight-law, forty-query ranking holdout was already observed while
+diagnosing v2, so it is no longer a clean acceptance set. Rerunning it checks
+that v3 closed the known failures without pretending the labels are unseen.
+
+| Metric | Hash before v3 | Hash after v3 | BGE before v3 | BGE after v3 |
+|---|---:|---:|---:|---:|
+| MRR | 0.811111 | 0.827778 | 0.827778 | 0.861111 |
+| Hit@1 | 0.766667 | 0.766667 | 0.766667 | 0.800000 |
+| Hit@5 | 0.866667 | 0.900000 | 0.900000 | 0.933333 |
+| Answerable sufficient | 28/30 | 29/30 | 29/30 | 30/30 |
+| Safe refusal | 8/10 | 10/10 | 8/10 | 10/10 |
+
+Both previously admitted Mars scenarios now receive the impossible-scenario
+refusal notice under both embedding backends. No filter violations were
+observed. These artifacts are
+`reports/eval/ranking-observed-post-v3-{hash,bge}.{jsonl,report.json,summary.md}`;
+their report generator retains the fixture's original `frozen-acceptance`
+label, but the observed-set role above governs how they must be cited.
+
+The older twelve-law refusal-v2 holdout was not rerun. Files from the newer
+upstream revision did not match the byte hashes pinned by that manifest, and
+the v3 work must not be claimed as a fresh result on it.
+
+### Refusal-v3 limits
+
+- Both v3 fixtures are project-authored smoke-sized sets of eight laws each.
+  They are not a statistically representative legal benchmark and have not
+  been reviewed by legal experts.
+- The new holdout contains only one enumeration query, so the seven tuned
+  enumeration rows in the development set are stronger evidence of fit than
+  of broad generalization.
+- The scenario guard is a deterministic lexicon match. Unlisted fictional
+  settings or figurative uses may still pass, while a listed term used
+  figuratively in a legitimate question is conservatively refused. Expanding
+  the list is an application-policy update, not a model retrain.
+- No new human answer-quality or unflagged-LLM evaluation is claimed here.
+  This update concerns evidence admission and retrieval ranking only.
 
 ## Historical v1 rule (superseded by v2)
 
@@ -320,16 +452,18 @@ together.
 
 - The threshold is calibrated only for the pinned BGE Chinese model pack and
   its preprocessing. A different model requires its own tuning set and gate.
-- The v2 independent holdout has 36 queries, including 12 adversarial negatives;
-  it is larger and disjoint from earlier fixtures, but still too small to
-  estimate a formal false-positive rate or replace human legal review.
+- The v2 independent holdout has 36 queries and the v3 holdout has 34; both
+  are disjoint from earlier fixtures but too small to estimate a formal
+  false-positive rate or replace human legal review.
 - Guardrails are deterministic and therefore incomplete: unseen fake-title
-  patterns, jurisdictions outside the alias table, or non-normative negation
-  can still require model-quality improvements or future policy updates.
+  patterns, jurisdictions outside the alias table, fictional settings outside
+  the scenario lexicon, or non-normative negation can still require
+  model-quality improvements or future policy updates.
 - v2 was frozen before its independent holdout and that holdout ran once. Do
   not treat the earlier observed ten-law results as v2 evidence or tune on them.
 - `answerable_sufficient_success` is a generation gate, not answer correctness:
-  BGE holdout `Hit@1` was `0.791667`, so ranking/precision work remains.
+  BGE v3 holdout `Hit@1` was `0.958333`, not `1.0`, and admission does not
+  validate the generated answer's legal correctness.
 - Latency figures are process-inclusive cold CLI measurements, not desktop
   steady-state or release-profile timing.
 - Do not claim release-quality Q&A from any fixture here alone, and do not

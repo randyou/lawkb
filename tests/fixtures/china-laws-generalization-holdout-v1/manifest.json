@@ -1,0 +1,56 @@
+{
+  "schema_version": 1,
+  "kind": "frozen-acceptance",
+  "frozen_on": "2026-12-19",
+  "upstream_repository": "https://github.com/whthomas/china-laws",
+  "upstream_revision": "2b6c33a75773795d9f6201bb90894bdbce1d872e",
+  "data_bundled": false,
+  "license_note": "Upstream scripts and documentation are MIT; legal-text data is outside that grant and is supplied locally by the operator.",
+  "query_file": "queries.jsonl",
+  "query_file_sha256": "738c54e4fd5947791e596dceafaa08dc28c74eb13b4f5f10796d13f769b93213",
+  "query_count": 34,
+  "query_split": "acceptance",
+  "selection_note": "Eight effective laws absent from the earlier 5/10/12-law and ranking-holdout-v1 sets were selected after refusal-v3 rules were frozen. Twenty-four answerable and ten adversarial queries were authored before any retrieval with these laws; labels and checksums must never change after the run.",
+  "files": [
+    {
+      "path": "法律/中华人民共和国农产品质量安全法.md",
+      "size": 39171,
+      "sha256": "8f1d62986790a718c6edd18d8cbaa463e9d0a1a20f14d216eb5716e6663d8988"
+    },
+    {
+      "path": "法律/中华人民共和国农村土地承包法.md",
+      "size": 22932,
+      "sha256": "906e4524d93d853324673c0e74a22c2b41968b076b1aa897ca1b8f9df768338e"
+    },
+    {
+      "path": "法律/中华人民共和国国防教育法（2024）.md",
+      "size": 15202,
+      "sha256": "00ba890dc9435ef9fba75bb855171174c90198b83838fce9961f8a4dee1ff16a"
+    },
+    {
+      "path": "法律/中华人民共和国学前教育法.md",
+      "size": 31522,
+      "sha256": "a118b7c32c6037b2fcf145e8142a5949991dcec8efba6e74afebc96284a416b3"
+    },
+    {
+      "path": "法律/中华人民共和国建筑法.md",
+      "size": 27155,
+      "sha256": "3ae267f5936c4efee1a39ab9f24ca3df8e42f20f1db0b5e8342edee156e2e790"
+    },
+    {
+      "path": "法律/中华人民共和国标准化法.md",
+      "size": 16363,
+      "sha256": "68eecc30a7b9ca4a2fe5dcfc1206704a7f63af0dde8c02fdf25ba0ea3bc701bc"
+    },
+    {
+      "path": "法律/中华人民共和国统计法（2024）.md",
+      "size": 21538,
+      "sha256": "5a308e237bde22e4cf978efc891dbb9445971d930b5cba8ab6bd61824821f8ce"
+    },
+    {
+      "path": "法律/中华人民共和国职业教育法.md",
+      "size": 32379,
+      "sha256": "3fdf1c3c9c022962107d1d4b48345b3862089002e3cc19ee068f9e282aafa8d4"
+    }
+  ]
+}

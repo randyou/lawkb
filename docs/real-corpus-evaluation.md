@@ -242,5 +242,45 @@ labels (30 answerable, 10 no-answer/adversarial) were run once: Hash MRR
 `8/10`; BGE MRR `0.827778`, Hit@5 `0.900000`, answerable sufficient `29/30`,
 safe refusal `8/10`. Both missed or refused some new-law paraphrases and
 both falsely admitted two impossible Mars scenarios. Those observations were
-not used to retune the frozen rule. See
+not used to alter the frozen ranking rule in place. They motivated a
+separately frozen refusal-v3 update, after which this observed set was rerun
+only as a post-change regression. See
 [`ranking-regression-v1-summary.md`](../reports/eval/ranking-regression-v1-summary.md).
+
+### Refusal-v3 generalization development and independent holdout
+
+The v3 update added a tunable impossible/fictional scenario guard and
+BM25-only enumeration phrase expansion. Development used
+`china-laws-generalization-dev-v1`: eight additional effective laws, 42
+tuning rows (32 answerable, 10 adversarial). Its final results were:
+
+- hash: MRR `0.835938`, Hit@1 `0.781250`, Hit@5 `0.906250`, answerable
+  sufficient `32/32`, safe refusal `10/10`, filter violations `0`;
+- BGE: MRR `0.963542`, Hit@1 `0.937500`, Hit@5 `1.000000`, answerable
+  sufficient `32/32`, safe refusal `10/10`, filter violations `0`;
+- cold-process P95 was about `0.28s` for hash and `2.48s` for BGE.
+
+After freezing those rules, `china-laws-generalization-holdout-v1` pinned
+eight different effective laws and 34 untouched rows (24 answerable, 10
+adversarial). Hash and BGE were each run once:
+
+- hash: MRR `0.916667`, Hit@1 `0.875000`, Hit@5 `1.000000`, nDCG@5
+  `0.937500`, answerable sufficient `24/24`, safe refusal `10/10`, filter
+  violations `0`;
+- BGE: MRR `0.972222`, Hit@1 `0.958333`, Hit@5 `1.000000`, nDCG@5 `0.979167`,
+  answerable sufficient `24/24`, safe refusal `10/10`, filter violations `0`;
+- cold-process P50/P95 was `233ms / 276ms` for hash and
+  `2,377ms / 2,602ms` for BGE.
+
+The ten adversarial rows cover five impossible/fictional scenarios attached
+to real laws, foreign jurisdiction, a fabricated law, a missing article, and
+generic Chinese/English questions. All were refused with explanatory notices.
+The earlier forty-query ranking holdout was also rerun as a **post-change
+regression**, not a clean holdout: both Mars false positives closed and safe
+refusal reached `10/10` under both backends. The old twelve-law v2 refusal
+set was not rerun because the newer upstream files did not match its pinned
+hashes. See
+[`refusal-v3-generalization-summary.md`](../reports/eval/refusal-v3-generalization-summary.md)
+and [`evidence-calibration.md`](evidence-calibration.md). These fixtures are
+project-authored and smoke-sized; they do not replace expert review or a
+representative legal benchmark.
