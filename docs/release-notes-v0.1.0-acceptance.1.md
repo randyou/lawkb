@@ -111,7 +111,8 @@ claiming the first window was focused. The `.deb` is not installed by a root
 package transaction in this workflow and is unsigned; checksums are integrity
 evidence, not a publisher signature. This is a hosted-runner/software-display
 acceptance, not a clean desktop VM, physical Wayland session, or GPU
-performance result. See `docs/linux-packaging.md`.
+performance result. See `docs/linux-packaging.md` and
+`reports/acceptance/linux-official-package.md`.
 
 ## Supply chain and license inventory
 
