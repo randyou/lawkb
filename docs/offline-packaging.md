@@ -203,13 +203,39 @@ records only sanitized evidence in
 copied to `trust/lawkb-self-signed.cer`; private key, PKCS#12, keychain and
 passwords stay in the temporary state directory and are removed on exit.
 
+The same command produces two local-acceptance artifacts:
+
+- the verified portable `lawkb-v<version>-macos-<arch>.tar.gz`; and
+- a standard `LawKB.app` wrapped in an un-notarized
+  `lawkb-v<version>-macos-<arch>.dmg`.
+
+The bundle places `lawkb-cli`, `lawkb-worker`, `lawkb-desktop`, and the optional
+`libonnxruntime.dylib` beside each other in `Contents/MacOS`. App-owned
+`config/evidence-policy.json` and `models/embedding` are in
+`Contents/Resources`, and the CLI/desktop resolve those bundle paths
+automatically. When no explicit `ORT_DYLIB_PATH` is supplied, the managed
+worker client points ONNX Runtime at the adjacent packaged dylib. The app also
+contains `Info.plist`, `PkgInfo`, the project license, third-party notices,
+README and public certificate. Each Mach-O in `Contents/MacOS` is signed with
+`--timestamp=none`, followed by signing the whole bundle; verification uses
+`codesign --verify --deep --strict` before and after mounting the DMG.
+
+Sanitized bundle evidence is written beside the bundle and DMG as
+`lawkb-v<version>-macos-<arch>-app-dmg-evidence.json`. It records the bundle
+identifier/version, every bundle file hash, a canonical bundle tree SHA-256,
+the code-signing authority/identifier/CDHash for each Mach-O, and the DMG
+SHA-256 with `hdiutil`/mount verification flags. The DMG also contains its own
+`app-evidence.json`, `SHA256SUMS`, README and the public certificate; no
+private key or keychain is embedded.
+
 The manifest records `signed=true`,
 `signature_status=self-signed-local-acceptance`, certificate/identity hashes,
 and `notarized=false`, `signature_timestamped=false`,
 `signature_full_chain_trusted=false`. Development verification accepts that
 local-acceptance state and reports its warnings. Production release mode
 always rejects it and still requires Developer ID signing plus notarization.
-The package contains no `.app` bundle or DMG yet.
+The `.app`/DMG path is still local-acceptance evidence, not a publicly trusted
+macOS release, and does not by itself prove clean-Mac GPUI/BGE startup.
 
 Gatekeeper does not trust this certificate automatically. On a dedicated test
 machine, inspect `codesign --verify --strict --verbose=2 <binary>` and

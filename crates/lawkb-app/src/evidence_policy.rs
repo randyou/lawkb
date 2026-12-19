@@ -75,6 +75,14 @@ fn app_policy_candidates(executable: &Path) -> Vec<PathBuf> {
     let mut candidates = vec![directory.join(POLICY_FILE_NAME)];
     if let Some(package_root) = directory.parent() {
         candidates.push(package_root.join("config").join(POLICY_FILE_NAME));
+        // A macOS application bundle keeps code in Contents/MacOS and
+        // app-owned resources in Contents/Resources.
+        candidates.push(
+            package_root
+                .join("Resources")
+                .join("config")
+                .join(POLICY_FILE_NAME),
+        );
     }
     candidates
 }
@@ -160,6 +168,28 @@ mod tests {
             .insert("BAAI/bge-small-zh-v1.5".into(), 0.61);
         write_policy(&config, &expected);
         let loaded = resolve_evidence_policy_from(None, None, Some(&executable)).unwrap();
+        assert_eq!(loaded.policy, expected);
+        assert_eq!(
+            loaded.origin,
+            EvidencePolicyOrigin::File(fs::canonicalize(config).unwrap())
+        );
+    }
+
+    #[test]
+    fn macos_app_bundle_resources_config_is_loaded_without_rebuilding() {
+        let directory = tempdir().unwrap();
+        let contents = directory.path().join("LawKB.app").join("Contents");
+        let executable = contents.join("MacOS").join("lawkb-desktop");
+        let config = contents
+            .join("Resources")
+            .join("config")
+            .join(POLICY_FILE_NAME);
+        let mut expected = EvidencePolicy::compiled_default().clone();
+        expected.id = "bundle-tuning".into();
+        write_policy(&config, &expected);
+
+        let loaded = resolve_evidence_policy_from(None, None, Some(&executable)).unwrap();
+
         assert_eq!(loaded.policy, expected);
         assert_eq!(
             loaded.origin,
