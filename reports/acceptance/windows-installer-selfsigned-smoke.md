@@ -1,10 +1,10 @@
 # Windows self-signed NSIS installer smoke
 
 Date: 2026-12-19  
-Base commit: `0ef1039`  
+Base commit: `03e00cd`  
 Tool: NSIS `3.13` installed from the official `NSIS.NSIS` winget package  
 Input package ZIP SHA-256:
-`9aa6f88a6f1414c75c74c9fec2e1ca7b7572db1100142edd88288641977bdb04`
+`401c14a5b57e85eed3c4261bbddada6a6123a93ab2972c8f6026200ae43839c7`
 
 ## Result
 
@@ -14,11 +14,11 @@ not a public-CA signed production installer.
 | Item | Value |
 |---|---|
 | Installer | `lawkb-v0.1.0-acceptance.1-windows-x64-setup.exe` |
-| Installer bytes | `311,438,832` |
-| Installer SHA-256 | `24f6c263e61ee6f5b34487a65eec1179475ffc8b4b9099f66cb0dcb883a0fa00` |
+| Installer bytes | `311,465,304` |
+| Installer SHA-256 | `e6b6f41e93f1acf96e09f10a6cbab87133728b94679bab598b84baf7368f2b73` |
 | Payload files | `17` |
-| Payload bytes | `968,033,966` |
-| Payload tree SHA-256 | `e96c5a06682eb98994f9a7d23c17d862706ac843f38b92aa4932346816c8dce6` |
+| Payload bytes | `968,116,925` |
+| Payload tree SHA-256 | `f38acd29e6bba58b137429fe631225fb38348c6738ee993e23f4e55ac256aa1a` |
 | Authenticode signer | `CN=LawKB Local Acceptance` |
 | Signer thumbprint | `BAA5C6958FB91A275C27162334178B625E48080F` |
 | Timestamped / public chain | no / no |
@@ -70,6 +70,12 @@ Observed results:
 fixture: tampered package rejection, version mismatch rejection, unsigned
 development installer build, silent install, installed payload verification,
 silent uninstall, and sentinel preservation outside `app`.
+
+The values in the table are the final v3/UX rebuild. It was produced with
+`-SelfSign` without manually supplying a thumbprint, installed silently,
+verified, startup-smoked (`GPUI window opened`), and uninstalled; the sentinel
+outside `app` remained. This run also verified the fix for the default
+certificate argument-binding path.
 
 ## Limits
 

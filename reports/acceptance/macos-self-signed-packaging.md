@@ -22,7 +22,7 @@ Added:
   `codesign --verify --strict`, collects `CDHash`/identifier and signed file
   hash/size, and writes sanitized evidence;
 - `.github/workflows/macos-selfsigned-smoke.yml`: runs the real flow on a
-  `macos-14` runner with three compiled Mach-O fixtures and uploads only the
+  `macos-latest` runner with three compiled Mach-O fixtures and uploads only the
   archive checksum plus `release-manifest.json`.
 
 No private key, `.pem`, `.p12`, keychain, or password is copied into a
@@ -69,16 +69,23 @@ Gatekeeper.
 
 ## Real macOS verification status
 
-The current execution host is Windows and cannot execute Apple
-`security`/`codesign`. The workflow above is the real macOS validation step;
-until a macOS run is observed, this report does not claim that OpenSSL import,
-key partition, codesign identity selection, or Gatekeeper behavior has passed
-on Apple infrastructure.
+The real `macos-selfsigned-smoke` workflow succeeded in run
+`50476132796` on GitHub's `macos-latest` arm64 runner at source revision
+`2bb19e0f56dec9f8b01f924f0a898da0c8e6bf16`. It compiled three real Mach-O
+fixtures, created and unlocked a temporary keychain, imported the
+RSA-3072/SHA-256 code-signing identity, added the keychain to the user search
+list, signed all three binaries with `/usr/bin/codesign`, passed
+`codesign --verify --strict`, packaged and re-verified the tar.gz, asserted
+self-signed manifest/evidence fields and absence of private-key artifacts, and
+confirmed production `--mode release` rejects the self-signed package.
 
-The workflow compiles real Mach-O fixtures on `macos-14`, creates the
-self-signed identity, signs and verifies all three binaries, runs the package
-verifier, inspects manifest fields and forbidden private-key artifacts, and
-confirms production release mode rejects the self-signed package.
+The first diagnostic runs exposed two Apple-host integration details now fixed:
+the retired `macos-14` label was replaced by `macos-latest`, and codesign
+reported `no identity found` until the temporary keychain was explicitly added
+to the current-user keychain search list. The search list is restored during
+cleanup. This validates the signing/package mechanism with real Mach-O
+fixtures; it is not a full GPUI release build, `.app`/DMG, clean-Mac desktop
+launch, or Gatekeeper trust result.
 
 ## Limits
 

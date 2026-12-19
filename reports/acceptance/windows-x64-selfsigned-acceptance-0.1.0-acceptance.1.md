@@ -1,7 +1,7 @@
 # Windows x64 self-signed acceptance package 0.1.0-acceptance.1
 
 Date: 2026-12-19  
-Source commits: `d5ae691` (package), `72f1ec7` (GUI subsystem), `da97b3d` (FXC/DXBC), `b308d1a` (compact window), `ec90fff` (worker/results/single-instance), `44ee846` (ranking/refusal/focus)  
+Source commits include `d5ae691` (package), `72f1ec7` (GUI subsystem), `da97b3d` (FXC/DXBC), `b308d1a` (compact window), `ec90fff` (worker/results/single-instance), `44ee846` (ranking/refusal/focus), `7979c07` (desktop pickers/backup restore), `8dece74` (NSIS installer), and `6e64e92` (refusal/retrieval generalization v3).
 Platform: Windows 11 x86_64, GNU Rust toolchain  
 Package profile: `release`
 
@@ -15,9 +15,9 @@ notarized production release.
 | Artifact | Value |
 |---|---|
 | ZIP | `dist/lawkb-v0.1.0-acceptance.1-windows-x64.zip` |
-| ZIP bytes | `313,989,622` |
-| ZIP SHA-256 | `9aa6f88a6f1414c75c74c9fec2e1ca7b7572db1100142edd88288641977bdb04` |
-| Expanded package bytes | `968,033,966` |
+| ZIP bytes | `314,010,003` |
+| ZIP SHA-256 | `401c14a5b57e85eed3c4261bbddada6a6123a93ab2972c8f6026200ae43839c7` |
+| Expanded package bytes | `968,116,925` |
 | Release label | `0.1.0-acceptance.1-windows-x64-release-self-signed` |
 
 The ZIP and expanded directory are build outputs under the ignored `dist/`
@@ -34,7 +34,7 @@ to a fresh directory and its packaged verifier passed there.
 |---|---:|---|
 | `bin/lawkb-cli.exe` | 392,509,512 | `9677766100aeb9524590e2a6adde60501c1f13823340af93d259ab9f05cfbb3a` |
 | `bin/lawkb-worker.exe` | 12,514,120 | `3cdd04ab2cec6d2e3e787be9ec5856204ebc53287a13ccfd0cf60fb78ef9378a` |
-| `bin/lawkb-desktop.exe` | 450,495,720 | `7b096eda855f7382157dcbcb4f2db104150905636b6cfe8939776c1176fa787f` |
+| `bin/lawkb-desktop.exe` | 450,567,032 | `53b72215f3bb1d2fef4068b037753302e5fe8e499b647cd237e677cf6710acaa` |
 | `config/evidence-policy.json` | 7,191 | `75d32a395278bffb9385acc3881fcbe5a2ffe8c3c3ae3d31283d54624e84373b` |
 | `bin/onnxruntime.dll` | 17,253,176 | `0c42dc4e278f0968fdf9ebf1b1e54a74c657a9942e70803e453c91993451cf4c` |
 | `models/embedding/embedding-pack.json` | 1,101 | `cdd062b84db707215f0cf7a819580efb00cef1a8129881119e92b03470ef61d7` |
@@ -148,6 +148,27 @@ embedding pack and ONNX Runtime are supplied.
   candidate buttons, and found no note/action attached to an unrelated
   candidate. Ranked candidates remain available to CLI/evaluation audit
   output; they are not presented as desktop answers.
+
+## Later release-candidate integration
+
+- The desktop path picker/backup-restore feature (`7979c07`) was merged and
+  exercised through real GPUI driver backups/restores in its dedicated
+  acceptance report. The final package was rebuilt with that UI.
+- Refusal/retrieval generalization v3 (`6e64e92`) added a configurable
+  impossible/fictional-scenario lexicon and general enumeration-question
+  lexical expansion. On a new unseen eight-law/34-query holdout, Hash and BGE
+  each reached answerable sufficient `24/24`, safe refusal `10/10`, and Hit@5
+  `1.0`; BGE MRR/Hit@1 was `0.972222/0.958333`. The detailed results and
+  limits are in `reports/eval/refusal-v3-generalization-summary.md`.
+- The final signed package was rebuilt after these merges. A fresh packaged
+  CLI query for the e-commerce non-personalized-option question ranked
+  电子商务法第十八条 first; both `火星殖民区疫苗追溯…` and
+   `火星基地噪声排放标准…` returned `insufficient` with the generalized
+  impossible-scenario notice.
+- The corresponding rebuilt NSIS installer is recorded in
+  `reports/acceptance/windows-installer-selfsigned-smoke.md`; the installer
+  default-certificate signing path was corrected after an automation smoke
+  exposed a PowerShell argument-binding bug.
 
 ## Limits and acceptance boundary
 
