@@ -251,8 +251,18 @@ def run_hook(
         stderr=subprocess.PIPE,
     )
     if completed.returncode != 0:
-        # Do not echo hook output: signing wrappers may accidentally include
-        # tokens or certificate details in diagnostics.
+        # By default never echo hook output: generic signing wrappers may
+        # accidentally include tokens or certificate details. The explicit
+        # opt-in is reserved for trusted, sanitized workflows such as the
+        # repository's macOS self-signed smoke.
+        if os.environ.get("LAWKB_PACKAGER_HOOK_DEBUG") == "1":
+            for stream_name, payload in (
+                ("stdout", completed.stdout),
+                ("stderr", completed.stderr),
+            ):
+                text = payload.decode("utf-8", errors="replace").strip()
+                if text:
+                    print(f"{label} hook {stream_name}: {text}", file=sys.stderr)
         fail(f"{label} command failed with exit code {completed.returncode}")
 
 
