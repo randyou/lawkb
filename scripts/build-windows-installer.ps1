@@ -174,12 +174,16 @@ if (-not (Test-Path -LiteralPath $installerPath -PathType Leaf)) {
 $signingEvidence = $null
 if ($SelfSign) {
     $certificateOutput = Join-Path $outputRoot "lawkb-installer-self-signed.cer"
-    $signingEvidence = & (Join-Path $PSScriptRoot "sign-windows-self-signed.ps1") `
-        -Files @($installerPath) `
-        -Subject $CertificateSubject `
-        -CertificateThumbprint $CertificateThumbprint `
-        -CertificateOutputPath $certificateOutput `
-        -SignToolPath $SignToolPath
+    $signArguments = @{
+        Files = @($installerPath)
+        Subject = $CertificateSubject
+        CertificateOutputPath = $certificateOutput
+        SignToolPath = $SignToolPath
+    }
+    if (-not [string]::IsNullOrWhiteSpace($CertificateThumbprint)) {
+        $signArguments.CertificateThumbprint = $CertificateThumbprint
+    }
+    $signingEvidence = & (Join-Path $PSScriptRoot "sign-windows-self-signed.ps1") @signArguments
     if (-not $signingEvidence -or [string]$signingEvidence.mode -ne "self-signed") {
         Fail "installer self-signing returned no verification evidence"
     }
