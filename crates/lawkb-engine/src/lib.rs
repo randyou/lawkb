@@ -1,5 +1,6 @@
 //! Deterministic, local-first knowledge engine.
 
+mod evidence_policy;
 mod exact;
 #[cfg(test)]
 mod fault_acceptance;
@@ -12,6 +13,7 @@ pub mod store;
 pub mod tasks;
 pub mod workspace;
 
+pub use evidence_policy::*;
 pub use model::*;
 pub use store::backup::{BackupManifest, BackupObject, BackupOutcome, RestoreOutcome};
 pub use tasks::{TaskKind, TaskRecord, TaskRecoveryReport};

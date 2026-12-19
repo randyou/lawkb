@@ -43,6 +43,8 @@ dist/
       lawkb-cli[.exe]
       lawkb-worker[.exe]
       lawkb-desktop[.exe]
+    config/
+      evidence-policy.json
     LICENSE
     README.md
     THIRD_PARTY_NOTICES.md
@@ -102,6 +104,8 @@ dist/
       lawkb-cli.exe
       lawkb-worker.exe
       lawkb-desktop.exe
+    config/
+      evidence-policy.json
     LICENSE
     README.md
     THIRD_PARTY_NOTICES.md
@@ -112,8 +116,12 @@ dist/
 ```
 
 The default package excludes model weights and ONNX Runtime. It declares the
-deterministic hashing baseline, CLI, worker, and desktop binaries with
-file-level SHA-256 and size.
+deterministic hashing baseline, CLI, worker, desktop binaries, and the
+app-owned `config/evidence-policy.json` tuning resource with file-level
+SHA-256 and size. The policy is loaded relative to the packaged app; replacing
+it during a package update supersedes the old tuning without sharing a user
+settings file. See
+[`evidence-policy-config.md`](evidence-policy-config.md).
 
 For a faster packaging-only smoke using existing artifacts:
 
@@ -176,7 +184,7 @@ powershell -NoProfile -ExecutionPolicy Bypass `
 The verifier checks:
 
 - all manifest components and model-pack files by size and SHA-256;
-- required binaries and documentation;
+- required binaries, app evidence-policy configuration, and documentation;
 - safe relative POSIX paths, symlink/reparse-point rejection, and package-root
   containment;
 - every file in `embedding-pack.json`;

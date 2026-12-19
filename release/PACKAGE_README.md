@@ -9,6 +9,7 @@ release and does not imply production acceptance.
 - `bin\lawkb-cli.exe`: offline local-library CLI;
 - `bin\lawkb-worker.exe`: isolated parsing and optional model worker;
 - `bin\lawkb-desktop.exe`: GPUI desktop application;
+- `config\evidence-policy.json`: versioned app-owned evidence-gate tuning;
 - `release-manifest.json`: file sizes, SHA-256 hashes, licenses and package
   configuration;
 - `verify-package.ps1`: offline integrity and package-boundary verification;
@@ -35,6 +36,12 @@ The default package contains no downloaded model weights or ONNX Runtime DLL.
 
 Keep `lawkb-cli.exe`, `lawkb-worker.exe`, and any runtime DLLs in the same
 `bin` directory. The CLI does not download the worker or any model.
+
+The packaged `config\evidence-policy.json` belongs to the application and is
+replaced when the package is updated. Edit it and restart the CLI/desktop to
+try a validated tuning without rebuilding. Invalid selected configuration
+fails closed. For one-off development evaluation, use `--evidence-policy FILE`
+or `LAWKB_EVIDENCE_POLICY`; these do not persist a user preference.
 
 ## Optional Chinese semantic embedding pack
 

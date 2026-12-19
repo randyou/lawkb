@@ -65,10 +65,13 @@ def search_command(
     limit: int,
     as_of: str,
     embedding_pack: Path | None = None,
+    evidence_policy: Path | None = None,
 ) -> list[str]:
     command = [str(cli), "--workspace", str(workspace)]
     if embedding_pack is not None:
         command.extend(["--embedding-pack", str(embedding_pack)])
+    if evidence_policy is not None:
+        command.extend(["--evidence-policy", str(evidence_policy)])
     command.extend([
         "search",
         query["query"],
@@ -98,6 +101,7 @@ def main() -> int:
     parser.add_argument("--limit", type=int, default=5)
     parser.add_argument("--as-of", default="2026-12-18")
     parser.add_argument("--embedding-pack", type=Path)
+    parser.add_argument("--evidence-policy", type=Path)
     parser.add_argument(
         "--split", choices=("all", "tuning", "acceptance"), default="all"
     )
@@ -111,6 +115,13 @@ def main() -> int:
     )
     fixtures = args.fixtures.resolve()
     embedding_pack = args.embedding_pack.resolve() if args.embedding_pack else None
+    evidence_policy = (
+        args.evidence_policy.resolve() if args.evidence_policy else None
+    )
+    if evidence_policy is not None and not evidence_policy.is_file():
+        raise RuntimeError(
+            f"evidence policy file does not exist: {evidence_policy}"
+        )
     documents = read_jsonl(fixtures / "documents.jsonl")
     queries = read_jsonl(fixtures / "queries.jsonl")
     if args.split != "all":
@@ -201,6 +212,7 @@ def main() -> int:
                         args.limit,
                         args.as_of,
                         embedding_pack,
+                        evidence_policy,
                     ),
                     env,
                     temp,

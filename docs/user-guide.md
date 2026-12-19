@@ -98,6 +98,13 @@ metadata filters applied during candidate recall; filtered output includes a
 [`retrieval-filters.md`](retrieval-filters.md) for normalization and upgrade
 details.
 
+Packaged CLI/desktop builds load evidence-gate tuning from their app-owned
+`config/evidence-policy.json`. To try a candidate file without rebuilding or
+changing user settings, pass a global `--evidence-policy FILE` before the
+subcommand. Validation, precedence, fingerprint notices, and the tuning
+boundary are documented in
+[`evidence-policy-config.md`](evidence-policy-config.md).
+
 ### Optional semantic embedding pack
 
 The default build uses the local hashing embedder. To use the verified

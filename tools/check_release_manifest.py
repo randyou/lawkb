@@ -23,6 +23,7 @@ COMPONENT_STATUSES = {
 COMPONENT_KINDS = {
     "binary",
     "builtin-model",
+    "configuration",
     "model-pack",
     "tokenizer",
     "parser-model",

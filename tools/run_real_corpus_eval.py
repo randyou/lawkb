@@ -502,10 +502,13 @@ def build_search_command(
     spec: dict[str, Any],
     limit: int,
     embedding_pack: Path | None,
+    evidence_policy: Path | None = None,
 ) -> list[str]:
     command = [str(cli), "--workspace", str(workspace)]
     if embedding_pack:
         command.extend(["--embedding-pack", str(embedding_pack)])
+    if evidence_policy:
+        command.extend(["--evidence-policy", str(evidence_policy)])
     command.extend(
         [
             "search",
@@ -777,6 +780,10 @@ def _execute(
         index_command.extend(
             ["--embedding-pack", str(args.embedding_pack.resolve())]
         )
+    if args.evidence_policy:
+        index_command.extend(
+            ["--evidence-policy", str(args.evidence_policy)]
+        )
     index_command.extend(["index", "rebuild"])
     generation_id = run_command(
         index_command, env, workspace.parent, args.timeout
@@ -812,7 +819,12 @@ def _execute(
     resolved_queries: list[dict[str, Any]] = []
     for spec in queries:
         command = build_search_command(
-            cli, workspace, spec, args.limit, args.embedding_pack
+            cli,
+            workspace,
+            spec,
+            args.limit,
+            args.embedding_pack,
+            args.evidence_policy,
         )
         started = time.perf_counter()
         output = run_command(command, env, workspace.parent, args.timeout)
@@ -934,6 +946,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         help="Explicitly unlock a single frozen acceptance run.",
     )
     parser.add_argument("--embedding-pack", type=Path)
+    parser.add_argument("--evidence-policy", type=Path)
     parser.add_argument("--ort-dylib", type=Path)
     parser.add_argument("--workspace", type=Path)
     parser.add_argument("--results", type=Path, required=True)
@@ -989,6 +1002,14 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
         )
     else:
         args.embedding_pack = args.embedding_pack.resolve()
+    if not args.evidence_policy:
+        args.evidence_policy = None
+    elif not args.evidence_policy.resolve().is_file():
+        raise RunnerError(
+            f"evidence policy file does not exist: {args.evidence_policy}"
+        )
+    else:
+        args.evidence_policy = args.evidence_policy.resolve()
     if args.worker:
         args.worker = args.worker.resolve()
         if not args.worker.is_file():

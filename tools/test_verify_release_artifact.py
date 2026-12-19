@@ -39,6 +39,7 @@ def write_package(root: Path, platform: str, *, extra_file: bool = False) -> dic
         "LICENSE": b"MIT\n",
         "THIRD_PARTY_NOTICES.md": b"notices\n",
         "verify-package.py": b"# verifier\n",
+        "config/evidence-policy.json": b'{"schema_version":1,"id":"test"}\n',
     }
     components = []
     for component_id, relative in binaries.items():
@@ -59,6 +60,17 @@ def write_package(root: Path, platform: str, *, extra_file: bool = False) -> dic
         )
     components.extend(
         [
+            {
+                "id": "evidence-policy",
+                "kind": "configuration",
+                "required": True,
+                "builtin": False,
+                "platforms": [platform_id],
+                "artifact": "config/evidence-policy.json",
+                "sha256": digest(files["config/evidence-policy.json"]),
+                "size": len(files["config/evidence-policy.json"]),
+                "license": "MIT",
+            },
             {
                 "id": "local-hash-char-ngram-v1",
                 "kind": "builtin-model",
@@ -190,7 +202,7 @@ class ReleaseArtifactTests(unittest.TestCase):
             self.assertEqual(result["inner_archive"]["format"], ".zip")
             self.assertEqual(result["manifest"]["platform"], "windows-x86_64")
             self.assertFalse(result["windows_smoke"])
-            self.assertEqual(result["portable_package"]["files"], 8)
+            self.assertEqual(result["portable_package"]["files"], 9)
 
     def test_linux_tar_gz_inner_artifact_is_verified(self):
         with tempfile.TemporaryDirectory() as directory:

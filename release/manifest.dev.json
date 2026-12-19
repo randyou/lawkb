@@ -60,6 +60,19 @@
       "notes": "Windows DXC build/startup, three-platform native GPUI build, and portable package layout smoke exist; Linux/macOS runtime and signing pending."
     },
     {
+      "id": "evidence-policy",
+      "kind": "configuration",
+      "required": true,
+      "builtin": false,
+      "status": "source-verified",
+      "platforms": ["windows-x86_64", "linux-x86_64", "macos-arm64"],
+      "artifact": null,
+      "sha256": null,
+      "size": null,
+      "license": "MIT",
+      "notes": "Versioned app-owned config/evidence-policy.json is compiled as the development fallback and copied/hash-declared by both portable packagers."
+    },
+    {
       "id": "local-hash-char-ngram-v1",
       "kind": "builtin-model",
       "required": true,

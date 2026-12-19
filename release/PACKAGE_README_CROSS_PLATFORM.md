@@ -7,6 +7,8 @@ It is hash-verified at assembly time and is not a signed or notarized release.
 
 - `bin/`: CLI, managed worker, desktop application, and any explicitly
   declared runtime library (Windows binaries use `.exe`);
+- `config/evidence-policy.json`: versioned app-owned evidence-gate tuning
+  loaded automatically by the CLI and desktop app;
 - `models/embedding/` and `bin/onnxruntime.*`: only when a verified semantic
   embedding pack was supplied explicitly;
 - `models/embedded/`: only when an embedded GGUF package was supplied
@@ -45,6 +47,13 @@ On Linux/macOS:
 On Windows, use `.exe` suffixes and the corresponding PowerShell invocation.
 Keep the worker beside the CLI/desktop binary; the launcher resolves it
 locally without checking out or rebuilding the source tree.
+
+The packaged `config/evidence-policy.json` is an application resource, not a
+user preference. Edit or replace it and restart the app/CLI process to try a
+validated tuning without rebuilding; an update replaces it with the package
+version. Invalid selected configuration fails closed. For one-off development
+evaluation, `--evidence-policy FILE` or `LAWKB_EVIDENCE_POLICY` selects an
+explicit file without persisting it.
 
 ## Optional local models
 
