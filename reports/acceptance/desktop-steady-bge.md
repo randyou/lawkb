@@ -1,4 +1,4 @@
-# Persistent-worker BGE retrieval benchmark
+# Debug-profile persistent-worker BGE retrieval benchmark
 
 Date: 2026-12-19  
 Platform: Windows 11 (build 26100), x86_64 GNU Rust toolchain  
@@ -9,9 +9,11 @@ Memory: 15.7 GiB installed
 
 This benchmark measures the warm in-process retrieval path used by the desktop
 application facade: one `KbApp` keeps one `WorkerEmbedding` and one loaded BGE
-worker for import, indexing, warm-up, and all measured queries. It is closer to
-desktop steady state than the CLI evaluation, which starts a new process and
-reloads the model for every query.
+worker for import, indexing, warm-up, and all measured queries. It is the
+historical debug-profile baseline and remains closer to desktop steady state
+than the CLI evaluation, which starts a new process and reloads the model for
+every query. The release-profile benchmark is archived separately in
+[`desktop-steady-bge-release.md`](desktop-steady-bge-release.md).
 
 It does not measure GPUI rendering, embedding a user question through a remote
 LLM, or generated-answer latency.
@@ -56,8 +58,10 @@ The result file is `reports/acceptance/desktop-steady-bge.json`.
   removes most process and model-load overhead.
 - The measured path still includes query embedding, BM25, dense retrieval,
   RRF fusion, SQLite canonical block resolution, and result construction.
-- The benchmark executable used the debug profile; a release-profile benchmark
-  should reduce CPU overhead further.
+- Both the benchmark executable and managed worker used the debug profile for
+  this historical baseline. See the
+  [release-profile report](desktop-steady-bge-release.md) for the optimized
+  build and its observed run-to-run variance.
 - GPU providers, macOS/Linux measurements, memory high-water marks, and a
   full GPUI interaction benchmark remain outstanding.
 - Five laws are a small sample; larger corpus scaling and concurrent UI

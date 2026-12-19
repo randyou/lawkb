@@ -154,8 +154,11 @@ cargo run -p lawkb-app --example retrieval_latency -- `
 The command requires a fresh workspace and prints a JSON report containing
 cold open/import/index timings, first-query and warm p50/p95/p99 latency,
 workspace/index size, model fingerprints, and evidence-status counts. The
-2026-12-19 Windows result (`p50 239 ms`, `p95 366 ms`, 160 warm samples) and
-its limits are recorded in
+2026-12-19 Windows release-profile result (three runs, 160 warm samples each;
+median per-run `p50 116 ms`, `p95 314 ms`, `p99 441 ms`, with observed tail
+variance) is recorded in
+[desktop-steady-bge-release.md](../reports/acceptance/desktop-steady-bge-release.md).
+The earlier debug-profile baseline is retained in
 [desktop-steady-bge.md](../reports/acceptance/desktop-steady-bge.md).
 
 ## Worker behavior and limits
@@ -180,9 +183,11 @@ its limits are recorded in
 
 ## Remaining validation gates
 
-Windows persistent-worker latency and disk measurements are captured above, but
-the selected pack still needs release-profile/RAM measurements and repeatable
-Windows/macOS/Linux results. GPU execution providers, model download
-automation, model redistribution notices, and final model packaging remain
-separate work; no model weights are bundled by this repository.
+Windows debug- and release-profile persistent-worker latency and disk
+measurements are captured above, but the selected pack still needs RAM
+measurements and repeatable Windows/macOS/Linux results. The release run also
+shows meaningful p95/p99 variance on one host, so those tails are not a
+cross-platform guarantee. GPU execution providers, model download automation,
+model redistribution notices, and final model packaging remain separate work;
+no model weights are bundled by this repository.
 
