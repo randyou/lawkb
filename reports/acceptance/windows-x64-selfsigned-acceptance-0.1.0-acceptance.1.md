@@ -1,7 +1,7 @@
 # Windows x64 self-signed acceptance package 0.1.0-acceptance.1
 
 Date: 2026-12-19  
-Source commit: `d5ae691`  
+Source commits: `d5ae691` (package), `72f1ec7` (Windows GUI subsystem fix)  
 Platform: Windows 11 x86_64, GNU Rust toolchain  
 Package profile: `release`
 
@@ -15,9 +15,9 @@ notarized production release.
 | Artifact | Value |
 |---|---|
 | ZIP | `dist/lawkb-v0.1.0-acceptance.1-windows-x64.zip` |
-| ZIP bytes | `314,006,003` |
-| ZIP SHA-256 | `5a6afcada336a3c7f1a57e944cc307699046e0b15ef5bda4af278434ae4bae69` |
-| Expanded package bytes | `968,054,142` |
+| ZIP bytes | `314,008,921` |
+| ZIP SHA-256 | `f7a86b595ac1cc7ab3b7bc49419e9a5c39cbabf37dc9805c0e313904bc7bc257` |
+| Expanded package bytes | `968,075,022` |
 | Release label | `0.1.0-acceptance.1-windows-x64-release-self-signed` |
 
 The ZIP and expanded directory are build outputs under the ignored `dist/`
@@ -34,7 +34,7 @@ to a fresh directory and its packaged verifier passed there.
 |---|---:|---|
 | `bin/lawkb-cli.exe` | 392,509,512 | `9677766100aeb9524590e2a6adde60501c1f13823340af93d259ab9f05cfbb3a` |
 | `bin/lawkb-worker.exe` | 12,514,120 | `3cdd04ab2cec6d2e3e787be9ec5856204ebc53287a13ccfd0cf60fb78ef9378a` |
-| `bin/lawkb-desktop.exe` | 450,514,584 | `9c0f49bda9a6b13480a5d86993f5f7bd8ff3d739d7934b545b163813d1baa6cf` |
+| `bin/lawkb-desktop.exe` | 450,535,464 | `bcbe3d2c845112cdcfba9e036ee0d4b42001434e70ac5afff3df35c8dbdc7aca` |
 | `config/evidence-policy.json` | 7,191 | `75d32a395278bffb9385acc3881fcbe5a2ffe8c3c3ae3d31283d54624e84373b` |
 | `bin/onnxruntime.dll` | 17,253,176 | `0c42dc4e278f0968fdf9ebf1b1e54a74c657a9942e70803e453c91993451cf4c` |
 | `models/embedding/embedding-pack.json` | 1,101 | `cdd062b84db707215f0cf7a819580efb00cef1a8129881119e92b03470ef61d7` |
@@ -88,9 +88,11 @@ The following runtime checks used the extracted release package with
 5. Backup creation, restore into a new workspace, index rebuild, and search
    after restore all succeeded. The restored search again returned
    `mode=hybrid`, `evidence_status=sufficient`, and five hits.
-6. `lawkb-desktop.exe` was started with a hidden window, remained alive for
-   eight seconds at about 50 MB working set, then was terminated by the test
-   harness. This is startup smoke only; interactive UI acceptance remains for
+6. `lawkb-desktop.exe` PE optional header reports
+   `IMAGE_SUBSYSTEM_WINDOWS_GUI (2)`: release launches as a native Windows GUI
+   application and does not allocate or inherit Windows Terminal. The explicit
+   window title is `LawKB · 离线法律知识库`. The process remained alive during
+   the non-interactive startup smoke; interactive UI acceptance remains for
    the user.
 
 ## Build and source validation
@@ -126,6 +128,11 @@ embedding pack and ONNX Runtime are supplied.
   release gates.
 - The packaged GUI was startup-smoked but not driven through import, index,
   search, settings, or notes by an interactive GUI harness.
+- The first local acceptance ZIP accidentally linked desktop as
+  `IMAGE_SUBSYSTEM_WINDOWS_CUI (3)`. Launching it occupied a black Windows
+  Terminal. Commit `72f1ec7` changes release Windows desktop builds to the GUI
+  subsystem and sets an explicit title; the final package was rebuilt,
+  re-signed, and re-verified after that fix.
 - BGE/ORT enable real semantic hybrid retrieval; no GGUF generation model is
   included, and OCR remains excluded.
 - The model and runtime are resolved from the app package. User-facing data
