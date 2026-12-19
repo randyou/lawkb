@@ -214,6 +214,7 @@ See:
 - [Detailed task list](tasks/todo.md)
 - [Evaluation fixtures](tests/fixtures/legal-kb-v1/README.md)
 - [SBOM and third-party license inventory](docs/sbom-and-licenses.md)
+- [0.1.0-acceptance.1 release notes](docs/release-notes-v0.1.0-acceptance.1.md)
 
 ## License
 

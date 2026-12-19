@@ -11,6 +11,8 @@ Run from a clean checkout of the release tag:
 ```powershell
 cargo fmt --all -- --check
 python tools/check_dependency_directions.py
+cargo fetch --locked
+python tools/generate_sbom.py --check
 cargo test --workspace --offline
 cargo clippy --workspace --all-targets --offline -- -D warnings
 python -m unittest discover -s tools -p "test_*.py" -v
@@ -35,9 +37,10 @@ mode is fail-closed:
 python tools/check_release_manifest.py release/manifest.dev.json --mode release
 ```
 
-The current example is expected to fail release mode because the production
-embedding pack and Linux/macOS validation remain unresolved. Before a real
-release:
+The current example is expected to fail release mode because final model-pack
+redistribution approval, public-CA/Developer ID signing and notarization,
+clean-machine full-product validation, and rollback sign-off remain
+unresolved. Before a real release:
 
 1. replace `artifact: null` with packaged relative paths, sizes, and SHA-256;
 2. mark only tested platforms `verified` and attach evidence;
@@ -57,7 +60,12 @@ Git. They must be versioned and checksummed as release inputs.
 - Windows portable package: run `scripts/package-windows.ps1` and then the
   packaged `verify-package.ps1`; see
   [offline-packaging.md](offline-packaging.md). The generated package and
-  manifest are deliberately unsigned/fail-closed for release mode.
+  manifest are deliberately unsigned/fail-closed for release mode. The
+  self-signed per-user NSIS local-acceptance installer can then be built with
+  `scripts/build-windows-installer.ps1`; use
+  `scripts/test-windows-clean-profile.ps1` for isolated-profile install,
+  packaged BGE/backup/GPUI/single-instance, no-console-window, and uninstall
+  preservation evidence. It is not a clean-VM or public-CA result.
 - Cross-platform portable package: on Linux/macOS run
   `scripts/package-unix.sh --profile release` (or
   `python3 tools/package_release.py --platform ...` with explicit binaries),
@@ -82,17 +90,22 @@ Git. They must be versioned and checksummed as release inputs.
   caveats.
 - Confirm the installed CLI can locate `lawkb-worker` through an adjacent
   binary or `LAWKB_WORKER_BIN`.
-- Scan licenses, produce an SBOM, and sign binaries and the installer.
+- Verify the deterministic Cargo SBOM with
+  `python tools/generate_sbom.py --check`; attach platform manifests and
+  notices for ONNX Runtime, model weights/tokenizer, optional GGUF, and system
+  runtime files. Then sign binaries and the installer with release credentials.
 - Build the Windows per-user NSIS installer from the verified portable
   package with `scripts/build-windows-installer.ps1`; validate silent install,
   installed payload verification, shortcuts, uninstall preservation, desktop
   startup, and single-instance activation. Self-signing is acceptable only for
   local acceptance.
 
-The repository currently has no MSI/NSIS installer, auto-updater, signing key,
-or provisioned notarization credentials. Both packaging frontends produce
-unsigned portable artifacts by default; external wrapper hooks record signed
-or notarized status without placing secrets in package files.
+The repository has no MSI, automatic updater, public-CA Windows signing key,
+or provisioned Apple Developer ID/notarization credentials. The Windows NSIS
+installer and macOS `.app`/DMG workflow produce explicitly self-signed local
+acceptance artifacts; Linux tar.gz/deb and default portable frontends remain
+unsigned. External wrapper hooks record signed/notarized status without placing
+secrets in package files.
 
 ## 4. Offline Acceptance
 
@@ -110,6 +123,19 @@ runners; a 60-minute timeout was too short for the Windows/macOS matrix jobs.
 These artifacts do not contain model weights, ONNX Runtime, or a code-signing
 identity. Artifact download is not a substitute for clean-machine offline
 acceptance.
+
+Separate acceptance evidence is recorded in:
+
+- `reports/acceptance/windows-clean-machine-smoke.md` and
+  `reports/acceptance/windows-clean-profile-evidence.json` for the build-host
+  isolated-profile NSIS flow (not a clean VM);
+- `reports/acceptance/macos-self-signed-packaging.md` for the arm64 macOS
+  bundle/DMG mechanics run with Mach-O and embedding fixtures (not full
+  GPUI/BGE on a clean Mac);
+- `docs/linux-packaging.md` for the Ubuntu x64 official tar.gz/deb build,
+  extracted-package BGE/backup/Xvfb-window smoke, and Linux limits;
+  exact artifact hashes and downloaded evidence are in
+  `reports/acceptance/linux-official-package.md`.
 
 On each claimed platform, disconnect networking and verify:
 

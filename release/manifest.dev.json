@@ -11,12 +11,12 @@
     {
       "id": "linux-x86_64",
       "status": "pending",
-      "evidence": "Three-platform core CI and native GPUI build matrix pass, and cross-platform package fixtures pass; clean-machine runtime, installer, signing, and rollback acceptance remain pending."
+      "evidence": "Three-platform core CI and native GPUI build matrix pass; the dedicated Ubuntu x64 acceptance workflow builds the package with hash-pinned BGE/ORT and exercises packaged CLI/worker/desktop, backup, and index recovery. Clean-machine acceptance, publisher signing, and rollback sign-off remain pending."
     },
     {
       "id": "macos-arm64",
       "status": "pending",
-      "evidence": "Three-platform core CI and native GPUI build matrix pass, and cross-platform package fixtures pass; clean-machine runtime, signing, notarization, and installer validation remain pending."
+      "evidence": "Self-signed portable tar.gz, standard LawKB.app, and un-notarized DMG mechanics pass the real arm64 runner with compiled Mach-O and embedding fixtures, deep codesign verification, and mounted-DMG verification. Full GPUI/BGE clean-Mac startup, Apple Developer ID, notarization, and Gatekeeper trust remain pending."
     }
   ],
   "components": [
@@ -57,7 +57,7 @@
       "sha256": null,
       "size": null,
       "license": "MIT",
-      "notes": "Windows DXC build/startup, three-platform native GPUI build, and portable package layout smoke exist; Linux/macOS runtime and signing pending."
+      "notes": "Windows release GPUI startup/installer acceptance is verified; Linux and macOS native GPUI builds pass CI. Full clean-machine GPUI+BGE startup on macOS and public-CA/notarization signing remain pending."
     },
     {
       "id": "evidence-policy",
@@ -122,7 +122,7 @@
       "sha256": null,
       "size": null,
       "license": "MIT OR Apache-2.0",
-      "notes": "Opt-in feature compiled, linted, tested, and exercised with a real GGUF on Windows GNU; default package excludes it and macOS/Linux remain pending."
+      "notes": "Opt-in feature compiled, linted, tested, and exercised with a real GGUF on Windows GNU; default package excludes it, and cross-platform release packaging remains pending."
     }
   ],
   "unresolved_release_inputs": [
@@ -136,7 +136,7 @@
       "id": "linux-macos-release-validation",
       "status": "pending",
       "blocking_release": true,
-      "reason": "Packaging, GUI startup, signing, and rollback checks have not been captured on Linux/macOS."
+      "reason": "Linux official package/runner smoke and macOS self-signed app/DMG mechanics are implemented, but clean-machine full-product startup, public platform signing/notarization, and final rollback evidence are still required."
     },
     {
       "id": "embedded-llama-native-validation",
@@ -148,7 +148,7 @@
       "id": "windows-code-signing",
       "status": "pending",
       "blocking_release": true,
-      "reason": "Portable package verification works, but no signing certificate, installer, or timestamp evidence is present."
+      "reason": "A self-signed per-user NSIS installer and clean-profile acceptance exist, but no public-CA signing identity, trusted timestamp, clean-VM acceptance, or separately signed uninstaller is present."
     },
     {
       "id": "pdf-ocr-pipeline",
