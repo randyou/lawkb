@@ -19,7 +19,7 @@ Working on `main`:
 - Exact legal-name/article lookup with numeric normalization, ambiguity reporting, `as_of`, and authority/effective-date filtering. Missing dates and unknown/conflicting status never count as effective.
 - Synthetic legal evaluation fixtures and a standard-library Python evaluator in `tests/fixtures` and `tools/eval.py`.
 - A reproducible real-corpus evaluator (`tools/run_real_corpus_eval.py`) with a development smoke fixture and two checksum-frozen acceptance fixtures (5 laws/16 queries and 10 laws/35 queries) for user-supplied local `china-laws` files; it compares hash/BGE retrieval without committing statute text. See [the real-corpus evaluation guide](docs/real-corpus-evaluation.md).
-- Opt-in GPUI desktop shell (`--features gpui-ui`) with a local managed task service, workspace/import/index/search/read screens, presenter tests, and a Windows DXC helper script.
+- Opt-in GPUI desktop shell (`--features gpui-ui`) with a local managed task service, workspace/import/index/search/read screens, presenter tests, and a Windows FXC build helper.
 
 Important limits:
 
@@ -27,7 +27,7 @@ Important limits:
 - CLI import accepts UTF-8 `.md`/`.txt`, `.docx`, `.html`/`.htm`, and text-layer `.pdf`. DOCX/HTML/PDF extraction runs in the isolated worker with bounded input/decompression resources and preserves the original bytes as the authority object; see [the parsing guide](docs/document-parsing.md). The optional `import-corpus` adapter reads a locally prepared `china-laws` checkout without downloading or redistributing it.
 - There is no source sync, credential UI, persistent Q&A, scanned-PDF/OCR pipeline, or bundled production model pack yet; the verified BGE pack remains an opt-in local resource.
 - The large frozen holdout has ten laws and 35 queries: BGE reaches MRR `0.853` / Hit@5 `1.0` with safe refusal `5/10`, while hash reaches MRR `0.847` / Hit@5 `0.96` with safe refusal `2/10`. These smoke-sized samples and the remaining false positives are not release-ready.
-- GPUI is opt-in because it is a large native build. Windows shader compilation needs an FXC-compatible compiler; DXC works when exposed through `GPUI_FXC_PATH`. Other platforms use their native GPUI prerequisites.
+- GPUI is opt-in because it is a large native build. Windows D3D11 shaders must be compiled with Microsoft's `fxc.exe`: DXC compiles successfully but emits DXIL, which D3D11 cannot consume, leaving a live process without a window. Other platforms use their native GPUI prerequisites.
 
 ## Quick Start
 
@@ -92,21 +92,27 @@ plus a notice; no RRF score is fabricated. Dense-only neighbours are marked
 
 The first LanceDB build is large. The repository sets `debug = 0` for dev/test profiles to avoid multi-gigabyte Windows debug executables.
 
-On Windows with DXC on `PATH`:
+On Windows with Microsoft `fxc.exe` on `PATH`:
 
 ```powershell
-$env:GPUI_FXC_PATH = (Get-Command dxc.exe).Source
-cargo run -p lawkb-desktop --features gpui-ui
+$env:GPUI_FXC_PATH = (Get-Command fxc.exe).Source
+.\scripts\build-desktop.ps1 -Release
+.\target\release\lawkb-desktop.exe
 ```
 
-Or use the helper, which discovers `dxc.exe` on `PATH`:
+Or use the helper without setting `GPUI_FXC_PATH`; it discovers x64 `fxc.exe`
+from `PATH`, the Windows SDK, or an optional local extraction of Microsoft's
+official Windows SDK NuGet package. It explicitly rejects `dxc.exe`:
 
 ```powershell
 .\scripts\build-desktop.ps1
 .\target\debug\lawkb-desktop.exe
 ```
 
-The desktop feature performed a real five-second startup smoke test after a successful DXC-backed build.
+Windows release builds use the GUI subsystem and do not occupy Windows
+Terminal. For startup diagnosis, set `LAWKB_DESKTOP_STARTUP_LOG` to a file
+path; GPUI event-loop entry and the `open_window` success/error are appended
+without changing normal behavior.
 
 Optional generation requires a real OpenAI-compatible endpoint/model, an API key in `LAWKB_API_KEY` when the endpoint needs one, and explicit consent. No paid call is made by the test suite:
 

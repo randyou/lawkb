@@ -64,9 +64,10 @@ Git. They must be versioned and checksummed as release inputs.
   then run the packaged `python3 verify-package.py .`. Production wrappers must
   pass `--sign-command` (and macOS `--notarize-command`) and are expected to
   use `--require-signed` / `--require-notarized`.
-- Windows shaders: expose FXC-compatible DXC as `GPUI_FXC_PATH`; an ordinary
-  `PATH` entry alone is insufficient because the upstream build script does not
-  search `PATH`.
+- Windows shaders: expose Microsoft's x64 `fxc.exe` as `GPUI_FXC_PATH` or use
+  the repository helper, which searches `PATH` and the Windows SDK. DXC is not
+  runtime-compatible: its DXIL output makes D3D11 `CreateVertexShader` fail
+  with `E_INVALIDARG`, leaving a live process with no window.
 - Linux: capture a clean build and GPUI startup on a supported Wayland/X11 +
   Vulkan target.
 - macOS: capture a clean build, app bundle, signing/notarization, and startup.

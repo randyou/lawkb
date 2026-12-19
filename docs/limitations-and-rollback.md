@@ -6,7 +6,7 @@ Verified development baseline:
 
 - Windows workspace tests, CLI smoke, SQLite/LanceDB authority/index flows,
   worker subprocess parsing, backups, credentials/profile logic, and
-  DXC-backed GPUI check/build/startup.
+  FXC-backed GPUI release build/window startup.
 - Core CI and native GPUI build checks pass on Linux/macOS/Windows, but native
   installers, signing/notarization, and platform release acceptance remain
   pending.

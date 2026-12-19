@@ -1,7 +1,7 @@
 # Windows x64 self-signed acceptance package 0.1.0-acceptance.1
 
 Date: 2026-12-19  
-Source commits: `d5ae691` (package), `72f1ec7` (Windows GUI subsystem fix)  
+Source commits: `d5ae691` (package), `72f1ec7` (Windows GUI subsystem fix), `da97b3d` (FXC/DXBC renderer fix)  
 Platform: Windows 11 x86_64, GNU Rust toolchain  
 Package profile: `release`
 
@@ -15,9 +15,9 @@ notarized production release.
 | Artifact | Value |
 |---|---|
 | ZIP | `dist/lawkb-v0.1.0-acceptance.1-windows-x64.zip` |
-| ZIP bytes | `314,008,921` |
-| ZIP SHA-256 | `f7a86b595ac1cc7ab3b7bc49419e9a5c39cbabf37dc9805c0e313904bc7bc257` |
-| Expanded package bytes | `968,075,022` |
+| ZIP bytes | `313,982,756` |
+| ZIP SHA-256 | `286a77d30f7727b332d67bf8eac4c4d9af58a28310bad9935d29782f43d79120` |
+| Expanded package bytes | `968,029,654` |
 | Release label | `0.1.0-acceptance.1-windows-x64-release-self-signed` |
 
 The ZIP and expanded directory are build outputs under the ignored `dist/`
@@ -34,7 +34,7 @@ to a fresh directory and its packaged verifier passed there.
 |---|---:|---|
 | `bin/lawkb-cli.exe` | 392,509,512 | `9677766100aeb9524590e2a6adde60501c1f13823340af93d259ab9f05cfbb3a` |
 | `bin/lawkb-worker.exe` | 12,514,120 | `3cdd04ab2cec6d2e3e787be9ec5856204ebc53287a13ccfd0cf60fb78ef9378a` |
-| `bin/lawkb-desktop.exe` | 450,535,464 | `bcbe3d2c845112cdcfba9e036ee0d4b42001434e70ac5afff3df35c8dbdc7aca` |
+| `bin/lawkb-desktop.exe` | 450,490,096 | `5f094bba2ef78cd5616162f0cbc27cb8a1c31d4b2dd3683649999c99852f5a3a` |
 | `config/evidence-policy.json` | 7,191 | `75d32a395278bffb9385acc3881fcbe5a2ffe8c3c3ae3d31283d54624e84373b` |
 | `bin/onnxruntime.dll` | 17,253,176 | `0c42dc4e278f0968fdf9ebf1b1e54a74c657a9942e70803e453c91993451cf4c` |
 | `models/embedding/embedding-pack.json` | 1,101 | `cdd062b84db707215f0cf7a819580efb00cef1a8129881119e92b03470ef61d7` |
@@ -91,9 +91,10 @@ The following runtime checks used the extracted release package with
 6. `lawkb-desktop.exe` PE optional header reports
    `IMAGE_SUBSYSTEM_WINDOWS_GUI (2)`: release launches as a native Windows GUI
    application and does not allocate or inherit Windows Terminal. The explicit
-   window title is `LawKB · 离线法律知识库`. The process remained alive during
-   the non-interactive startup smoke; interactive UI acceptance remains for
-   the user.
+   window title is `LawKB · 离线法律知识库`. With
+   `LAWKB_DESKTOP_STARTUP_LOG` enabled, the packaged signed executable logged
+   event-loop entry, initialization completion, window request, and
+   `GPUI window opened`. Interactive UI acceptance remains for the user.
 
 ## Build and source validation
 
@@ -133,6 +134,14 @@ embedding pack and ONNX Runtime are supplied.
   Terminal. Commit `72f1ec7` changes release Windows desktop builds to the GUI
   subsystem and sets an explicit title; the final package was rebuilt,
   re-signed, and re-verified after that fix.
+- After fixing the subsystem, startup diagnostics exposed the second failure:
+  `Creating DirectX render pipelines: 参数错误 (0x80070057)`. The build had
+  treated `dxc.exe` as an FXC replacement, but DXC emitted DXIL while GPUI's
+  D3D11 renderer calls `CreateVertexShader` with the `.cso` bytes and requires
+  traditional FXC DXBC. Commit `da97b3d` rejects DXC, locates Microsoft x64
+  `fxc.exe`, rebuilds shaders with `SHEX/RDEF` DXBC, adds optional startup
+  diagnostics, and updates Windows CI to select FXC. The final signed package
+  logged `GPUI window opened`.
 - BGE/ORT enable real semantic hybrid retrieval; no GGUF generation model is
   included, and OCR remains excluded.
 - The model and runtime are resolved from the app package. User-facing data
