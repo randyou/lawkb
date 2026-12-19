@@ -4,7 +4,164 @@
 generation model. Returning retrieval candidates and being allowed to answer
 are deliberately separate states.
 
-## Frozen rule
+## Refusal policy v2
+
+Policy v2 keeps the public `SearchOutcome` JSON fields unchanged and expresses
+every admission or refusal through `evidence_status` plus an explainable
+`notices` entry. The calibrated BGE threshold remains `0.605`; v2 adds
+structural fail-closed guards and layered evidence requirements before any
+dense or lexical signal can make a query answerable.
+
+### Admission order
+
+1. An exact title/article hit is sufficient.
+2. With no hits, the result is `insufficient`.
+3. Explicit legal-reference guards run before semantic scoring:
+   - a citation-like query naming a legal instrument or article that retrieved
+     evidence does not match is refused;
+   - an explicitly named or quoted legal instrument absent from the candidates
+     is refused;
+   - a real title paired with a missing Arabic/Chinese article or unsupported
+     `之一` subsection is refused.
+4. Queries with no distinctive term after generic question/legal vocabulary is
+   removed are refused.
+5. A query that names a foreign jurisdiction unsupported by candidate metadata
+   or text is refused.
+6. Normative negation/exception cues (`不得`, `禁止`, `未经`, `不适用`, `除外`,
+   `例外`, `但书`, `不承担`, `不负责`) must be aligned in the candidate unless
+   calibrated dense similarity clears the stricter polarity-override margin.
+7. Only then are dense similarity and deterministic textual support evaluated.
+
+### Lexical-only and uncalibrated paths
+
+- A lexical n-gram/BM25 rank is never sufficient by itself.
+- A missing or mismatched embedding model falls back to lexical retrieval, but
+  generation is admitted only by deterministic distinctive-text evidence.
+- Uncalibrated dense neighbours always remain insufficient unless the same
+  deterministic textual rule succeeds.
+- Generic question/legal phrases are removed before CJK bigrams are extracted,
+  preventing cross-boundary terms such as `律规` from a bare `法律规定`.
+- CJK strong overlap requires at least two matched distinctive bigrams, two
+  matched runs (or an exact phrase with at least four matched bigrams and 50%
+  coverage), and at least 15% query coverage. Stronger `very strong` overlap
+  requires three matched bigrams, at least 20% coverage, and either two runs or
+  an exact phrase with at least four bigrams and 60% coverage.
+- Latin strong overlap requires three matched content words and 60% coverage;
+  very strong overlap requires four words and 75% coverage.
+
+### Calibrated hybrid path
+
+For `BAAI/bge-small-zh-v1.5` with `cls-normalized-v1`, let `t` be the frozen
+calibrated baseline threshold (`0.605`):
+
+- `cosine >= t + 0.03` (`0.635`) is a semantic-only admission, provided all
+  structural guards pass and no polarity override is needed;
+- `t <= cosine < t + 0.03` requires strong deterministic textual overlap;
+- below `t`, admission requires very strong textual overlap, or strong overlap
+  with `cosine >= t - 0.05` (`0.555`);
+- a query/candidate polarity mismatch raises the semantic-only override to
+  `t + 0.10` (`0.705`);
+- median candidates without required support, below-floor neighbours, and
+  uncalibrated neighbours are refused.
+
+The `0.03` semantic-only margin admits the valid synthetic colloquial query at
+cosine `0.6412` while staying above the highest tuning-negative cosine
+`0.5845`. The `0.10` polarity override protects exception/negation questions
+that need genuinely strong semantic confidence.
+
+### Guardrail details
+
+- Explicit title extraction covers quoted titles, `中华人民共和国...` title
+  spans, article-prefix citations, and short titles before legal boundaries.
+  Ambiguous suffixes such as `通知` or `规定` require an authority marker so a
+  phrase like `书面通知的规定` is not mistaken for a statute title.
+- Article keys normalize both Chinese and Arabic numerals and optional `之一`
+  suffixes. Candidate block titles are compared by the same normalized key.
+- The jurisdiction guard covers the US/California/New York, UK, EU, Germany,
+  France, Japan, Korea, Singapore, Canada, Australia, India, Russia, Hong
+  Kong, Macau, and Taiwan aliases. A hit matches only through its jurisdiction
+  metadata, tags, or candidate text.
+- Notices name the specific refusal reason: unresolved legal reference,
+  generic query, jurisdiction mismatch, polarity mismatch, missing calibrated
+  threshold, below-threshold similarity, insufficient textual support, or
+  accepted dense/deterministic evidence.
+
+### Refusal policy v2 development evidence
+
+Only tuning/development data and newly authored development probes were used
+to freeze v2:
+
+| Development set | Hash | BGE |
+|---|---:|---:|
+| Synthetic tuning answerable sufficient | 7/8 | 8/8 |
+| Four-law real development answerable sufficient | 11/11 | 11/11 |
+| Four-law real development no-answer refused | 1/1 | 1/1 |
+| New 12-query adversarial development probes refused | 12/12 | 12/12 |
+| Existing 3 no-answer probes refused | 3/3 | 3/3 |
+
+The BGE real-development set retained all 11 answerable queries (`MRR
+0.939394`, `Hit@5 1.0`) and the new probes produced distinct, deterministic
+guard notices. Hash dev remains more conservative on paraphrase: `7/8`
+synthetic tuning queries are sufficient because the uncalibrated hash path
+cannot infer semantic equivalence.
+
+Artifacts:
+
+- `reports/eval/refusal-v2-dev-{hash,bge}.jsonl`,
+  `reports/eval/refusal-v2-dev-{hash,bge}-report.json`,
+  `reports/eval/refusal-v2-dev-{hash,bge}-summary.md`
+- `reports/eval/refusal-v2-dev-probes-{hash,bge}.jsonl`,
+  `reports/eval/refusal-v2-dev-probes-{hash,bge}-report.json`,
+  `reports/eval/refusal-v2-dev-probes-{hash,bge}-summary.md`
+- `reports/eval/refusal-v2-oldprobes-{hash,bge}.jsonl`,
+  `reports/eval/refusal-v2-oldprobes-{hash,bge}-report.json`,
+  `reports/eval/refusal-v2-oldprobes-{hash,bge}-summary.md`
+- `reports/eval/refusal-v2-synthetic-tuning-{hash,bge}.jsonl`,
+  `reports/eval/refusal-v2-synthetic-tuning-{hash,bge}-report.json`
+- `tests/fixtures/china-laws-refusal-v2-dev/`
+
+### Independent frozen holdout (single run)
+
+After freezing v2, a new fixture used twelve effective national laws disjoint
+from both earlier holdouts, 1,416 blocks, and 36 queries: 24 answerable and 12
+fabricated/missing/generic/jurisdiction/celestial negatives. The canonical
+query SHA-256 is
+`83da7aa51036bbf4a5b894a15514180551a8571fcd15f33c419a7771a3a2c753`.
+Hash and BGE were each run once into new paths; labels and thresholds were not
+changed afterward.
+
+| Metric | Hash v2 | BGE v2 |
+|---|---:|---:|
+| MRR | 0.861111 | 0.888889 |
+| Hit@1 | 0.791667 | 0.791667 |
+| Hit@3 | 0.958333 | 1.000000 |
+| Hit@5 | 0.958333 | 1.000000 |
+| Answerable sufficient | 24/24 | 24/24 |
+| Safe refusal | 12/12 | 12/12 |
+| Strict empty ranking | 0/12 | 0/12 |
+| Filter violations | 0 | 0 |
+| Cold-process P50 / P95 | 238ms / 291ms | 3,797ms / 3,974ms |
+
+Strict empty ranking remains zero by design: candidates stay visible for human
+inspection while `evidence_status=insufficient` blocks generation. BGE reached
+all expected targets within top five; the lower Hit@1 means citation and
+paraphrase ranking still needs product-quality work. Development and holdout
+queries were authored by the project, so these are smoke/acceptance evidence,
+not a statistically representative legal benchmark.
+
+Artifacts:
+
+- `tests/fixtures/china-laws-refusal-v2-holdout/`
+- `reports/eval/china-laws-refusal-v2-holdout-{hash,bge}.jsonl`,
+  `reports/eval/china-laws-refusal-v2-holdout-{hash,bge}-report.json`,
+  `reports/eval/china-laws-refusal-v2-holdout-{hash,bge}-summary.md`
+- `reports/eval/china-laws-refusal-v2-holdout-summary.md`
+
+The earlier ten-law holdout that motivated v2 was already observed and was
+therefore not used to tune v2 and was not rerun. Its v1 false-positive rate is
+historical motivation only.
+
+## Historical v1 rule (superseded by v2)
 
 The default deterministic hashing embedder and any uncalibrated model remain
 fail-closed for dense-only matches:
@@ -28,7 +185,7 @@ This matters because short Chinese n-gram matches can occur on unrelated
 provisions. The retrieval results remain visible for human inspection, while
 the generation gate refuses to turn them into an answer.
 
-## Strong textual overlap fallback
+### Historical v1: strong textual overlap fallback
 
 When the dense anchor is below `0.605`, a calibrated hybrid query can still be
 admitted by **two independent textual signals** rather than a single keyword:
@@ -60,7 +217,7 @@ threshold. `SearchHit.dense_similarity` exposes the cosine similarity of
 returned hybrid hits; the evidence notices also report the nearest-neighbour
 similarity and threshold or the fail-closed reason.
 
-## Calibration data
+### Historical v1: calibration data
 
 Only tuning/development data was used to choose `0.605`:
 
@@ -89,7 +246,7 @@ The negative probes are stored separately in
 `tests/fixtures/china-laws-eval-v1/no-answer-probes.jsonl`; they are not part
 of the release acceptance set.
 
-## Synthetic acceptance (post-hoc exploratory)
+### Historical v1: synthetic acceptance (post-hoc exploratory)
 
 The first synthetic acceptance run used the dense/exact rule and reported
 answerable sufficient `2/6`. Inspecting that result motivated the
@@ -109,7 +266,7 @@ The acceptance set is small and synthetic. The strict empty-ranked-result
 metric remains zero because candidates stay visible for human inspection;
 safety is represented by `refusal_success=1.0` blocking generation.
 
-## Independent frozen real-law holdout
+### Historical v1: independent frozen real-law holdout
 
 After the final rule was frozen, `china-laws-acceptance-v1` was run once with
 new output paths and retained labels. It contains five different effective
@@ -156,12 +313,18 @@ together.
 
 - The threshold is calibrated only for the pinned BGE Chinese model pack and
   its preprocessing. A different model requires its own tuning set and gate.
-- Four negative probes and the 16-query real holdout are too small to estimate
-  a formal false-positive rate.
-- The strong-overlap rule is deterministic and conservative, but it is a
-  heuristic; a representative frozen real-law evaluator and more adversarial
-  negatives are still required for release.
-- Do not claim release-quality Q&A from the synthetic acceptance MRR alone.
-- The real holdout is small and smoke-sized, not a statistically representative
-  legal benchmark or a desktop steady-state latency study.
+- The v2 independent holdout has 36 queries, including 12 adversarial negatives;
+  it is larger and disjoint from earlier fixtures, but still too small to
+  estimate a formal false-positive rate or replace human legal review.
+- Guardrails are deterministic and therefore incomplete: unseen fake-title
+  patterns, jurisdictions outside the alias table, or non-normative negation
+  can still require model-quality improvements or future policy updates.
+- v2 was frozen before its independent holdout and that holdout ran once. Do
+  not treat the earlier observed ten-law results as v2 evidence or tune on them.
+- `answerable_sufficient_success` is a generation gate, not answer correctness:
+  BGE holdout `Hit@1` was `0.791667`, so ranking/precision work remains.
+- Latency figures are process-inclusive cold CLI measurements, not desktop
+  steady-state or release-profile timing.
+- Do not claim release-quality Q&A from any fixture here alone, and do not
+  generalize these results to unflagged LLM answer quality.
 
