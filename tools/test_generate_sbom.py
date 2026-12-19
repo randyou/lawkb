@@ -135,6 +135,13 @@ class SbomTests(unittest.TestCase):
                 ).returncode,
                 0,
             )
+            output.write_bytes(output.read_bytes().replace(b"\n", b"\r\n"))
+            self.assertEqual(
+                subprocess.run(
+                    [*base, "--check"], check=False, capture_output=True
+                ).returncode,
+                0,
+            )
             output.write_text("{}", encoding="utf-8")
             self.assertEqual(
                 subprocess.run(

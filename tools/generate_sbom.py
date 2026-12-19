@@ -272,10 +272,11 @@ def main(argv: list[str] | None = None) -> int:
             print(f"SBOM is missing: {args.output}", file=sys.stderr)
             return 1
         existing = args.output.read_bytes()
-        if existing != rendered:
+        normalized_existing = existing.replace(b"\r\n", b"\n")
+        if normalized_existing != rendered:
             print(
                 "SBOM is stale: "
-                + describe_difference(existing, rendered)
+                + describe_difference(normalized_existing, rendered)
                 + f". Regenerate with {Path(__file__).as_posix()}",
                 file=sys.stderr,
             )
