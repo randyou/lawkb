@@ -4,12 +4,31 @@
 
 Verified development baseline:
 
-- Windows workspace tests, CLI smoke, SQLite/LanceDB authority/index flows,
-  worker subprocess parsing, backups, credentials/profile logic, and
-  FXC-backed GPUI release build/window startup.
-- Core CI and native GPUI build checks pass on Linux/macOS/Windows, but native
-  installers, signing/notarization, and platform release acceptance remain
-  pending.
+- Workspace tests, CLI smoke, SQLite/LanceDB authority/index flows, worker
+  subprocess parsing, backup/restore, credentials/profile logic, and the
+  FXC-backed Windows GPUI release build/window startup pass.
+- Windows x64 has a local-acceptance self-signed per-user NSIS installer and
+  clean-profile harness evidence covering silent install, installed payload
+  verification, packaged BGE hybrid search, backup/restore, GPUI window
+  startup, second-instance activation, no visible console windows, and
+  uninstall while preserving the user workspace. This is not a clean Windows
+  VM or a publicly trusted signed release.
+- macOS packaging can produce a self-signed portable archive plus a standard
+  `LawKB.app` and un-notarized UDZO DMG; the real arm64 runner verifies
+  per-Mach-O and deep bundle signatures, strict codesign checks, and mounted
+  DMG tree equality. That runner uses compiled Mach-O and embedding fixtures,
+  so it does not establish full GPUI/BGE startup on a clean Mac or Apple
+  notarization.
+- The Linux x64 official package workflow builds an unsigned portable tar.gz
+  and `.deb` with pinned BGE/ONNX Runtime resources. On Ubuntu runner it
+  verified both package payloads and completed packaged CLI/worker BGE hybrid
+  search, backup/restore/rebuild, GPUI window creation under Xvfb/software
+  Vulkan, and rejection of a second process. Linux window activation, physical
+  desktop/GPU behavior, and a root package install/upgrade/uninstall
+  transaction remain unverified.
+- Core CI and native GPUI build checks pass on Linux/macOS/Windows. The
+  deterministic CycloneDX SBOM covers the locked Cargo graph; runtime/model
+  assets remain governed by their platform package manifests and notices.
 
 Not production-complete:
 
@@ -27,12 +46,17 @@ Not production-complete:
   UTF-8 `.md`/`.txt`, worker-extracted `.docx`/`.html`/`.htm`, and text-layer
   `.pdf`, with the scope and limits documented in
   [document-parsing.md](document-parsing.md);
-- no source synchronization, multi-user service, phone/web UI, auto-update,
-  signed installer, macOS notarization, or completed Linux/macOS release;
+- no source synchronization, multi-user service, phone/web UI, automatic
+  updater, MSI, or clean-VM/clean-Mac full-product acceptance;
+- no public-CA Windows signing/timestamp or Apple Developer ID/notarization;
+  the Windows NSIS installer, macOS `.app`/DMG, and Linux acceptance packages
+  are local/community-acceptance artifacts until those gates and final
+  resource-license review are complete;
 - Windows and Linux/macOS packaging produce unsigned portable directories and
-  archives by default; cross-platform verification rejects mismatched or
+  archives by default; optional self-signed local wrappers are explicitly
+  marked non-production. Cross-platform verification rejects mismatched or
   undeclared model/runtime files, while signing/notarization hooks require
-  external credentials and do not replace installer acceptance;
+  external credentials and do not replace clean-machine acceptance;
 - synthetic acceptance results do not meet release-quality retrieval gates.
 
 ## Safe Failure Modes
