@@ -213,7 +213,10 @@ Timestamp=none
 
             sign_bundle.assert_called_once()
             mounted.assert_called_once()
-            self.assertEqual(result["dmg"], output / f"{package.name}.dmg")
+            self.assertEqual(
+                result["dmg"],
+                (output / f"{package.name}.dmg").resolve(),
+            )
             evidence = json.loads(result["evidence"].read_text(encoding="utf-8"))
             self.assertEqual(evidence["schema_version"], 1)
             self.assertEqual(evidence["mode"], "self-signed-local-acceptance")
