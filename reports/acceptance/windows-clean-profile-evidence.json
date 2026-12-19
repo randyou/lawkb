@@ -1,0 +1,296 @@
+{
+    "schema_version":  1,
+    "scope":  "clean-profile-not-clean-vm",
+    "date_utc":  "2026-12-19T11:16:06.4789004Z",
+    "result":  "passed",
+    "installer":  {
+                      "name":  "lawkb-v0.1.0-acceptance.1-windows-x64-setup.exe",
+                      "size_bytes":  311465304,
+                      "sha256":  "e6b6f41e93f1acf96e09f10a6cbab87133728b94679bab598b84baf7368f2b73",
+                      "signature_status":  "UnknownError",
+                      "signer_subject":  "CN=LawKB Local Acceptance",
+                      "signer_thumbprint":  "BAA5C6958FB91A275C27162334178B625E48080F"
+                  },
+    "isolation":  {
+                      "work_root_leaf":  "lawkb-clean-profile-66364b03d05747299fc59f6ffa45024c",
+                      "install_location":  "temporary work root/install",
+                      "child_userprofile":  "temporary work root/profile/home",
+                      "child_appdata":  "temporary work root/profile/roaming",
+                      "child_localappdata":  "temporary work root/profile/local",
+                      "child_temp":  "temporary work root/profile/temp",
+                      "child_path":  "C:\\WINDOWS\\System32;C:\\WINDOWS",
+                      "development_tools_visible_in_child_path":  [
+
+                                                                  ],
+                      "profile_artifacts_existed_before":  false,
+                      "note":  "The installer\u0027s HKCU uninstall metadata targets the signed-in user\u0027s registry hive; preflight refuses existing LawKB state and cleanup verifies only this temporary install\u0027s key is removed. Shortcut paths can follow either the isolated profile environment or Windows shell-folder resolution and are checked in both."
+                  },
+    "install":  {
+                    "exit_code":  0,
+                    "payload_verified":  true,
+                    "display_version":  "0.1.0-acceptance.1",
+                    "shortcuts_created":  2,
+                    "shortcut_locations":  [
+                                               "\u003cisolated-profile\u003e\\home\\AppData\\Roaming\\Microsoft\\Windows\\Start Menu\\Programs\\LawKB\\LawKB.lnk",
+                                               "\u003cisolated-profile\u003e\\home\\Desktop\\LawKB.lnk"
+                                           ],
+                    "payload_tree_sha256":  "f38acd29e6bba58b137429fe631225fb38348c6738ee993e23f4e55ac256aa1a"
+                },
+    "cli":  {
+                "commands":  [
+                                 {
+                                     "name":  "installed-package-verify",
+                                     "executable":  "powershell.exe",
+                                     "arguments":  [
+                                                       "-NoProfile",
+                                                       "-ExecutionPolicy",
+                                                       "Bypass",
+                                                       "-File",
+                                                       "\u003cwork-root\u003e\\install\\app\\verify-package.ps1",
+                                                       "-PackageDir",
+                                                       "\u003cwork-root\u003e\\install\\app"
+                                                   ],
+                                     "exit_code":  0,
+                                     "output_file":  "installed-package-verify.log",
+                                     "output_sha256":  "8ba9399256a69a60bb5fd8b576773360088594385fbf8359aec2d4a913d1d758"
+                                 },
+                                 {
+                                     "name":  "cli-init",
+                                     "executable":  "lawkb-cli.exe",
+                                     "arguments":  [
+                                                       "--workspace",
+                                                       "\u003cwork-root\u003e\\profile\\home\\Documents\\workspace",
+                                                       "init"
+                                                   ],
+                                     "exit_code":  0,
+                                     "output_file":  "cli-init.log",
+                                     "output_sha256":  "834f4867654ecc3938eb92afda6613d1804e29468fa55261141d4309327ace2c"
+                                 },
+                                 {
+                                     "name":  "cli-import-index",
+                                     "executable":  "lawkb-cli.exe",
+                                     "arguments":  [
+                                                       "--workspace",
+                                                       "\u003cwork-root\u003e\\profile\\home\\Documents\\workspace",
+                                                       "import",
+                                                       "\u003cwork-root\u003e\\profile\\home\\Documents\\labour-contract-law.md",
+                                                       "--title",
+                                                       "Labour Contract Law (offline acceptance excerpt)",
+                                                       "--kind",
+                                                       "regulation",
+                                                       "--source-id",
+                                                       "clean-profile-smoke",
+                                                       "--external-version-id",
+                                                       "2026-12-19",
+                                                       "--status",
+                                                       "effective",
+                                                       "--effective-from",
+                                                       "2020-01-01",
+                                                       "--effective-to",
+                                                       "2099-12-31",
+                                                       "--jurisdiction",
+                                                       "cn",
+                                                       "--tag",
+                                                       "cn",
+                                                       "--tag",
+                                                       "clean-profile",
+                                                       "--index"
+                                                   ],
+                                     "exit_code":  0,
+                                     "output_file":  "cli-import-index.log",
+                                     "output_sha256":  "c2a22efd95cb68121aa4eb3c4340d22497ed3d61c1c686e0bb9a02bf758738c8"
+                                 },
+                                 {
+                                     "name":  "cli-index-status",
+                                     "executable":  "lawkb-cli.exe",
+                                     "arguments":  [
+                                                       "--workspace",
+                                                       "\u003cwork-root\u003e\\profile\\home\\Documents\\workspace",
+                                                       "index",
+                                                       "status"
+                                                   ],
+                                     "exit_code":  0,
+                                     "output_file":  "cli-index-status.log",
+                                     "output_sha256":  "d6916dd15be304c713616573d46cb9197b0321dc0c362b30345fda27450a45a9"
+                                 },
+                                 {
+                                     "name":  "cli-search",
+                                     "executable":  "lawkb-cli.exe",
+                                     "arguments":  [
+                                                       "--workspace",
+                                                       "\u003cwork-root\u003e\\profile\\home\\Documents\\workspace",
+                                                       "search",
+                                                       "劳动合同解除需要提前多久通知",
+                                                       "--limit",
+                                                       "5",
+                                                       "--json",
+                                                       "--explain",
+                                                       "--authority",
+                                                       "effective",
+                                                       "--as-of",
+                                                       "2026-12-19",
+                                                       "--jurisdiction",
+                                                       "cn",
+                                                       "--source-id",
+                                                       "clean-profile-smoke"
+                                                   ],
+                                     "exit_code":  0,
+                                     "output_file":  "cli-search.log",
+                                     "output_sha256":  "0d80d48a278269cd8644618e14f5413e3cc2b2a652369cfd32a45642117ae00b"
+                                 },
+                                 {
+                                     "name":  "cli-backup-create",
+                                     "executable":  "lawkb-cli.exe",
+                                     "arguments":  [
+                                                       "--workspace",
+                                                       "\u003cwork-root\u003e\\profile\\home\\Documents\\workspace",
+                                                       "backup",
+                                                       "create",
+                                                       "\u003cwork-root\u003e\\profile\\home\\Documents\\authority-backup"
+                                                   ],
+                                     "exit_code":  0,
+                                     "output_file":  "cli-backup-create.log",
+                                     "output_sha256":  "ad61bb0113bf2e5b43acf54801e58c7962b9275db8e823896072e74346c7e79c"
+                                 },
+                                 {
+                                     "name":  "cli-backup-restore",
+                                     "executable":  "lawkb-cli.exe",
+                                     "arguments":  [
+                                                       "--workspace",
+                                                       "\u003cwork-root\u003e\\profile\\home\\Documents\\restored-workspace",
+                                                       "backup",
+                                                       "restore",
+                                                       "\u003cwork-root\u003e\\profile\\home\\Documents\\authority-backup"
+                                                   ],
+                                     "exit_code":  0,
+                                     "output_file":  "cli-backup-restore.log",
+                                     "output_sha256":  "bd9b437ecc40c4653a6b7ee066335d8a1ea32426236bb8e5d8693d9c0a7658a0"
+                                 },
+                                 {
+                                     "name":  "cli-restored-index-rebuild",
+                                     "executable":  "lawkb-cli.exe",
+                                     "arguments":  [
+                                                       "--workspace",
+                                                       "\u003cwork-root\u003e\\profile\\home\\Documents\\restored-workspace",
+                                                       "index",
+                                                       "rebuild"
+                                                   ],
+                                     "exit_code":  0,
+                                     "output_file":  "cli-restored-index-rebuild.log",
+                                     "output_sha256":  "a393ebebd3bcb04204b21baa687442ff99a8e08326602c8b7b15b9e7f6f752cf"
+                                 },
+                                 {
+                                     "name":  "cli-restored-search",
+                                     "executable":  "lawkb-cli.exe",
+                                     "arguments":  [
+                                                       "--workspace",
+                                                       "\u003cwork-root\u003e\\profile\\home\\Documents\\restored-workspace",
+                                                       "search",
+                                                       "劳动合同解除需要提前多久通知",
+                                                       "--limit",
+                                                       "5",
+                                                       "--json",
+                                                       "--authority",
+                                                       "effective",
+                                                       "--as-of",
+                                                       "2026-12-19",
+                                                       "--jurisdiction",
+                                                       "cn"
+                                                   ],
+                                     "exit_code":  0,
+                                     "output_file":  "cli-restored-search.log",
+                                     "output_sha256":  "6fafcd041a74641f4ff5fc9f40371aa565ccac686c0ada79ce7f8f441e569f4d"
+                                 }
+                             ],
+                "import":  {
+                               "blocks_created":  5,
+                               "index_generation":  "1872ef5a-25bc-5114-955e-2a2e624b9d65",
+                               "duplicate":  false,
+                               "index_status":  "published"
+                           },
+                "index_status":  {
+                                     "raw_excerpt":  "{\"id\":\"1872ef5a-25bc-5114-955e-2a2e624b9d65\",\"status\":\"active\",\"library_revision\":1,\"embedding_fingerprint\":\"BAAI/bge-small-zh-v1.5@1.0.0-qdrant-46fbe35f:fastembed-8.0.0-ort-dynamic-cpu:aa8a96c766c6:512\",\"tokenizer_fingerprint\":\"fastembed-tokenizer-json:48cea5d44424912a:512\",\"lance_table\":\"passages_1872ef5a25bc5114955e2a2e624b9d65\",\"lance_version\":2,\"expected_items\":5,\"last_error\":null,\"updated_at\":1797678988}"
+                                 },
+                "search":  {
+                               "mode":  "hybrid",
+                               "evidence_status":  "sufficient",
+                               "hit_count":  5,
+                               "expected_phrase_rank":  1,
+                               "top_block_id":  "28bb5321-181e-5e29-a748-44034bfc0205",
+                               "top_title":  "第三十七条",
+                               "titles":  [
+                                              "第三十七条",
+                                              "第三十六条",
+                                              "中华人民共和国劳动合同法（离线验收节选）",
+                                              "第三十八条",
+                                              "第三十九条"
+                                          ]
+                           },
+                "backup":  {
+                               "created":  true,
+                               "restored":  true,
+                               "index_rebuilt":  true,
+                               "restored_search_mode":  "hybrid",
+                               "restored_evidence_status":  "sufficient",
+                               "restored_hit_count":  5
+                           }
+            },
+    "desktop":  {
+                    "pe_subsystem":  {
+                                         "value":  2,
+                                         "name":  "IMAGE_SUBSYSTEM_WINDOWS_GUI"
+                                     },
+                    "first_instance":  {
+                                           "pid":  17684,
+                                           "alive_after_window":  true,
+                                           "main_window_handle_nonzero":  true,
+                                           "startup_log_has_gpui_window":  true
+                                       },
+                    "second_instance":  {
+                                            "pid":  1936,
+                                            "exit_code":  0,
+                                            "exited_without_opening_second_window":  true,
+                                            "first_instance_still_alive":  true,
+                                            "activation_requested":  true
+                                        }
+                },
+    "visible_window_check":  {
+                                 "cli_and_worker":  {
+                                                        "observation_ms":  20,
+                                                        "visible_windows":  [
+
+                                                                            ]
+                                                    },
+                                 "desktop":  {
+                                                 "expected_desktop_windows":  [
+                                                                                  {
+                                                                                      "class":  "Zed::Window",
+                                                                                      "title":  "LawKB · 离线法律知识库"
+                                                                                  }
+                                                                              ],
+                                                 "visible_console_windows":  [
+
+                                                                             ]
+                                             }
+                             },
+    "uninstall":  {
+                      "exit_code":  0,
+                      "app_directory_removed":  true,
+                      "sentinel_outside_app_preserved":  true,
+                      "workspace_preserved":  true,
+                      "uninstall_registry_removed":  true,
+                      "shortcuts_removed":  true,
+                      "default_install_directory_untouched":  true
+                  },
+    "cleanup":  {
+                    "work_directory_kept":  false,
+                    "work_directory_removed":  true
+                },
+    "limits":  [
+                   "This is a clean-profile and clean-install-directory smoke on the build host, not a clean Windows VM.",
+                   "No Windows Sandbox/Hyper-V isolation was available to this non-elevated run.",
+                   "The self-signed installer is local acceptance material and is not publicly trusted or timestamped.",
+                   "The prebuilt installed GPUI window was startup/single-instance smoked; full interactive import/search UI was covered by the separate driver acceptance report."
+               ],
+    "date_completed_utc":  "2026-12-19T11:16:33.9628662Z"
+}

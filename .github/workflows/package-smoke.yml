@@ -25,6 +25,27 @@ jobs:
           if ($LASTEXITCODE -ne 0) {
             throw "offline packaging tests failed"
           }
+      - name: Validate Windows clean-profile acceptance harness
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $tokens = $null
+          $errors = $null
+          [System.Management.Automation.Language.Parser]::ParseFile(
+            (Resolve-Path "scripts/test-windows-clean-profile.ps1"),
+            [ref]$tokens,
+            [ref]$errors
+          ) | Out-Null
+          if ($errors.Count -gt 0) {
+            $errors | ForEach-Object { Write-Error $_.Message }
+            throw "Windows clean-profile PowerShell script has syntax errors"
+          }
+          Add-Type -Path (Resolve-Path "scripts/windows-clean-profile-probe.cs")
+          $hostExecutable = (Get-Process -Id $PID).Path
+          $hostSubsystem = [LawKbPeInspector]::GetSubsystem($hostExecutable)
+          if ($hostSubsystem -notin @(2, 3)) {
+            throw "PE inspector returned unexpected subsystem $hostSubsystem"
+          }
 
   cross-platform-package-smoke:
     strategy:
