@@ -120,6 +120,9 @@ class LinuxSelfSignedReleaseTests(unittest.TestCase):
                 signature = dist / "signing" / record["signature"]
                 self.assertTrue(signature.is_file(), msg=signature)
                 self.assertFalse((dist / record["signature"]).exists())
+            self.assertTrue(
+                (dist / "signing" / "lawkb_0.1.0_amd64.deb.asc").is_file()
+            )
             release_evidence = json.loads(
                 (dist / "linux-release-evidence.json").read_text(encoding="utf-8")
             )
@@ -152,6 +155,12 @@ class LinuxSelfSignedReleaseTests(unittest.TestCase):
                 public_key.read_text(encoding="utf-8"),
             )
             self.assertTrue((signing_dir / "SHA256SUMS.asc").is_file())
+            for name in (
+                "lawkb-v0.1.0-linux-x86_64.tar.gz.asc",
+                "lawkb_0.1.0_amd64.deb.asc",
+                "linux-release-evidence.json.asc",
+            ):
+                self.assertTrue((signing_dir / name).is_file(), name)
             release_evidence = json.loads(
                 (dist / "linux-release-evidence.json").read_text(encoding="utf-8")
             )

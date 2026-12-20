@@ -192,6 +192,7 @@ def detach_sign(
     home: Path,
     fingerprint: str,
     source: Path,
+    *,
     output_dir: Path,
 ) -> Path:
     signature = output_dir / f"{source.name}.asc"
@@ -262,7 +263,7 @@ def sign_release(
                 home,
                 fingerprint,
                 source,
-                signing_dir,
+                output_dir=signing_dir,
             )
             signed_pairs.append((source, signature))
             records.append(

@@ -106,7 +106,12 @@ check data.
    same isolated runtime directory, and confirms it exits without replacing
    the first instance;
 9. creates and verifies self-signed OpenPGP signatures and uploads the public
-   key, detached signatures, checksums, and evidence with the packages.
+   key, detached signatures, checksums, and evidence with the packages;
+10. re-imports the published public key into a fresh keyring, verifies every
+    detached signature and `SHA256SUMS`, installs the `.deb` on the ephemeral
+    runner, exercises the installed CLI with the bundled BGE model, removes
+    the package, and checks that user-data sentinels survive and system files
+    are removed.
 
 `tools/smoke_linux_release.py` records the actual commands and outcomes in a
 machine-readable smoke artifact. Its environment sets an isolated `HOME`,
@@ -123,8 +128,10 @@ test does not read or write a real user profile.
 - Linux second-instance handling rejects the duplicate process. The current
   window-raise implementation is Windows-specific, so Linux logs activation as
   unavailable instead of claiming the existing window was focused.
-- The Debian package carries an external self-signed OpenPGP signature but has
-  not been installed/uninstalled through a clean root package transaction.
+- The Debian package carries an external self-signed OpenPGP signature. The
+  ephemeral GitHub runner lifecycle covers real `apt-get` install, installed
+  CLI/BGE use, and `dpkg -r` removal; it is still not a physical workstation,
+  upgrade-over-old-version, or file-system power-loss test.
 - Linux desktop runtime dependencies remain system libraries declared by the
   `.deb` control file. The portable tar.gz requires those same libraries to
   be installed by the user.
@@ -136,8 +143,11 @@ The packaging implementation is `tools/package_linux_official.py`, with
 resource preparation in `tools/prepare_linux_release_resources.py`, Debian
 assembly in `tools/build_linux_deb.py`, self-signing in
 `tools/sign_linux_self_signed_release.py`, and runtime acceptance in
-`tools/smoke_linux_release.py`. Focused tests live in
-`tools/test_linux_release.py` and `tools/test_linux_self_signed_release.py`.
+`tools/smoke_linux_release.py`; published-signature and package-lifecycle
+verification live in `tools/verify_linux_community_release.py`. Focused tests
+live in `tools/test_linux_release.py`,
+`tools/test_linux_self_signed_release.py`, and
+`tools/test_verify_linux_community_release.py`.
 
 The first observed Ubuntu runner result is recorded in
 [reports/acceptance/linux-official-package.md](../reports/acceptance/linux-official-package.md).
