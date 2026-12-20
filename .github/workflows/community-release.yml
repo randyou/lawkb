@@ -73,6 +73,25 @@ jobs:
             -SkipBuild
           $package = "dist/lawkb-v$env:PACKAGE_VERSION-windows-x64"
           python tools/verify_release_package.py $package --mode community
+      - name: Smoke extracted portable ZIP in an isolated profile
+        shell: pwsh
+        run: |
+          $zip = "dist/lawkb-v$env:PACKAGE_VERSION-windows-x64.zip"
+          $diag = Join-Path $env:RUNNER_TEMP "lawkb-windows-portable-smoke"
+          powershell.exe -NoProfile -ExecutionPolicy Bypass `
+            -File scripts/test-windows-portable-community.ps1 `
+            -ZipPath $zip `
+            -EvidencePath (Join-Path $diag "evidence.json") `
+            -DiagnosticsDir $diag `
+            -AllowUnavailableDesktop
+      - name: Upload portable smoke diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: lawkb-windows-portable-smoke-${{ github.sha }}
+          if-no-files-found: ignore
+          retention-days: 14
+          path: ${{ runner.temp }}/lawkb-windows-portable-smoke/*
       - uses: actions/upload-artifact@v4
         with:
           name: lawkb-windows-portable-${{ github.sha }}

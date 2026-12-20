@@ -1,0 +1,295 @@
+{
+    "schema_version":  1,
+    "scope":  "community-portable-zip-runner",
+    "date_utc":  "2026-12-20T15:21:35.0418458Z",
+    "result":  "passed",
+    "artifact":  {
+                     "name":  "lawkb-v0.1.0-community.2-windows-x64.zip",
+                     "size_bytes":  210164060,
+                     "sha256":  "587dac65c28c1497d9f86868065f341de91fbaf1e8ba58331399e1681fafe544",
+                     "sidecar_matches":  true
+                 },
+    "expected_policy":  {
+                            "id":  "community-self-signed-v1",
+                            "release_artifact":  "portable-zip",
+                            "signed":  false,
+                            "nsis_published":  false,
+                            "optional_bge_ort_included":  false
+                        },
+    "environment":  {
+                        "path":  "C:\\Windows\\System32;C:\\Windows",
+                        "isolated_profile":  true,
+                        "development_tools_visible":  [
+
+                                                      ],
+                        "overrides_absent":  true
+                    },
+    "package":  {
+                    "name":  "lawkb-v0.1.0-community.2-windows-x64",
+                    "version":  "0.1.0-community.2",
+                    "platform":  "windows-x86_64",
+                    "distribution_policy":  "community-self-signed-v1",
+                    "release_artifact":  "portable-zip",
+                    "signed":  false,
+                    "signature_status":  "unsigned",
+                    "component_count":  6,
+                    "optional_bge_ort_included":  false,
+                    "powershell_verifier_passed":  true,
+                    "python_community_verifier_passed":  true
+                },
+    "cli":  {
+                "commands":  [
+                                 {
+                                     "name":  "extracted-package-powershell-verifier",
+                                     "executable":  "powershell.exe",
+                                     "arguments":  [
+                                                       "-NoProfile",
+                                                       "-ExecutionPolicy",
+                                                       "Bypass",
+                                                       "-File",
+                                                       "\u003cwork-root\u003e\\extracted\\lawkb-v0.1.0-community.2-windows-x64\\verify-package.ps1",
+                                                       "-PackageDir",
+                                                       "\u003cwork-root\u003e\\extracted\\lawkb-v0.1.0-community.2-windows-x64"
+                                                   ],
+                                     "exit_code":  0,
+                                     "output_file":  "extracted-package-powershell-verifier.log",
+                                     "output_sha256":  "35593e8317e1452a6bbf40478ca7e69e2b53827c71f6b41d98511a07f13b730f"
+                                 },
+                                 {
+                                     "name":  "extracted-package-community-verifier",
+                                     "executable":  "python.exe",
+                                     "arguments":  [
+                                                       "D:\\a\\lawkb\\lawkb\\tools\\verify_release_package.py",
+                                                       "\u003cwork-root\u003e\\extracted\\lawkb-v0.1.0-community.2-windows-x64",
+                                                       "--mode",
+                                                       "community"
+                                                   ],
+                                     "exit_code":  0,
+                                     "output_file":  "extracted-package-community-verifier.log",
+                                     "output_sha256":  "d712fcbddfd587734ddf845d7719c26d53431fcb51f827505686f60e79255224"
+                                 },
+                                 {
+                                     "name":  "cli-init",
+                                     "executable":  "lawkb-cli.exe",
+                                     "arguments":  [
+                                                       "--workspace",
+                                                       "\u003cwork-root\u003e\\profile\\home\\Documents\\workspace",
+                                                       "init"
+                                                   ],
+                                     "exit_code":  0,
+                                     "output_file":  "cli-init.log",
+                                     "output_sha256":  "b7d6587e9277cc1a983fdcf22162489cdfe99de44d1d4ff0fbb74e14c1a37459"
+                                 },
+                                 {
+                                     "name":  "cli-import-index",
+                                     "executable":  "lawkb-cli.exe",
+                                     "arguments":  [
+                                                       "--workspace",
+                                                       "\u003cwork-root\u003e\\profile\\home\\Documents\\workspace",
+                                                       "import",
+                                                       "\u003cwork-root\u003e\\profile\\home\\Documents\\labour-contract-law.md",
+                                                       "--title",
+                                                       "Labour Contract Law (community portable smoke)",
+                                                       "--kind",
+                                                       "regulation",
+                                                       "--source-id",
+                                                       "community-portable-smoke",
+                                                       "--external-version-id",
+                                                       "2026-12-19",
+                                                       "--status",
+                                                       "effective",
+                                                       "--effective-from",
+                                                       "2020-01-01",
+                                                       "--effective-to",
+                                                       "2099-12-31",
+                                                       "--jurisdiction",
+                                                       "cn",
+                                                       "--tag",
+                                                       "cn",
+                                                       "--tag",
+                                                       "community-portable-smoke",
+                                                       "--index"
+                                                   ],
+                                     "exit_code":  0,
+                                     "output_file":  "cli-import-index.log",
+                                     "output_sha256":  "2e3c9be5c65cde0a177b6c4593d16d9b23deeccd8ae8cbcb6f11f5eb8c47a00e"
+                                 },
+                                 {
+                                     "name":  "cli-index-status",
+                                     "executable":  "lawkb-cli.exe",
+                                     "arguments":  [
+                                                       "--workspace",
+                                                       "\u003cwork-root\u003e\\profile\\home\\Documents\\workspace",
+                                                       "index",
+                                                       "status"
+                                                   ],
+                                     "exit_code":  0,
+                                     "output_file":  "cli-index-status.log",
+                                     "output_sha256":  "7e1da13e5ede8765c3f6e3c02d4a314e0c867c22b47d39ef13dfe0572d58db8d"
+                                 },
+                                 {
+                                     "name":  "cli-search",
+                                     "executable":  "lawkb-cli.exe",
+                                     "arguments":  [
+                                                       "--workspace",
+                                                       "\u003cwork-root\u003e\\profile\\home\\Documents\\workspace",
+                                                       "search",
+                                                       "劳动合同解除需要提前多久通知",
+                                                       "--limit",
+                                                       "5",
+                                                       "--json",
+                                                       "--explain",
+                                                       "--authority",
+                                                       "effective",
+                                                       "--as-of",
+                                                       "2026-12-19",
+                                                       "--jurisdiction",
+                                                       "cn",
+                                                       "--source-id",
+                                                       "community-portable-smoke"
+                                                   ],
+                                     "exit_code":  0,
+                                     "output_file":  "cli-search.log",
+                                     "output_sha256":  "018f68f5d21dee940c22912a3943a122537d6784cc2af78d8e8d119812cc772f"
+                                 },
+                                 {
+                                     "name":  "cli-show-authority",
+                                     "executable":  "lawkb-cli.exe",
+                                     "arguments":  [
+                                                       "--workspace",
+                                                       "\u003cwork-root\u003e\\profile\\home\\Documents\\workspace",
+                                                       "show",
+                                                       "9414299a-fed3-5ca1-809e-16a4c05505e8",
+                                                       "--json"
+                                                   ],
+                                     "exit_code":  0,
+                                     "output_file":  "cli-show-authority.log",
+                                     "output_sha256":  "0ef32144294e69396d5d7476cab36847fb7829aa3c4160eca0f1fc5141cd0204"
+                                 },
+                                 {
+                                     "name":  "cli-backup-create",
+                                     "executable":  "lawkb-cli.exe",
+                                     "arguments":  [
+                                                       "--workspace",
+                                                       "\u003cwork-root\u003e\\profile\\home\\Documents\\workspace",
+                                                       "backup",
+                                                       "create",
+                                                       "\u003cwork-root\u003e\\profile\\home\\Documents\\authority-backup"
+                                                   ],
+                                     "exit_code":  0,
+                                     "output_file":  "cli-backup-create.log",
+                                     "output_sha256":  "dd1aea14725e9624bf59d69223fbc36e4dd7c7d6cac101da556a8c25541668ac"
+                                 },
+                                 {
+                                     "name":  "cli-backup-restore",
+                                     "executable":  "lawkb-cli.exe",
+                                     "arguments":  [
+                                                       "--workspace",
+                                                       "\u003cwork-root\u003e\\profile\\home\\Documents\\restored-workspace",
+                                                       "backup",
+                                                       "restore",
+                                                       "\u003cwork-root\u003e\\profile\\home\\Documents\\authority-backup"
+                                                   ],
+                                     "exit_code":  0,
+                                     "output_file":  "cli-backup-restore.log",
+                                     "output_sha256":  "cfc5711cd160dc54d3bafa3b69689e2bb143271f7472a049c03f175663ff2c2f"
+                                 },
+                                 {
+                                     "name":  "cli-restored-index-rebuild",
+                                     "executable":  "lawkb-cli.exe",
+                                     "arguments":  [
+                                                       "--workspace",
+                                                       "\u003cwork-root\u003e\\profile\\home\\Documents\\restored-workspace",
+                                                       "index",
+                                                       "rebuild"
+                                                   ],
+                                     "exit_code":  0,
+                                     "output_file":  "cli-restored-index-rebuild.log",
+                                     "output_sha256":  "d220bc74d4820aa0f53407898af3da4dbda38d5408ae35eb9810806ea414d703"
+                                 },
+                                 {
+                                     "name":  "cli-restored-search",
+                                     "executable":  "lawkb-cli.exe",
+                                     "arguments":  [
+                                                       "--workspace",
+                                                       "\u003cwork-root\u003e\\profile\\home\\Documents\\restored-workspace",
+                                                       "search",
+                                                       "劳动合同解除需要提前多久通知",
+                                                       "--limit",
+                                                       "5",
+                                                       "--json",
+                                                       "--authority",
+                                                       "effective",
+                                                       "--as-of",
+                                                       "2026-12-19",
+                                                       "--jurisdiction",
+                                                       "cn"
+                                                   ],
+                                     "exit_code":  0,
+                                     "output_file":  "cli-restored-search.log",
+                                     "output_sha256":  "059b73b217aa9177bfbcbbbded5a2a627aface17a7e0b1afd64c45659911e921"
+                                 }
+                             ],
+                "import":  {
+                               "blocks_created":  5,
+                               "index_generation":  "0b6ffe31-c5b6-5374-a522-ee4dfd953af7",
+                               "index_status":  "published"
+                           },
+                "index_status":  {
+                                     "embedding_fingerprint":  "local-hash-char-ngram-v1:256",
+                                     "tokenizer_fingerprint":  "ngram-v1",
+                                     "expected_items":  5,
+                                     "optional_bge_selected":  false
+                                 },
+                "search":  {
+                               "mode":  "hybrid",
+                               "evidence_status":  "sufficient",
+                               "hit_count":  5,
+                               "expected_phrase_rank":  1,
+                               "top_block_id":  "9414299a-fed3-5ca1-809e-16a4c05505e8",
+                               "top_title":  "第三十七条"
+                           },
+                "authority_show":  {
+                                       "block_id":  "9414299a-fed3-5ca1-809e-16a4c05505e8",
+                                       "expected_phrase_present":  true,
+                                       "title":  "第三十七条"
+                                   },
+                "backup":  {
+                               "created":  true,
+                               "restored":  true,
+                               "index_rebuilt":  true,
+                               "restored_search_mode":  "hybrid",
+                               "restored_evidence_status":  "sufficient",
+                               "restored_hit_count":  5
+                           }
+            },
+    "desktop":  {
+                    "pe_subsystem":  {
+                                         "value":  2,
+                                         "name":  "IMAGE_SUBSYSTEM_WINDOWS_GUI"
+                                     },
+                    "status":  "window-opened",
+                    "first_instance_pid":  3136,
+                    "window_opened":  true,
+                    "single_instance":  {
+                                            "second_process_exit_code":  0,
+                                            "second_process_exited":  true,
+                                            "first_process_still_alive":  true,
+                                            "activation_requested":  true
+                                        },
+                    "window_probe":  {
+                                         "expected_desktop_windows":  [
+
+                                                                      ],
+                                         "visible_console_windows":  [
+
+                                                                     ]
+                                     }
+                },
+    "limits":  [
+                   "This smoke validates the published portable ZIP in an isolated temporary profile on a runner; it is not a substitute for the remaining cross-platform clean-machine matrix.",
+                   "The Windows community ZIP excludes optional BGE/ORT resources and uses deterministic local-hash-char-ngram-v1.",
+                   "Windows community releases are unsigned portable ZIPs; Authenticode, notarization, and NSIS are not release inputs."
+               ],
+    "finished_utc":  "2026-12-20T15:21:50.2505285Z"
+}
