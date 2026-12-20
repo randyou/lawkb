@@ -189,7 +189,16 @@ def ensure_windows_dxc(env: dict[str, str]) -> None:
 def build_binaries(repo: Path, args: argparse.Namespace, env: dict[str, str]) -> None:
     release_flag = ["--release"] if args.profile == "release" else []
     subprocess.run(
-        ["cargo", "build", "-p", "lawkb-cli", "-p", "lawkb-worker", *release_flag],
+        ["cargo", "build", "-p", "lawkb-cli", *release_flag],
+        cwd=repo,
+        env=env,
+        check=True,
+    )
+    worker_command = ["cargo", "build", "-p", "lawkb-worker", *release_flag]
+    if args.embedding_pack is not None:
+        worker_command.extend(["--features", "fastembed-embeddings"])
+    subprocess.run(
+        worker_command,
         cwd=repo,
         env=env,
         check=True,

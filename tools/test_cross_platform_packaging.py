@@ -12,6 +12,7 @@ import subprocess
 import sys
 import tarfile
 import tempfile
+from types import SimpleNamespace
 import unittest
 from unittest import mock
 import zipfile
@@ -69,6 +70,44 @@ def verify(package_dir: Path, *extra: str) -> subprocess.CompletedProcess[str]:
 
 
 class CrossPlatformPackagingTests(unittest.TestCase):
+    @mock.patch("package_release.subprocess.run")
+    def test_embedding_pack_build_enables_fastembed_worker(self, run) -> None:
+        args = SimpleNamespace(
+            profile="release",
+            platform="macos",
+            embedding_pack=Path("embedding-pack"),
+        )
+        package_release.build_binaries(Path("repo"), args, {})
+        commands = [call.args[0] for call in run.call_args_list]
+        self.assertEqual(
+            commands[0],
+            ["cargo", "build", "-p", "lawkb-cli", "--release"],
+        )
+        self.assertEqual(
+            commands[1],
+            [
+                "cargo",
+                "build",
+                "-p",
+                "lawkb-worker",
+                "--release",
+                "--features",
+                "fastembed-embeddings",
+            ],
+        )
+        self.assertEqual(
+            commands[2],
+            [
+                "cargo",
+                "build",
+                "-p",
+                "lawkb-desktop",
+                "--features",
+                "gpui-ui",
+                "--release",
+            ],
+        )
+
     def make_binaries(self, root: Path) -> tuple[Path, Path, Path]:
         cli = root / "inputs" / "cli.bin"
         worker = root / "inputs" / "worker.bin"
