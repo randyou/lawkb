@@ -187,8 +187,15 @@ def export_public_key(gpg: str, home: Path, fingerprint: str, destination: Path)
     destination.write_text(completed.stdout, encoding="utf-8")
 
 
-def detach_sign(gpg: str, home: Path, fingerprint: str, source: Path) -> Path:
-    signature = Path(f"{source}.asc")
+def detach_sign(
+    gpg: str,
+    home: Path,
+    fingerprint: str,
+    source: Path,
+    *,
+    output_dir: Path,
+) -> Path:
+    signature = output_dir / f"{source.name}.asc"
     run_gpg(
         gpg,
         home,
@@ -251,7 +258,13 @@ def sign_release(
         signed_pairs: list[tuple[Path, Path]] = []
         records: list[dict[str, Any]] = []
         for source in files_to_sign:
-            signature = detach_sign(gpg_path, home, fingerprint, source)
+            signature = detach_sign(
+                gpg_path,
+                home,
+                fingerprint,
+                source,
+                output_dir=signing_dir,
+            )
             signed_pairs.append((source, signature))
             records.append(
                 {
