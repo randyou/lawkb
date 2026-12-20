@@ -10,6 +10,7 @@ import unittest
 ROOT = Path(__file__).resolve().parents[1]
 WORKFLOW = ROOT / ".github" / "workflows" / "community-release.yml"
 LEGACY_WORKFLOW = ROOT / ".github" / "workflows" / "release-packages.yml"
+MAC_RUNTIME_WORKFLOW = ROOT / ".github" / "workflows" / "macos-community-runtime.yml"
 sys.path.insert(0, str(ROOT / "tools"))
 
 import package_release
@@ -33,6 +34,12 @@ class ReleaseWorkflowTests(unittest.TestCase):
             "scripts/package-linux-official.sh",
             "--external-self-signed",
             "tools/sign_linux_self_signed_release.py",
+            "tools/prepare_macos_release_resources.py",
+            "tools/smoke_macos_release.py",
+            "tools/verify_linux_community_release.py",
+            "scripts/test-windows-portable-community.ps1",
+            "--embedding-pack .tmp/macos-release-resources/embedding-pack",
+            "--onnx-runtime-lib .tmp/macos-release-resources/onnxruntime/libonnxruntime.dylib",
             "--mode community",
             "actions/upload-artifact@v4",
             "timeout-minutes: 180",
@@ -57,6 +64,12 @@ class ReleaseWorkflowTests(unittest.TestCase):
         text = LEGACY_WORKFLOW.read_text(encoding="utf-8")
         self.assertIn("workflow_dispatch:", text)
         self.assertNotIn('tags: ["v*"]', text)
+
+    def test_macos_runtime_workflow_is_manual_or_feature_only(self) -> None:
+        text = MAC_RUNTIME_WORKFLOW.read_text(encoding="utf-8")
+        self.assertIn("workflow_dispatch:", text)
+        self.assertIn("feature/macos-community-runtime-smoke", text)
+        self.assertNotIn("      - main\n", text)
 
     def test_default_release_input_is_a_supported_semver(self) -> None:
         self.assertIsNotNone(

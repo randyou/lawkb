@@ -23,9 +23,10 @@ redistribution approval for optional model/runtime assets remain open gates.
   this fixed path.
 - The hosted Windows runner now expands the published portable ZIP and runs
   CLI/worker/backup/GPUI/second-instance/no-console-window smoke before upload.
-- The hosted macOS arm64 workflow now includes the hash-pinned BGE pack and
-  ONNX Runtime, verifies the self-signed app/DMG, runs packaged BGE hybrid and
-  backup/restore, and observes a real GPUI window plus second-instance exit.
+- The `community-release.yml` macOS job and the manual macOS runtime workflow
+  now include the hash-pinned BGE pack and ONNX Runtime, verify the self-signed
+  app/DMG, run packaged BGE hybrid and backup/restore, and observe a real GPUI
+  window plus second-instance exit before publishing tag artifacts.
 - The Linux workflow verifies all OpenPGP signatures in a fresh keyring and
   exercises ephemeral root `.deb` install, installed BGE smoke, removal, and
   user-sentinel preservation. Cross-version upgrade/downgrade and physical
