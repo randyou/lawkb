@@ -204,6 +204,7 @@ class LinuxCommunityVerificationTests(unittest.TestCase):
         self.assertIn(".tmp/linux-deb-lifecycle.json", official)
         self.assertIn("artifact_run_id", smoke)
         self.assertIn("lawkb-linux-deb-lifecycle-evidence", smoke)
+        self.assertIn("signing-verified", smoke)
 
 
 if __name__ == "__main__":

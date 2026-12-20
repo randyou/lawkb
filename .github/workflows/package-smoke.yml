@@ -94,11 +94,14 @@ jobs:
           dist="$(dirname "$deb")"
           test -f "$dist/signing/linux-self-signed-release.json"
           echo "LINUX_ARTIFACT_DIST=$dist" >> "$GITHUB_ENV"
-      - name: Verify OpenPGP and ephemeral .deb lifecycle
+      - name: Sign, verify OpenPGP, and exercise ephemeral .deb lifecycle
         run: |
+          python tools/sign_linux_self_signed_release.py \
+            --dist "$LINUX_ARTIFACT_DIST" \
+            --output-dir "$LINUX_ARTIFACT_DIST/signing-verified"
           python tools/verify_linux_community_release.py \
             --dist "$LINUX_ARTIFACT_DIST" \
-            --signing-dir "$LINUX_ARTIFACT_DIST/signing" \
+            --signing-dir "$LINUX_ARTIFACT_DIST/signing-verified" \
             --lifecycle-ephemeral-ci \
             --work-dir .tmp/linux-deb-lifecycle \
             --evidence-out .tmp/linux-deb-lifecycle.json
