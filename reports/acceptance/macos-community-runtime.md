@@ -1,10 +1,10 @@
 # macOS community runtime acceptance with BGE and GPUI
 
-Date: 2026-12-20  
-Workflow run: `50642670678`  
-Source commit: `561cb376040bc3df65295232f5011c1f743b15ff`  
-Branch: `feature/macos-community-runtime-smoke`  
-Runner: GitHub Actions `macos-latest`, arm64  
+Date: 2026-12-20
+Workflow run: `50642670678`
+Source commit: `561cb376040bc3df65295232f5011c1f743b15ff`
+Branch: `feature/macos-community-runtime-smoke`
+Runner: GitHub Actions `macos-latest`, arm64
 Result: **passed** for the hosted clean-macOS runner scope below
 
 ## What passed

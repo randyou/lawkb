@@ -78,14 +78,17 @@ Git. They must be versioned and checksummed as release inputs.
   `tools/sign_linux_self_signed_release.py` creates ephemeral OpenPGP
   detached `.asc` signatures, `SHA256SUMS`, exported public key, and signing
   evidence. `linux-official-package.yml` captures Ubuntu x64 package/BGE/Xvfb
-  smoke; a clean physical desktop, GPU performance, window activation, and
-  root install/upgrade/uninstall run remain required. See
+  smoke; OpenPGP verification and hosted ephemeral root install/use/remove are
+  now covered. Physical desktop/GPU performance, window activation, and
+  cross-version upgrade/downgrade remain required. See
   [linux-packaging.md](linux-packaging.md).
 - macOS community releases use `scripts/package-macos-self-signed.sh` to
   produce the portable tar.gz plus a self-signed `LawKB.app` and un-notarized
   DMG with deep `codesign`, mounted-image, and public-certificate evidence.
   No Developer ID or notarization is required by this policy; Gatekeeper may
-  still warn. A clean-Mac full GPUI/BGE startup remains a separate gate.
+  still warn. `macos-community-runtime.yml` now runs the real release with
+  BGE/ORT, packaged CLI backup/restore, and GPUI window/second-instance smoke
+  on a hosted arm64 runner; physical Mac/GPU and focus-restore remain open.
 - Confirm the installed CLI can locate `lawkb-worker` through an adjacent
   binary or `LAWKB_WORKER_BIN`.
 - Verify the deterministic Cargo SBOM with

@@ -13,6 +13,24 @@ Authenticode/Developer ID trust is not claimed. Clean-machine full-product
 acceptance, developer legal review of broader evaluation data, and final
 redistribution approval for optional model/runtime assets remain open gates.
 
+## Community validation update (2026-12-20)
+
+- Re-downloading manual `community-release` run `50491579814` verified the
+  Windows portable ZIP and macOS self-signed tar/app/DMG hashes and evidence,
+  but exposed a Linux upload omission: three detached `.asc` files were written
+  outside `dist/signing/*`. The signer now places all four required `.asc`
+  files in `dist/signing/`; a replacement Linux run and future tag must use
+  this fixed path.
+- The hosted Windows runner now expands the published portable ZIP and runs
+  CLI/worker/backup/GPUI/second-instance/no-console-window smoke before upload.
+- The hosted macOS arm64 workflow now includes the hash-pinned BGE pack and
+  ONNX Runtime, verifies the self-signed app/DMG, runs packaged BGE hybrid and
+  backup/restore, and observes a real GPUI window plus second-instance exit.
+- The Linux workflow verifies all OpenPGP signatures in a fresh keyring and
+  exercises ephemeral root `.deb` install, installed BGE smoke, removal, and
+  user-sentinel preservation. Cross-version upgrade/downgrade and physical
+  GPU/window-raise behavior remain open.
+
 ## Included capabilities
 
 - Offline workspace with immutable source objects, SQLite authority metadata,

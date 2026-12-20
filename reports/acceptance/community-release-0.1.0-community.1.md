@@ -1,9 +1,9 @@
 # Community release workflow acceptance: 0.1.0-community.1
 
-Date: 2026-12-19  
-Workflow run: `50491579814`  
-Source revision: `0f1b741e6ef6bf8be0a0856143b91b42ae08fea7`  
-Event: manual `workflow_dispatch` (the tag-only release job is skipped)  
+Date: 2026-12-19
+Workflow run: `50491579814`
+Source revision: `0f1b741e6ef6bf8be0a0856143b91b42ae08fea7`
+Event: manual `workflow_dispatch` (the tag-only release job is skipped)
 Result: all three package jobs passed; one Linux upload omission was found by
 redownloading the published Actions artifacts and is fixed separately.
 
