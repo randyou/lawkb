@@ -86,9 +86,11 @@ Git. They must be versioned and checksummed as release inputs.
   produce the portable tar.gz plus a self-signed `LawKB.app` and un-notarized
   DMG with deep `codesign`, mounted-image, and public-certificate evidence.
   No Developer ID or notarization is required by this policy; Gatekeeper may
-  still warn. `macos-community-runtime.yml` now runs the real release with
-  BGE/ORT, packaged CLI backup/restore, and GPUI window/second-instance smoke
-  on a hosted arm64 runner; physical Mac/GPU and focus-restore remain open.
+  still warn. `community-release.yml` now fetches pinned BGE/ORT, builds the
+  self-signed app/DMG, and runs the packaged CLI backup/restore plus GPUI
+  window/second-instance smoke on its arm64 runner before upload; the separate
+  runtime workflow is manual/feature-only. Physical Mac/GPU and focus-restore
+  remain open.
 - Confirm the installed CLI can locate `lawkb-worker` through an adjacent
   binary or `LAWKB_WORKER_BIN`.
 - Verify the deterministic Cargo SBOM with

@@ -10,7 +10,6 @@ on:
         type: string
   push:
     branches:
-      - main
       - feature/macos-community-runtime-smoke
     paths:
       - ".github/workflows/macos-community-runtime.yml"
