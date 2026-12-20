@@ -1,10 +1,10 @@
 # Windows portable community ZIP smoke
 
-Date: 2026-12-20  
-Policy: `community-self-signed-v1`  
-Source artifact: `community-release` run `50491579814`, commit `0f1b741`  
-Artifact: `lawkb-v0.1.0-community.1-windows-x64.zip`  
-Artifact size: `210,164,066` bytes  
+Date: 2026-12-20
+Policy: `community-self-signed-v1`
+Source artifact: `community-release` run `50491579814`, commit `0f1b741`
+Artifact: `lawkb-v0.1.0-community.1-windows-x64.zip`
+Artifact size: `210,164,066` bytes
 Artifact SHA-256: `a1d744c7a69a7cacd1b913a55db2f5f0622e4df8d219f9a740a0dcf2bd8e50f2`
 
 ## Result

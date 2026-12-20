@@ -14,13 +14,14 @@ Verified development baseline:
   backup/restore, GPUI startup, second-instance activation, console-window
   behavior, and uninstall preservation. They do not turn the NSIS package into
   a published artifact or establish clean-VM acceptance.
-- macOS packaging can produce a self-signed portable archive plus a standard
-  `LawKB.app` and un-notarized UDZO DMG; the real arm64 runner verifies
-  per-Mach-O and deep bundle signatures, strict codesign checks, and mounted
-  DMG tree equality. That runner uses compiled Mach-O and embedding fixtures,
-  so it does not establish full GPUI/BGE startup on a clean Mac. Community
-  policy publishes these explicitly self-signed, un-notarized artifacts; it
-  does not claim Apple Developer ID or Gatekeeper public trust.
+- macOS packaging produces a self-signed portable archive plus a standard
+  `LawKB.app` and un-notarized UDZO DMG. The hosted arm64 runtime workflow
+  builds the real release binaries with the pinned BGE pack and ONNX Runtime,
+  verifies codesign/DMG, runs packaged BGE hybrid and backup/restore, and opens
+  a real GPUI window with second-instance rejection. Physical Mac/GPU and
+  focus-restore behavior remain unverified. Community policy publishes these
+  explicitly self-signed, un-notarized artifacts without claiming Apple
+  Developer ID or Gatekeeper public trust.
 - The Linux x64 community workflow builds portable tar.gz and `.deb` artifacts
   with pinned BGE/ONNX Runtime resources, then signs the archive, Debian
   package, evidence manifest, and `SHA256SUMS` with an ephemeral self-signed
@@ -28,7 +29,9 @@ Verified development baseline:
   CLI/worker BGE hybrid search, backup/restore/rebuild, GPUI window creation
   under Xvfb/software Vulkan, and rejection of a second process. Signatures do
   not claim a third-party trust chain; Linux window activation, physical
-  desktop/GPU behavior, and root install/upgrade/uninstall remain unverified.
+  desktop/GPU/focus-restore behavior and cross-version upgrade/downgrade remain
+  unverified. Ephemeral root install, installed BGE smoke, removal, and
+  sentinel preservation are verified by the hosted lifecycle job.
 - Core CI and native GPUI build checks pass on Linux/macOS/Windows. The
   deterministic CycloneDX SBOM covers the locked Cargo graph; runtime/model
   assets remain governed by their platform package manifests and notices.
@@ -50,7 +53,7 @@ Not production-complete:
   `.pdf`, with the scope and limits documented in
   [document-parsing.md](document-parsing.md);
 - no source synchronization, multi-user service, phone/web UI, automatic
-  updater, MSI, or clean-VM/clean-Mac full-product acceptance;
+  updater, MSI, or physical clean Windows/macOS hardware acceptance;
 - public-CA Windows signing/timestamp and Apple Developer ID/notarization are
   intentionally not claimed and are not blockers under the approved community
   policy. Windows publishes the portable ZIP only; macOS and Linux publish

@@ -95,3 +95,14 @@ ephemeral private key is discarded and never uploaded.
   evidence.
 
 Signing-policy closure does not close those remaining non-signing gates.
+
+## Current acceptance evidence
+
+- `reports/acceptance/community-release-0.1.0-community.1.md`: artifact
+  re-download/hash audit and Linux signature-upload defect record;
+- `reports/acceptance/windows-portable-community-smoke.md`: hosted Windows
+  runner extracted-ZIP CLI/worker/GPUI smoke;
+- `reports/acceptance/macos-community-runtime.md`: hosted arm64 real release
+  with BGE, ONNX Runtime, self-signed app/DMG, CLI and GPUI smoke;
+- `reports/acceptance/linux-deb-lifecycle-signing.md`: OpenPGP fresh-keyring
+  verification and ephemeral root `.deb` install/use/remove lifecycle.
