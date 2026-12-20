@@ -249,6 +249,29 @@ machine, inspect `codesign --verify --strict --verbose=2 <binary>` and
 certificate or remove quarantine from extracted files if appropriate. Do not
 disable Gatekeeper globally and do not treat this as a public-trust signature.
 
+For a complete macOS arm64 community artifact, fetch the hash-pinned embedding
+resources before packaging:
+
+```sh
+python3 tools/prepare_macos_release_resources.py \
+  --output-root .tmp/macos-release-resources
+```
+
+The helper downloads the same pinned `BAAI/bge-small-zh-v1.5` pack used by the
+Linux release and `onnxruntime-osx-arm64-1.31.0.tgz`, verifies the archive
+SHA-256, extracts the regular `libonnxruntime.1.31.0.dylib` member, validates
+its 64-bit arm64 Mach-O header, and emits `onnxruntime/libonnxruntime.dylib`.
+Pass both outputs to `scripts/package-macos-self-signed.sh` with
+`--embedding-pack` and `--onnx-runtime-lib`. When an embedding pack is supplied,
+`tools/package_release.py` builds `lawkb-worker` with the
+`fastembed-embeddings` feature so the packaged worker can actually load the
+adjacent ONNX Runtime and BGE pack.
+
+`.github/workflows/macos-community-runtime.yml` runs this complete path on the
+self-signed macOS runner, verifies the app and community manifest, then invokes
+`tools/smoke_macos_release.py` for isolated CLI BGE index/search/show/backup/
+restore plus packaged GPUI window and second-instance checks.
+
 ### Windows NSIS installer (diagnostic only; not published)
 
 With NSIS installed (`winget install --id NSIS.NSIS -e`), build a per-user
