@@ -116,6 +116,10 @@ class LinuxSelfSignedReleaseTests(unittest.TestCase):
             self.assertTrue(
                 (dist / "signing" / "SHA256SUMS.asc").is_file()
             )
+            for record in evidence["signed_files"]:
+                signature = dist / "signing" / record["signature"]
+                self.assertTrue(signature.is_file(), msg=signature)
+                self.assertFalse((dist / record["signature"]).exists())
             release_evidence = json.loads(
                 (dist / "linux-release-evidence.json").read_text(encoding="utf-8")
             )
