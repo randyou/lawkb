@@ -188,6 +188,14 @@ jobs:
           python tools/sign_linux_self_signed_release.py \
             --dist dist \
             --output-dir dist/signing
+      - name: Verify signatures and ephemeral .deb install lifecycle
+        run: |
+          python tools/verify_linux_community_release.py \
+            --dist dist \
+            --signing-dir dist/signing \
+            --lifecycle-ephemeral-ci \
+            --work-dir .tmp/linux-deb-lifecycle \
+            --evidence-out dist/linux-deb-lifecycle.json
       - uses: actions/upload-artifact@v4
         with:
           name: lawkb-linux-self-signed-${{ github.sha }}
@@ -199,6 +207,7 @@ jobs:
             dist/*.deb
             dist/*.deb.sha256
             dist/linux-release-evidence.json
+            dist/linux-deb-lifecycle.json
             dist/signing/*
 
   release:
@@ -228,5 +237,6 @@ jobs:
             -name '*.deb' -o -name '*.sha256' -o -name '*.asc' -o \
             -name '*-app-dmg-evidence.json' -o \
             -name 'linux-release-evidence.json' -o \
+            -name 'linux-deb-lifecycle.json' -o \
             -name 'linux-self-signed-release.json' \
           \) -print0 | xargs -0 -r gh release upload "$TAG" --clobber

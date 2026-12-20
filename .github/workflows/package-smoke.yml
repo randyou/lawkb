@@ -4,9 +4,16 @@ on:
   push:
     branches: [main, "feature/**"]
   pull_request:
+  workflow_dispatch:
+    inputs:
+      artifact_run_id:
+        description: "community-release run containing lawkb-linux-self-signed-*"
+        required: true
+        type: string
 
 permissions:
   contents: read
+  actions: read
 
 jobs:
   windows-package-smoke:
@@ -60,3 +67,45 @@ jobs:
           python-version: "3.13"
       - name: Cross-platform package fixture tests
         run: python -m unittest tools.test_cross_platform_packaging -v
+
+  linux-deb-lifecycle-smoke:
+    if: github.event_name == 'workflow_dispatch' && inputs.artifact_run_id != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Install lifecycle prerequisites
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends gnupg
+      - name: Download signed Linux community artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh run download "${{ inputs.artifact_run_id }}" \
+            --repo "${{ github.repository }}" \
+            --pattern 'lawkb-linux-self-signed-*' \
+            --dir .tmp/linux-community-artifact
+          deb="$(find .tmp/linux-community-artifact -type f -name 'lawkb_*_amd64.deb' -print -quit)"
+          test -n "$deb"
+          dist="$(dirname "$deb")"
+          test -f "$dist/signing/linux-self-signed-release.json"
+          echo "LINUX_ARTIFACT_DIST=$dist" >> "$GITHUB_ENV"
+      - name: Verify OpenPGP and ephemeral .deb lifecycle
+        run: |
+          python tools/verify_linux_community_release.py \
+            --dist "$LINUX_ARTIFACT_DIST" \
+            --signing-dir "$LINUX_ARTIFACT_DIST/signing" \
+            --lifecycle-ephemeral-ci \
+            --work-dir .tmp/linux-deb-lifecycle \
+            --evidence-out .tmp/linux-deb-lifecycle.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: lawkb-linux-deb-lifecycle-evidence
+          if-no-files-found: ignore
+          retention-days: 14
+          path: .tmp/linux-deb-lifecycle.json

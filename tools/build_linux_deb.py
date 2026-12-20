@@ -75,7 +75,8 @@ Description: offline legal knowledge base for desktop and CLI
  LawKB imports local legal materials, preserves an authoritative SQLite
  store, and builds a hybrid BM25 and BGE dense LanceDB index. This package
  bundles the desktop application, CLI, worker, BGE model pack, and ONNX
- Runtime CPU library. It is an unsigned community package.
+ Runtime CPU library. Final release artifacts carry external self-signed
+ OpenPGP detached signatures under the community distribution policy.
 """
 
 

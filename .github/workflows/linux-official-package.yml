@@ -109,6 +109,14 @@ jobs:
             --deb "dist/lawkb_${deb_version}_amd64.deb" \
             --work-dir ".tmp/linux-smoke" \
             --evidence-out ".tmp/linux-release-smoke.json"
+      - name: Verify signatures and ephemeral .deb install lifecycle
+        run: |
+          python tools/verify_linux_community_release.py \
+            --dist dist \
+            --signing-dir dist/signing \
+            --lifecycle-ephemeral-ci \
+            --work-dir .tmp/linux-deb-lifecycle \
+            --evidence-out .tmp/linux-deb-lifecycle.json
       - name: Upload smoke diagnostics
         if: always()
         uses: actions/upload-artifact@v4
@@ -118,6 +126,7 @@ jobs:
           retention-days: 14
           path: |
             .tmp/linux-release-smoke.json
+            .tmp/linux-deb-lifecycle.json
             .tmp/linux-smoke/clean-user/desktop-startup.log
       - name: Upload Linux official packages
         uses: actions/upload-artifact@v4
