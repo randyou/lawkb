@@ -9,6 +9,7 @@ ROOT = Path(__file__).resolve().parents[1]
 SCRIPT = ROOT / "scripts" / "test-windows-portable-community.ps1"
 WORKFLOW = ROOT / ".github" / "workflows" / "community-release.yml"
 EVIDENCE = ROOT / "reports" / "acceptance" / "windows-portable-community-evidence.json"
+HOSTED_EVIDENCE = ROOT / "reports" / "acceptance" / "windows-portable-community-hosted-evidence.json"
 
 
 class WindowsPortableCommunityTests(unittest.TestCase):
@@ -66,6 +67,26 @@ class WindowsPortableCommunityTests(unittest.TestCase):
         self.assertTrue(evidence["cli"]["backup"]["index_rebuilt"])
         self.assertEqual(evidence["desktop"]["status"], "window-opened")
         self.assertTrue(evidence["desktop"]["single_instance"]["activation_requested"])
+
+    def test_hosted_runner_evidence_keeps_window_and_cli_results(self):
+        evidence = json.loads(HOSTED_EVIDENCE.read_text(encoding="utf-8"))
+        self.assertEqual(evidence["result"], "passed")
+        self.assertEqual(evidence["artifact"]["size_bytes"], 210_164_060)
+        self.assertEqual(
+            evidence["artifact"]["sha256"],
+            "587dac65c28c1497d9f86868065f341de91fbaf1e8ba58331399e1681fafe544",
+        )
+        self.assertEqual(evidence["package"]["version"], "0.1.0-community.2")
+        self.assertTrue(evidence["package"]["powershell_verifier_passed"])
+        self.assertTrue(evidence["package"]["python_community_verifier_passed"])
+        self.assertEqual(evidence["cli"]["search"]["expected_phrase_rank"], 1)
+        self.assertTrue(evidence["cli"]["backup"]["index_rebuilt"])
+        self.assertEqual(evidence["desktop"]["status"], "window-opened")
+        self.assertTrue(evidence["desktop"]["single_instance"]["activation_requested"])
+        self.assertEqual(
+            evidence["desktop"]["window_probe"]["visible_console_windows"],
+            [],
+        )
 
 
 if __name__ == "__main__":

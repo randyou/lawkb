@@ -51,6 +51,27 @@ The complete sanitized machine evidence is in
 `reports/acceptance/windows-portable-community-evidence.json`; command logs
 are written only to the diagnostic directory supplied by the caller.
 
+## Hosted Windows runner result
+
+Manual `community-release` run `50642723830` on branch commit `94b3af7`
+completed the new Windows job successfully, including build, portable ZIP
+assembly, `--mode community` verification, extracted-ZIP smoke, diagnostic
+upload, and package upload.
+
+- Hosted artifact: `lawkb-v0.1.0-community.2-windows-x64.zip`
+- Hosted ZIP size: `210,164,060` bytes
+- Hosted ZIP SHA-256: `587dac65c28c1497d9f86868065f341de91fbaf1e8ba58331399e1681fafe544`
+- Hosted diagnostics artifact ID: `17373066811`
+- Hosted evidence file:
+  `reports/acceptance/windows-portable-community-hosted-evidence.json`
+
+The hosted runner observed the same package policy, hash-fallback fingerprint,
+five-block sufficient search, authoritative `show`, backup/restore/rebuild,
+and restored search. It also opened a real GPUI window, kept the first process
+alive while the second exited `0`, observed the first-instance activation
+request, and found no visible console window; `-AllowUnavailableDesktop` was
+therefore not needed to mask a headless limitation in this run.
+
 ## Hosted runner integration
 
 `.github/workflows/community-release.yml` now runs the same smoke immediately
