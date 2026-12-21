@@ -1,0 +1,56 @@
+{
+  "schema_version": 1,
+  "kind": "frozen-acceptance",
+  "frozen_on": "2026-12-21",
+  "upstream_repository": "https://github.com/whthomas/china-laws",
+  "upstream_revision": "5c7becc96df4c72597793ea5bbbdefda11626081",
+  "data_bundled": false,
+  "license_note": "Upstream scripts and documentation are MIT; legal-text data is outside that grant and is supplied locally by the operator.",
+  "query_file": "queries.jsonl",
+  "query_file_sha256": "c43acf9affb02c8dea2f49862893a05ce43fd7f2dad1668ed2f6f24279883770",
+  "query_count": 32,
+  "query_split": "acceptance",
+  "selection_note": "Eight effective statutes disjoint from prior fixture manifests. One long supported claim, one long subject substitution, one long action substitution, and one open question per statute. Frozen before retrieval. Record any expert disagreements separately.",
+  "files": [
+    {
+      "path": "法律/中华人民共和国农民专业合作社法.md",
+      "size": 26195,
+      "sha256": "ea959cfd73a802620cd961caa6f02301b75ff8af2318050fc9f54a7c0336f250"
+    },
+    {
+      "path": "法律/中华人民共和国水土保持法.md",
+      "size": 23248,
+      "sha256": "26fa69fcb83f3bf1000a07c0c81adc47a963c283642950fefa1545dfecf9629f"
+    },
+    {
+      "path": "法律/中华人民共和国海关法.md",
+      "size": 38602,
+      "sha256": "6b4d99b1ae963818b5e3af4502988f547a93d6c7328682ae9ae2537647bd4b09"
+    },
+    {
+      "path": "法律/中华人民共和国海岛保护法.md",
+      "size": 20722,
+      "sha256": "619794a3084c7dedec4681fb0c0c3c411e6e2eb9dccc5d69440ad986673f58a8"
+    },
+    {
+      "path": "法律/中华人民共和国湿地保护法.md",
+      "size": 26941,
+      "sha256": "a1eb5b3c52e5226de984d49376f7c89b45d36ce9a84ce7b0fb759986ebb9de85"
+    },
+    {
+      "path": "法律/中华人民共和国特种设备安全法.md",
+      "size": 43786,
+      "sha256": "a4e084659941c44814df3bf3c299cbe0956785466ff3022763e166ed23712fe9"
+    },
+    {
+      "path": "法律/中华人民共和国防洪法.md",
+      "size": 31945,
+      "sha256": "ce5f01b231bfc23235911dd13e38188359c899dea0bfbcb2b3bb6122dc4ff2b6"
+    },
+    {
+      "path": "法律/中华人民共和国陆地国界法.md",
+      "size": 19280,
+      "sha256": "168dcb0594ec95115483d471e9e5ef595227166c7f9ec1f2f8c94d8f719c5232"
+    }
+  ]
+}

@@ -1281,6 +1281,7 @@ enum EvidenceReason {
     JurisdictionMismatch,
     ImpossibleScenario,
     UnsupportedClaimDirection,
+    UnverifiedComplexClaim,
     DirectFloorEvidence,
     PolarityMismatch,
 }
@@ -1433,11 +1434,20 @@ fn assess_evidence_with_policy(
             .max_by(f64::total_cmp)
     });
     let impossible_scenario = impossible_scenario_is_claimed(query, policy);
-    if !impossible_scenario && !hits.is_empty() && claim_direction::unsupported(query, hits, policy)
+    if !impossible_scenario
+        && !hits.is_empty()
+        && let Some(refusal) = claim_direction::refusal(query, hits, policy)
     {
         return EvidenceDecision {
             status: EvidenceStatus::Insufficient,
-            reason: EvidenceReason::UnsupportedClaimDirection,
+            reason: match refusal {
+                claim_direction::ClaimRefusal::ComplexClaim => {
+                    EvidenceReason::UnverifiedComplexClaim
+                }
+                claim_direction::ClaimRefusal::Direction => {
+                    EvidenceReason::UnsupportedClaimDirection
+                }
+            },
             dense_anchor_similarity,
             threshold,
             overlap: None,
@@ -2419,6 +2429,11 @@ fn push_evidence_notice(
         EvidenceReason::UnsupportedClaimDirection => {
             "insufficient evidence: retrieved clauses do not support the claimed permission, \
              prohibition, obligation or exemption with matching scope"
+                .into()
+        }
+        EvidenceReason::UnverifiedComplexClaim => {
+            "insufficient evidence: no complete retrieved statement directly supports the \
+             presupposed rule, including its actors, actions and conditions"
                 .into()
         }
         EvidenceReason::PolarityMismatch => {
@@ -3442,9 +3457,30 @@ mod tests {
                         query,
                     );
                     assert_eq!(decision.status, EvidenceStatus::Insufficient, "{query}");
-                    assert_eq!(decision.reason, EvidenceReason::UnsupportedClaimDirection);
+                    assert!(
+                        matches!(
+                            decision.reason,
+                            EvidenceReason::UnsupportedClaimDirection
+                                | EvidenceReason::UnverifiedComplexClaim
+                        ),
+                        "{query}: {:?}",
+                        decision.reason
+                    );
                 }
             }
+        }
+    }
+
+    #[test]
+    fn unresolved_complex_claim_blocks_exact_and_calibrated_admission() {
+        let query = "档案管理办法哪一条规定修复员代替原保管员提交上周的馆藏出入清单";
+        let text = "## 修复员代替原保管员提交上周的馆藏出入清单\n原保管员提交上周的馆藏出入清单。";
+        for exact in [true, false] {
+            let mut hit = evidence_hit(exact, Some(1), Some(1), Some(0.99));
+            hit.excerpt = text.into();
+            let decision = assess_evidence_with_anchor(&[hit], Some(0.605), Some(0.99), query);
+            assert_eq!(decision.status, EvidenceStatus::Insufficient);
+            assert_eq!(decision.reason, EvidenceReason::UnverifiedComplexClaim);
         }
     }
 

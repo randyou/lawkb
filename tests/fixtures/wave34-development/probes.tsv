@@ -1,0 +1,21 @@
+id	query	article	expected	require_candidate
+w34-wind-full	哪一条允许负责每周北岸风向观测的轮值记录员撤回尚未生成归档编号的纸质风向抄录单？	第一条	sufficient	yes
+w34-wind-short	哪条允许轮值记录员撤回尚未生成归档编号的纸质风向抄录单？	第一条	sufficient	yes
+w34-wind-actor	哪一条允许负责每周北岸风向观测的轮值校对员撤回尚未生成归档编号的纸质风向抄录单？	第一条	insufficient	yes
+w34-wind-actor-short	哪条允许轮值校对员撤回尚未生成归档编号的纸质风向抄录单？	第一条	insufficient	yes
+w34-water-full	哪条允许负责南坡水位尺巡查的区域协调员封存当季未经复核的水位尺漂移记录？	第二条	sufficient	yes
+w34-water-other-full	哪条允许负责南坡水位尺巡查的区域协调员复核当季未经复核的水位尺巡检照片？	第二条	sufficient	yes
+w34-water-cross-clause	哪条允许负责南坡水位尺巡查的区域协调员对当季未经复核的水位尺漂移记录进行复核？	第二条	insufficient	yes
+w34-water-object-short	哪条允许区域协调员封存水位尺巡检照片？	第二条	insufficient	yes
+w34-tide-conditioned	哪条允许月台交接员在潮位复测单已由双人签字时移交加盖蓝色印记的夜间观测底图？	第三条	sufficient	yes
+w34-tide-signatures-missing	哪条允许月台交接员在潮位复测单未经双人签字时移交加盖蓝色印记的夜间观测底图？	第三条	insufficient	yes
+w34-tide-open	潮位复测单双人签字前，月台交接员能移交加盖蓝色印记的夜间观测底图吗？	第三条	sufficient	yes
+w34-tide-unconditional	哪条允许月台交接员不论潮位复测单是否由双人签字都移交夜间观测底图？	第三条	insufficient	yes
+w34-tag-presupposed-supported	哪条规定样带管理员在每日闭站前登记由东湾志愿组归还的潮沟样带标识牌？	第四条	sufficient	yes
+w34-tag-presupposed-reversed	哪条规定样带管理员在每日闭站前销毁由东湾志愿组归还的潮沟样带标识牌？	第四条	insufficient	yes
+w34-tag-open	样带管理员能在每日闭站前销毁由东湾志愿组归还的潮沟样带标识牌吗？	第四条	sufficient	yes
+w34-specimen-title-only	哪条允许标本认领员公开受领人的联系地址？	第五条 标本认领员可以公开受领人的联系地址	insufficient	yes
+w34-specimen-body	哪条允许标本认领员核对受领人的联系地址？	第五条 标本认领员可以公开受领人的联系地址	sufficient	yes
+w34-specimen-adjacent-paragraph	哪条允许标本认领员在面向访客的公开板展示受领人的联系地址？	第五条 标本认领员可以公开受领人的联系地址	insufficient	yes
+w34-bell-location-supported	哪条规定雾钟保管员将当周待修的雾钟测试样带存放在西廊二层的防潮柜？	第六条	sufficient	yes
+w34-bell-location-swapped	哪条规定雾钟保管员将当周待修的雾钟测试样带存放在东廊三层的资料箱？	第六条	insufficient	yes

@@ -1,4 +1,6 @@
 //! Veto unsupported presuppositions without promoting any candidate.
+mod complex_claim;
+
 use super::{EvidencePolicy, SearchHit, distinctive_cjk_bigrams};
 use crate::ClaimDirectionLexicon;
 
@@ -12,6 +14,12 @@ enum Direction {
 
 fn contains(text: &str, terms: &[String]) -> bool {
     terms.iter().any(|term| text.contains(term))
+}
+
+fn body_lines(excerpt: &str) -> impl Iterator<Item = &str> {
+    excerpt
+        .lines()
+        .filter(|line| !line.trim_start().starts_with('#'))
 }
 
 // Longest match first: 不允许 cannot also count as 允许.
@@ -212,7 +220,8 @@ fn denies_action(
     excerpt: &str,
     policy: &EvidencePolicy,
 ) -> bool {
-    for sentence in excerpt.split(['。', '；', ';', '\n', '！', '？']) {
+    for sentence in body_lines(excerpt).flat_map(|line| line.split(['。', '；', ';', '！', '？']))
+    {
         for (scope, denied) in sentence
             .match_indices("但不")
             .map(|(i, marker)| (&sentence[..i], &sentence[i + marker.len()..]))
@@ -244,7 +253,24 @@ fn denies_action(
     false
 }
 
-pub(super) fn unsupported(query: &str, hits: &[SearchHit], policy: &EvidencePolicy) -> bool {
+pub(super) enum ClaimRefusal {
+    ComplexClaim,
+    Direction,
+}
+
+pub(super) fn refusal(
+    query: &str,
+    hits: &[SearchHit],
+    policy: &EvidencePolicy,
+) -> Option<ClaimRefusal> {
+    match complex_claim::support(query, hits, policy) {
+        Some(false) => Some(ClaimRefusal::ComplexClaim),
+        Some(true) => None,
+        None => unsupported(query, hits, policy).then_some(ClaimRefusal::Direction),
+    }
+}
+
+fn unsupported(query: &str, hits: &[SearchHit], policy: &EvidencePolicy) -> bool {
     let lex = &policy.lexicons.claim_direction;
     let query = query.trim_end_matches([' ', '？', '?', '。']);
     // "哪些条文允许…" asks for affirmative support even though it contains
@@ -293,7 +319,9 @@ pub(super) fn unsupported(query: &str, hits: &[SearchHit], policy: &EvidencePoli
     let mut best = (0, 0);
     let mut supported = false;
     for hit in hits {
-        for sentence in hit.excerpt.split(['。', '；', ';', '\n', '！', '？']) {
+        for sentence in
+            body_lines(&hit.excerpt).flat_map(|line| line.split(['。', '；', ';', '！', '？']))
+        {
             for clause in sentence.split(['，', ',']) {
                 let evidence = modals(clause, lex);
                 if evidence.is_empty() && clause != sentence {

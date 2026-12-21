@@ -16,6 +16,7 @@ FIXTURES = {
     "wave31-development": "云杉创作社工作间守则",
     "wave32-development": "星桥档案馆服务办法",
     "wave33-development": "松屿工坊器材管理办法",
+    "wave34-development": "雾湾观测站交接办法",
 }
 
 
