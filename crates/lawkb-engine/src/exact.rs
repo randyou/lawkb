@@ -36,6 +36,68 @@ pub(crate) fn parse_title_only_query(query: &str) -> Option<String> {
     (!title.is_empty()).then_some(title)
 }
 
+/// A full reference followed by a request to read or explain that article.
+/// The caller still checks the complete query for unsupported claims.
+pub(crate) fn parse_citation_question(query: &str) -> Option<ParsedExactQuery> {
+    let (reference, tail) = query.trim().strip_prefix('《')?.split_once('》')?;
+    let tail = tail.trim_start();
+    if !tail.starts_with('第') {
+        return None;
+    }
+    let span = find_article_at(tail, 0)?;
+    let mut sentences = tail[span.end..].split(['？', '?', '。']);
+    let request = sentences.next()?.trim();
+    if !matches!(
+        request,
+        "是怎样规定的" | "是怎么规定的" | "规定了什么" | "的内容是什么" | ""
+    ) {
+        return None;
+    }
+    // Only open questions may accompany this lookup. A second assertion or
+    // citation must go through ordinary query parsing and evidence checks.
+    let mut rest = sentences.map(str::trim).filter(|part| !part.is_empty());
+    let followup = rest.next();
+    if request.is_empty() && followup.is_none() {
+        return None;
+    }
+    if let Some(question) = followup
+        && (rest.next().is_some()
+            || question.contains(['《', '》'])
+            || find_last_article(question).is_some()
+            || !["什么", "哪些", "如何", "怎样", "是否", "能否"]
+                .iter()
+                .any(|word| question.contains(word)))
+    {
+        return None;
+    }
+    let title = normalize_title(reference);
+    (!title.is_empty()).then_some(ParsedExactQuery {
+        title,
+        article: Some(span.key),
+    })
+}
+
+#[cfg(test)]
+#[test]
+fn leading_citation_requires_a_complete_reference_and_open_followup() {
+    let exact =
+        parse_citation_question("《器材管理办法》第十二条是怎样规定的？保管员需要哪些手续？")
+            .unwrap();
+    assert_eq!(exact.title, "器材管理办法");
+    assert_eq!(exact.article.as_deref(), Some("12"));
+    assert!(parse_citation_question("《器材管理办法》第十二条").is_none());
+    assert!(parse_citation_question("《器材管理办法》哪一条规定提交申请？").is_none());
+    assert!(
+        parse_citation_question("《器材管理办法》第十二条是怎样规定的？保管员一律不用登记。")
+            .is_none()
+    );
+    assert!(
+        parse_citation_question("《器材管理办法》第十二条是怎样规定的？第十三条需要什么手续？")
+            .is_none()
+    );
+    assert!(parse_exact_query("器材管理办法里具体是哪一条？").is_none());
+}
+
 pub(crate) fn normalize_title(value: &str) -> String {
     normalize_text(value)
 }
@@ -148,6 +210,10 @@ fn find_last_article(value: &str) -> Option<ArticleSpan> {
     let mut best = None;
     for (start, character) in value.char_indices() {
         if character != '第' && !is_numeral_char(character) {
+            continue;
+        }
+        if character == '一' && value[..start].ends_with('哪') && value[start..].starts_with("一条")
+        {
             continue;
         }
         if let Some(span) = find_article_at(value, start) {

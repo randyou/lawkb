@@ -13,6 +13,9 @@ fn fold(text: &str) -> String {
         ("或者", "或"),
         ("要把", "应当将"),
         ("应当把", "应当将"),
+        ("应把", "应当将"),
+        ("应向", "应当向"),
+        ("应采取措施", "应当采取措施"),
         ("方可", "才可以"),
         ("后可以", "后才可以"),
         ("后，才可以", "后才可以"),
@@ -27,6 +30,10 @@ fn fold(text: &str) -> String {
         ("时，由", "，由"),
         ("由其所在", "由所在"),
         ("省、自治区、直辖市人民政府", "省级"),
+        ("省级人民政府", "省级"),
+        ("采取措施保证", "采取措施确保"),
+        ("不减少", "不减"),
+        ("有所提高", "有提高"),
         ("《中华人民共和国", ""),
         ("《", ""),
         ("》", ""),
@@ -78,6 +85,16 @@ fn plain_match(
     text: &str,
     lex: &ClaimDirectionLexicon,
 ) -> bool {
+    if let (
+        [(Direction::Obligation, claim_start, claim_end)],
+        [(Direction::Obligation, text_start, text_end)],
+    ) = (modals(claim, lex).as_slice(), modals(text, lex).as_slice())
+        && compact(&claim[..*claim_start]).replace('、', "和")
+            == compact(&text[..*text_start]).replace('、', "和")
+        && compact(&claim[*claim_end..]) == compact(&text[*text_end..])
+    {
+        return true;
+    }
     let mut text = text.to_owned();
     if let Some((direction, start, end)) = modals(&text, lex).first().copied() {
         let actor = &text[..start].to_owned();

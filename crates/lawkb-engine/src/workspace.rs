@@ -17,8 +17,8 @@ use uuid::Uuid;
 
 use crate::evidence_policy::EvidencePolicy;
 use crate::exact::{
-    authority_is_visible, normalize_article_key, parse_exact_query, parse_title_only_query,
-    title_matches,
+    authority_is_visible, normalize_article_key, parse_citation_question, parse_exact_query,
+    parse_title_only_query, title_matches,
 };
 use crate::model::{
     AuthorityStatus, BlockRevisionId, EvidenceStatus, GenerationId, GenerationInfo,
@@ -791,11 +791,14 @@ impl Workspace {
         let (mut exact_hits, mut notices) = self.exact_search(request, &filters)?;
         exact_hits.truncate(request.limit);
         if exact_hits.len() >= request.limit {
+            let evidence =
+                assess_evidence_with_policy(&exact_hits, None, None, &request.query, policy);
+            push_evidence_notice(&mut notices, &evidence, policy);
             return Ok(SearchOutcome {
                 mode: RetrievalMode::ExactOnly,
                 generation_id: exact_hits.first().and_then(|hit| hit.generation_id),
                 hits: exact_hits,
-                evidence_status: EvidenceStatus::Sufficient,
+                evidence_status: evidence.status,
                 pending_index: 0,
                 notices,
             });
@@ -822,11 +825,14 @@ impl Workspace {
             Err(error) => return Err(error),
         };
         let Some(hybrid) = hybrid else {
+            let evidence =
+                assess_evidence_with_policy(&exact_hits, None, None, &request.query, policy);
+            push_evidence_notice(&mut notices, &evidence, policy);
             return Ok(SearchOutcome {
                 mode: RetrievalMode::ExactOnly,
                 generation_id: exact_hits.first().and_then(|hit| hit.generation_id),
                 hits: exact_hits,
-                evidence_status: EvidenceStatus::Sufficient,
+                evidence_status: evidence.status,
                 pending_index: 0,
                 notices,
             });
@@ -865,7 +871,9 @@ impl Workspace {
         request: &SearchRequest,
         filters: &SearchFilters,
     ) -> Result<(Vec<SearchHit>, Vec<String>)> {
-        let parsed = parse_exact_query(&request.query);
+        let citation_question = parse_citation_question(&request.query);
+        let is_literal_lookup = citation_question.is_none();
+        let parsed = citation_question.or_else(|| parse_exact_query(&request.query));
         let title_only = parse_title_only_query(&request.query);
         let Some((query_title, query_article)) = parsed
             .map(|value| (value.title, value.article))
@@ -1004,7 +1012,7 @@ impl Workspace {
                     source_url: block.source_url,
                     jurisdiction: block.jurisdiction,
                     tags: block.tags,
-                    exact_match: true,
+                    exact_match: is_literal_lookup,
                     lexical_rank: None,
                     dense_rank: None,
                     dense_similarity: None,
@@ -1717,6 +1725,9 @@ fn has_distinctive_query_signal(query: &str, policy: &EvidencePolicy) -> bool {
 }
 
 fn canonical_exact_reference_is_unresolved(query: &str, policy: &EvidencePolicy) -> bool {
+    if parse_citation_question(query).is_some() {
+        return false;
+    }
     let Some(parsed) = parse_exact_query(query) else {
         return false;
     };
@@ -1774,6 +1785,13 @@ fn article_reference_is_unresolved(
     hits: &[SearchHit],
     policy: &EvidencePolicy,
 ) -> bool {
+    if let Some(reference) = parse_citation_question(query) {
+        return !hits.iter().any(|hit| {
+            title_matches(&hit.document_title, &reference.title)
+                && detect_article_key(&hit.title).and_then(|key| normalize_article_key(&key))
+                    == reference.article
+        });
+    }
     let Some(article_key) = query_article_key(query) else {
         return false;
     };
@@ -2028,6 +2046,7 @@ fn extract_short_titles_at_boundaries(chars: &[char], policy: &EvidencePolicy) -
         // are always captured separately, even when they include these words.
         if (raw.ends_with("本法") && !raw.ends_with("基本法"))
             || (raw.ends_with("的意见") && raw.contains("征求"))
+            || raw.ends_with("方法")
         {
             continue;
         }

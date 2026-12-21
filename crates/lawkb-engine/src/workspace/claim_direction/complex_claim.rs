@@ -59,6 +59,19 @@ struct Request<'a> {
     body: &'a str,
     context: &'a str,
     direction: Option<Direction>,
+    postposed: bool,
+}
+
+fn postposed_claim(lead: &str) -> Option<(&str, &str)> {
+    let (before, _) = lead.rsplit_once("的规定")?;
+    let (context, clause) = before.rsplit_once('。').unwrap_or(("", before));
+    let clause = clause.trim();
+    let clause = ["想查一查", "查一查", "要查", "想查", "查询", "查一下"]
+        .iter()
+        .find_map(|word| clause.strip_prefix(word))
+        .unwrap_or(clause)
+        .trim_start_matches(['，', ',', '：', ':', ' ']);
+    Some((clause.strip_prefix("关于").unwrap_or(clause), context))
 }
 
 fn source_request(query: &str) -> Option<Request<'_>> {
@@ -66,8 +79,13 @@ fn source_request(query: &str) -> Option<Request<'_>> {
 
     let (lead, tail) = SOURCE_QUESTIONS
         .iter()
-        .filter_map(|marker| query.split_once(marker))
-        .min_by_key(|(lead, _)| lead.len())
+        .find_map(|marker| query.strip_suffix(marker).map(|lead| (lead, "")))
+        .or_else(|| {
+            SOURCE_QUESTIONS
+                .iter()
+                .filter_map(|marker| query.split_once(marker))
+                .min_by_key(|(lead, _)| lead.len())
+        })
         .or_else(|| {
             let (lead, tail) = query.split_once("条规定")?;
             let (_, number) = lead.rsplit_once('第')?;
@@ -77,12 +95,7 @@ fn source_request(query: &str) -> Option<Request<'_>> {
     let tail = tail.trim_start();
     let (body, context, direction) = if tail.is_empty() {
         // The sought rule can precede the title and question, e.g. “查…的规定，…是哪条”.
-        let (before, _) = lead.rsplit_once("的规定")?;
-        let (context, clause) = before.rsplit_once('。').unwrap_or(("", before));
-        let body = ["要查", "想查", "查询", "查一下"]
-            .iter()
-            .find_map(|word| clause.strip_prefix(word))
-            .unwrap_or(clause);
+        let (body, context) = postposed_claim(lead)?;
         (body, context, None)
     } else {
         let (verb, direction) = SOURCE_VERBS
@@ -106,6 +119,7 @@ fn source_request(query: &str) -> Option<Request<'_>> {
         body,
         context,
         direction,
+        postposed: tail.is_empty(),
     })
 }
 
@@ -172,6 +186,19 @@ fn direct_support(request: &Request<'_>, excerpt: &str, policy: &EvidencePolicy)
         }
         let statement = strip_article_label(raw.trim_end_matches(SENTENCE_ENDS));
         let evidence_modals = modals(statement, lex);
+        // A bare topic can locate an operative rule for that exact action.
+        // This covers short action topics without relaxing explicit directions,
+        // substantive actor claims, or action/object near matches.
+        if request.postposed
+            && request.context.is_empty()
+            && claim_modals.is_empty()
+            && matches!(evidence_modals.as_slice(), [(Direction::Permission | Direction::Obligation, _, end)]
+                if normalize(&statement[*end..]) == canonical_claim)
+            && !claim.contains(['，', ',', '、'])
+            && claim.chars().count() <= 12
+        {
+            return true;
+        }
         if paraphrase::supported(request, statement, lex) {
             return true;
         }
@@ -315,6 +342,47 @@ mod tests {
                 direct_support(&source_request(query).unwrap(), excerpt, policy),
                 expected,
                 "{query}"
+            );
+        }
+    }
+
+    #[test]
+    fn postfix_wrappers_do_not_supply_or_change_the_claim() {
+        let policy = EvidencePolicy::compiled_default();
+        let excerpt = "保管组、值守组应当向档案室交付封签，并保存回执。";
+        for (query, expected) in [
+            (
+                "不知道哪里有答案。想查一查，关于保管组和值守组应向档案室交付封签，并保存回执的规定，器材管理法中是哪一条？",
+                true,
+            ),
+            (
+                "想查一查，关于保管组和采购组应向档案室交付封签，并保存回执的规定，器材管理法中是哪一条？",
+                false,
+            ),
+            (
+                "想查一查，关于保管组和值守组应向档案室交付封签，并销毁回执的规定，器材管理法中是哪一条？",
+                false,
+            ),
+        ] {
+            assert_eq!(
+                direct_support(&source_request(query).unwrap(), excerpt, policy),
+                expected
+            );
+        }
+    }
+
+    #[test]
+    fn topical_lookup_requires_the_entire_operative_action() {
+        let policy = EvidencePolicy::compiled_default();
+        let excerpt = "申请人可以登记器材借用。馆员不得代替申请人登记器材借用。";
+        for (query, expected) in [
+            ("登记器材借用的规定在哪一条？", true),
+            ("注销器材借用的规定在哪一条？", false),
+            ("馆员登记器材借用的规定在哪一条？", false),
+        ] {
+            assert_eq!(
+                direct_support(&source_request(query).unwrap(), excerpt, policy),
+                expected
             );
         }
     }

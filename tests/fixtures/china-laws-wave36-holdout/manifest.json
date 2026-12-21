@@ -1,0 +1,46 @@
+{
+  "schema_version": 1,
+  "kind": "frozen-acceptance",
+  "frozen_on": "2026-12-21",
+  "upstream_repository": "https://github.com/whthomas/china-laws",
+  "upstream_revision": "5c7becc96df4c72597793ea5bbbdefda11626081",
+  "data_bundled": false,
+  "license_note": "Upstream scripts and documentation are MIT; legal-text data is outside that grant and is supplied locally by the operator.",
+  "query_file": "queries.jsonl",
+  "query_file_sha256": "cc38fc2495fd697ad0a29ad6cbb572ea4975015116a0819fe4f0ae6837b2ff2e",
+  "query_count": 30,
+  "query_split": "acceptance",
+  "selection_note": "Six effective statutes absent from all previous fixture manifests. Each contributes a long supported paraphrase, two counterfactuals, an open question and an explicit citation. The same operator prepared the policy and fixture.",
+  "files": [
+    {
+      "path": "法律/中华人民共和国归侨侨眷权益保护法.md",
+      "size": 7592,
+      "sha256": "eed910036fdbe5b480d86370e666e498d37786d85ca106ba37c8430a6bb53a8e"
+    },
+    {
+      "path": "法律/中华人民共和国循环经济促进法.md",
+      "size": 25660,
+      "sha256": "34340d4338f3ba319d4bf2f5b29a4d90b2bb7d035de9f7f811df1ece9d388a88"
+    },
+    {
+      "path": "法律/中华人民共和国海域使用管理法.md",
+      "size": 17727,
+      "sha256": "31852fbd1d85ebe40817e6505651db33f040180044e8a6b0cddd1180084a3cb4"
+    },
+    {
+      "path": "法律/中华人民共和国老年人权益保障法.md",
+      "size": 25549,
+      "sha256": "1ae01b9d8cfd99f28edb355f9eee0bdc28ba6b579fcb3e1a2b5617c80c2ceec3"
+    },
+    {
+      "path": "法律/中华人民共和国野生动物保护法.md",
+      "size": 39655,
+      "sha256": "1e5b9b1d29760ce2a0d81fd937dd468ddc11a77a588aa38b41c9ab061800e178"
+    },
+    {
+      "path": "法律/中华人民共和国高等教育法.md",
+      "size": 23114,
+      "sha256": "b246d16cfc16c673002272605dded08f9d38ce138489102f4952ecab663e3035"
+    }
+  ]
+}
