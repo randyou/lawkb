@@ -59,10 +59,19 @@ jobs:
           with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as output:
               output.write(f"PACKAGE_VERSION={version}\n")
           print(f"PACKAGE_VERSION={version}")
+      - uses: actions/cache@v4
+        with:
+          path: .tmp/windows-release-resources-cache
+          key: windows-release-resources-bge-46fbe35f-ort-1.31.0-x64-v1
+      - name: Prepare pinned BGE and Windows x64 ONNX Runtime
+        run: python tools/prepare_windows_release_resources.py --output-root .tmp/windows-release-resources --cache-dir .tmp/windows-release-resources-cache
       - name: Build release binaries
         run: |
-          cargo build --release -p lawkb-cli -p lawkb-worker
-          cargo build --release -p lawkb-desktop --features gpui-ui
+          cargo build --locked --release -p lawkb-cli
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          cargo build --locked --release -p lawkb-worker --features fastembed-embeddings
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          cargo build --locked --release -p lawkb-desktop --features gpui-ui
       - name: Package and verify unsigned portable ZIP only
         shell: pwsh
         run: |
@@ -70,6 +79,8 @@ jobs:
             -Version $env:PACKAGE_VERSION `
             -Profile release `
             -OutputRoot dist `
+            -EmbeddingPack .tmp/windows-release-resources/embedding-pack `
+            -OnnxRuntimeDll .tmp/windows-release-resources/onnxruntime/onnxruntime.dll `
             -SkipBuild
           $package = "dist/lawkb-v$env:PACKAGE_VERSION-windows-x64"
           python tools/verify_release_package.py $package --mode community
@@ -83,6 +94,7 @@ jobs:
             -ZipPath $zip `
             -EvidencePath (Join-Path $diag "evidence.json") `
             -DiagnosticsDir $diag `
+            -RequireBge `
             -AllowUnavailableDesktop
       - name: Upload portable smoke diagnostics
         if: always()

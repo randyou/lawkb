@@ -5,13 +5,17 @@ Spec: [最小个人法律知识库架构设计 v0.2](../docs/architecture/minima
 
 > 约定：路径是实施时的建议位置，不是已存在代码。每个任务由一个 owner 在独立 worktree 完成；共享清单、公共枚举和 migration registry 由 Integrator 合并。任务关闭前必须勾选验收与验证项。
 
-## Audit Snapshot — 2026-12-19
+## Audit Snapshot — 2026-12-21
 
-审计基线：`main` / `2dd2119`（第二十七波：归档社区发布 artifact 复核并修复 Linux 签名上传遗漏；完成 Windows hosted portable、macOS 真实 BGE+GPUI、Linux 自签与 `.deb` 生命周期验收）。
+审计基线：`main` / `ec0a082` 加本地第二十九波 Windows BGE/ORT 变更。第二十八波三平台验收通过，第二十九波已通过本机便携包验收，待远端验证。
 状态图例：`[x]` 当前 v0.1 基线完成；`[~]` 部分完成；`[ ]` 尚未开始。  
 此矩阵是任务总体状态；下面卡片中原始验收复选框用于记录完整验收细节，不替代本审计结论。
 
-### 累计新增证据（截至第二十七波，2026-12-20）
+### 累计新增证据（截至第二十九波，2026-12-21）
+
+- **[Windows BGE/ORT 实测](../reports/acceptance/windows-bge-community.3.json)**：社区工作流启用 FastEmbed worker，打包固定版本的 BGE-small-zh-v1.5 和 ORT 1.31.0。Windows x64 本机隔离配置下验证了建索引、向量命中、备份恢复后重建、GPUI 启动与单实例；精简包在兼容模式通过，在要求 BGE 时按预期被拒绝。
+
+- **[社区预览版工程验收](../reports/acceptance/community-release-0.1.0-community.2.md)**：手动运行 `50705991576` 三平台通过，下载的五个包均与 SHA-256 校验文件一致。Linux 四份分离签名全部验签通过，macOS 包含 BGE/ORT 且通过 GPUI 运行测试，Windows 便携包仍使用本地哈希检索。
 
 - **故障验收**：新增 6 个真实子进程/崩溃/租约场景，`lawkb-engine` 39 个测试通过；见 `reports/acceptance/fault-acceptance.md`。
 - **语料导入**：新增 `lawkb import-corpus`，可选导入用户本地 `china-laws` Markdown/frontmatter 树并整批只发布一次索引；未打包上游法规全文，并记录上游两层授权边界；见 `docs/china-laws-corpus-import.md`。
@@ -101,7 +105,7 @@ Spec: [最小个人法律知识库架构设计 v0.2](../docs/architecture/minima
 | EMB-01 | 默认关闭的 feature、generate 协议/manifest、取消与 16 个 worker 测试；Windows GNU 特性编译/clippy/真实 GGUF 流式烟测已通过 | MSVC/macOS/Linux 原生验证、通用 chat template、发布包体与取消/崩溃跨平台矩阵；默认发行仍不启用 |
 | REL-01 | 社区三平台策略闭合并真实 runner 验证：Windows hosted portable ZIP 完成 CLI/备份/GPUI/第二实例/无 console smoke；macOS hosted 真实 release 完成 BGE/ORT 自动发现、hybrid/备份恢复、自签 app/DMG 与 GPUI 窗口；Linux 完成四签名新 keyring 验证、root 安装、安装后 BGE smoke、卸载清理与 sentinel 保留；artifact 复核发现并修复 Linux `.asc` 上传遗漏 | 修复版重新生成的社区 tag artifact；Linux 物理 GPU/窗口置顶与跨版本 `.deb` 升级/降级；macOS focus restore 与物理 GPU；完整 clean-machine/故障/回滚矩阵、自动更新与最终模型/运行库再分发审批（公共 CA/公证不再要求） |
 | REL-02 | 单元/协议/备份/隐私/故障测试通过；拒答 v2 新独立冻结集 BGE/Hash 均 answerable `24/24`、safe refusal `12/12`；Windows release 三次中位 warm P50/P95 `116/314ms` 且 fingerprint/结果计数一致 | 统计代表性更大的 frozen 法律集与法律专家评审、完整 GPUI 与三平台 release P95/RAM、断电/文件系统与 clean-machine 故障矩阵、最终归档；strict empty 为 `0/12`（safe refusal 才阻断生成） |
-| REL-03 | 用户指南、限制/回退、发行检查、社区签名政策和三平台运行验收报告已落地；SBOM 650 Cargo 组件及三平台 CI 防漂移通过；重新下载社区 artifact 完成哈希/策略/codesign/GPG 复核，发现并修复 Linux 签名的上传集合；Windows/macOS/Linux hosted runtime smoke 均已归档 | 使用修复版重新生成并确认四个 Linux `.asc` 齐全的社区 tag artifact；最终模型/运行库再分发审批、正式 v0.1 Release Notes 与跨版本回滚演练留痕 |
+| REL-03 | 用户指南、限制/回退、发行检查、社区签名政策和三平台运行验收报告已落地；SBOM 650 Cargo 组件及三平台 CI 防漂移通过；三平台包、运行记录和 Linux 四份分离签名已复核；Windows BGE/ORT 已通过本地验收 | 远端复验 Windows BGE/ORT、模型/运行库再分发审批、正式 v0.1 Release Notes 与跨版本回滚演练留痕，打 tag 后复核实际发布附件 |
 
 ### 尚未开始：0 / 38
 

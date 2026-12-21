@@ -43,6 +43,15 @@ class WindowsPortableCommunityTests(unittest.TestCase):
         self.assertIn("-AllowUnavailableDesktop", text)
         self.assertIn("Upload portable smoke diagnostics", text)
         self.assertIn("lawkb-windows-portable-smoke-$", text)
+        windows = text.split("  macos-self-signed:", 1)[0]
+        for required in (
+            "tools/prepare_windows_release_resources.py",
+            "-p lawkb-worker --features fastembed-embeddings",
+            "-EmbeddingPack .tmp/windows-release-resources/embedding-pack",
+            "-OnnxRuntimeDll .tmp/windows-release-resources/onnxruntime/onnxruntime.dll",
+            "-RequireBge",
+        ):
+            self.assertIn(required, windows)
 
     def test_recorded_run_revalidates_community_zip_without_bge_or_nsis(self):
         evidence = json.loads(EVIDENCE.read_text(encoding="utf-8"))

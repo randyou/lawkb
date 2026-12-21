@@ -22,6 +22,24 @@ self-signed identity.
 
 `community-release.yml` builds the release CLI, worker, and GPUI desktop and
 packages the portable ZIP. It does not build or upload the NSIS installer.
+The worker enables `fastembed-embeddings`. The ZIP includes the pinned
+BGE-small-zh-v1.5 model under `models/embedding` and CPU ONNX Runtime 1.31.0
+under `bin/onnxruntime.dll`. Keep both directories together after extraction.
+The community smoke checks the 512-dimensional BGE fingerprint before and
+after backup restoration. A local minimal build without these resources can
+still be tested by omitting `-RequireBge`.
+
+To reproduce the community build and test from the repository root:
+
+```powershell
+python tools/prepare_windows_release_resources.py --output-root .tmp/windows-release-resources
+.\scripts\package-windows.ps1 -Version 0.1.0-community.3 -Profile release -OutputRoot dist `
+  -EmbeddingPack .tmp/windows-release-resources/embedding-pack `
+  -OnnxRuntimeDll .tmp/windows-release-resources/onnxruntime/onnxruntime.dll
+.\scripts\test-windows-portable-community.ps1 -RequireBge `
+  -ZipPath dist/lawkb-v0.1.0-community.3-windows-x64.zip -DiagnosticsDir .tmp/windows-bge-smoke
+```
+
 The existing NSIS/clean-profile material remains diagnostic evidence under
 `reports/acceptance/windows-clean-machine-smoke.md`; it is not a published
 artifact.

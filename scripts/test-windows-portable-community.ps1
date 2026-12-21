@@ -4,6 +4,7 @@ param(
     [string]$EvidencePath = "",
     [string]$DiagnosticsDir = "",
     [switch]$AllowUnavailableDesktop,
+    [switch]$RequireBge,
     [switch]$KeepWorkDir
 )
 
@@ -110,14 +111,14 @@ $evidence = [ordered]@{
     date_utc = [DateTime]::UtcNow.ToString("o")
     result = "running"
     artifact = [ordered]@{ name = [IO.Path]::GetFileName($zip); size_bytes = (Get-Item -LiteralPath $zip).Length; sha256 = $zipHash; sidecar_matches = $true }
-    expected_policy = [ordered]@{ id = "community-self-signed-v1"; release_artifact = "portable-zip"; signed = $false; nsis_published = $false; optional_bge_ort_included = $false }
+    expected_policy = [ordered]@{ id = "community-self-signed-v1"; release_artifact = "portable-zip"; signed = $false; nsis_published = $false; optional_bge_ort_included = [bool]$RequireBge }
     environment = [ordered]@{ path = "$windowsRoot\System32;$windowsRoot"; isolated_profile = $true; development_tools_visible = @(); overrides_absent = $true }
     package = [ordered]@{}
     cli = [ordered]@{ commands = (New-Object System.Collections.ArrayList) }
     desktop = [ordered]@{}
     limits = @(
         "This smoke validates the published portable ZIP in an isolated temporary profile on a runner; it is not a substitute for the remaining cross-platform clean-machine matrix.",
-        "The Windows community ZIP excludes optional BGE/ORT resources and uses deterministic local-hash-char-ngram-v1.",
+        $(if ($RequireBge) { "The portable ZIP must use bundled BGE and ONNX Runtime." } else { "This minimal ZIP uses deterministic local-hash-char-ngram-v1." }),
         "Windows community releases are unsigned portable ZIPs; Authenticode, notarization, and NSIS are not release inputs."
     )
 }
@@ -147,8 +148,13 @@ try {
     Assert-True ($manifest.package.release_artifact -eq "portable-zip") "manifest artifact is not portable-zip"
     Assert-True ($manifest.package.signed -eq $false) "Windows portable ZIP must be unsigned"
     Assert-True ($manifest.package.signature_status -eq "unsigned") "Windows portable ZIP signature status is wrong"
-    Assert-True (-not $manifest.package.optional_resources.semantic_embedding_pack) "optional embedding pack unexpectedly present"
-    Assert-True (-not $manifest.package.optional_resources.onnx_runtime) "ONNX Runtime unexpectedly present"
+    foreach ($resource in @("semantic_embedding_pack", "onnx_runtime")) {
+        Assert-True ($manifest.package.optional_resources.$resource -eq [bool]$RequireBge) "unexpected resource flag: $resource"
+    }
+    foreach ($component in @("semantic-embedding-pack", "onnxruntime-cpu")) {
+        $count = @($manifest.components | Where-Object { $_.id -eq $component }).Count
+        Assert-True ($count -eq [int][bool]$RequireBge) "unexpected component count: $component"
+    }
     $evidence.package = [ordered]@{
         name = [string]$manifest.package.name
         version = [string]$manifest.package.version
@@ -227,17 +233,24 @@ try {
         $evidence.cli.import = [ordered]@{ blocks_created = [int]$importJson.import.blocks_created; index_generation = [string]$importJson.index.generation_id; index_status = [string]$importJson.index.status }
 
         $status = (Invoke-Captured "cli-index-status" $cli @("--workspace", $workspace, "index", "status") $commands).Output.Trim() | ConvertFrom-Json
-        Assert-True ($status.embedding_fingerprint -eq "local-hash-char-ngram-v1:256") "ZIP did not select expected hash fallback"
+        if ($RequireBge) {
+            Assert-True ($status.embedding_fingerprint -cmatch '^BAAI/bge-small-zh-v1\.5@1\.0\.0-qdrant-46fbe35f:fastembed-[^:]+-ort-dynamic-cpu:[0-9a-f]+:512$') "ZIP did not use pinned BGE with CPU ORT"
+        } else {
+            Assert-True ($status.embedding_fingerprint -eq "local-hash-char-ngram-v1:256") "ZIP did not select expected hash fallback"
+        }
         Assert-True ([int]$status.expected_items -eq 5) "index status reported unexpected item count"
-        $evidence.cli.index_status = [ordered]@{ embedding_fingerprint = [string]$status.embedding_fingerprint; tokenizer_fingerprint = [string]$status.tokenizer_fingerprint; expected_items = [int]$status.expected_items; optional_bge_selected = $false }
+        $evidence.cli.index_status = [ordered]@{ embedding_fingerprint = [string]$status.embedding_fingerprint; tokenizer_fingerprint = [string]$status.tokenizer_fingerprint; expected_items = [int]$status.expected_items; optional_bge_selected = [bool]$RequireBge }
 
         $search = (Invoke-Captured "cli-search" $cli @(
             "--workspace", $workspace, "search", $query, "--limit", "5", "--json", "--explain",
             "--authority", "effective", "--as-of", "2026-12-19", "--jurisdiction", "cn", "--source-id", "community-portable-smoke"
         ) $commands).Output.Trim() | ConvertFrom-Json
-        Assert-True ($search.mode -eq "hybrid") "hash-fallback search did not report hybrid mode"
-        Assert-True ($search.evidence_status -eq "sufficient") "hash-fallback search was not sufficient"
+        Assert-True ($search.mode -eq "hybrid") "search did not report hybrid mode"
+        Assert-True ($search.evidence_status -eq "sufficient") "search was not sufficient"
         Assert-True ([int]$search.hits.Count -ge 1) "search returned no hits"
+        if ($RequireBge) {
+            Assert-True (@($search.hits | Where-Object { $_.dense_rank -gt 0 -and $null -ne $_.dense_similarity }).Count -gt 0) "BGE search returned no dense matches"
+        }
         $matchedRank = 0
         for ($index = 0; $index -lt $search.hits.Count; $index++) {
             if ([string]$search.hits[$index].excerpt.Contains($expectedPhrase)) { $matchedRank = $index + 1; break }
@@ -255,10 +268,16 @@ try {
         Assert-True (Test-Path -LiteralPath $backupDirectory -PathType Container) "backup directory was not created"
         [void](Invoke-Captured "cli-backup-restore" $cli @("--workspace", $restoredWorkspace, "backup", "restore", $backupDirectory) $commands)
         [void](Invoke-Captured "cli-restored-index-rebuild" $cli @("--workspace", $restoredWorkspace, "index", "rebuild") $commands)
+        $rebuilt = (Invoke-Captured "cli-restored-index-status" $cli @("--workspace", $restoredWorkspace, "index", "status") $commands).Output.Trim() | ConvertFrom-Json
+        Assert-True ($rebuilt.embedding_fingerprint -ceq $status.embedding_fingerprint) "restored index changed embedding provider"
+        $evidence.cli.restored_embedding_fingerprint = [string]$rebuilt.embedding_fingerprint
         $restored = (Invoke-Captured "cli-restored-search" $cli @("--workspace", $restoredWorkspace, "search", $query, "--limit", "5", "--json", "--authority", "effective", "--as-of", "2026-12-19", "--jurisdiction", "cn") $commands).Output.Trim() | ConvertFrom-Json
         Assert-True ($restored.mode -eq "hybrid") "restored search mode was not hybrid"
         Assert-True ($restored.evidence_status -eq "sufficient") "restored search was not sufficient"
         Assert-True ([int]$restored.hits.Count -ge 1) "restored search returned no hits"
+        if ($RequireBge) {
+            Assert-True (@($restored.hits | Where-Object { $_.dense_rank -gt 0 -and $null -ne $_.dense_similarity }).Count -gt 0) "restored BGE search returned no dense matches"
+        }
         $evidence.cli.backup = [ordered]@{ created = $true; restored = $true; index_rebuilt = $true; restored_search_mode = [string]$restored.mode; restored_evidence_status = [string]$restored.evidence_status; restored_hit_count = [int]$restored.hits.Count }
     } finally { Pop-Location }
 

@@ -1,0 +1,315 @@
+{
+  "schema_version": 1,
+  "scope": "local-windows-x64-isolated-profile",
+  "date_utc": "2026-12-21T05:56:04.5517193Z",
+  "result": "passed",
+  "artifact": {
+    "name": "lawkb-v0.1.0-community.3-windows-x64.zip",
+    "size_bytes": 319676023,
+    "sha256": "86a154e1310390346c54644fcafe43a54f1d37500340d65da4c29e6363e2bfb8",
+    "sidecar_matches": true
+  },
+  "expected_policy": {
+    "id": "community-self-signed-v1",
+    "release_artifact": "portable-zip",
+    "signed": false,
+    "nsis_published": false,
+    "optional_bge_ort_included": true
+  },
+  "environment": {
+    "path": "C:\\WINDOWS\\System32;C:\\WINDOWS",
+    "isolated_profile": true,
+    "development_tools_visible": [],
+    "overrides_absent": true
+  },
+  "package": {
+    "name": "lawkb-v0.1.0-community.3-windows-x64",
+    "version": "0.1.0-community.3",
+    "platform": "windows-x86_64",
+    "distribution_policy": "community-self-signed-v1",
+    "release_artifact": "portable-zip",
+    "signed": false,
+    "signature_status": "unsigned",
+    "component_count": 8,
+    "optional_bge_ort_included": true,
+    "powershell_verifier_passed": true,
+    "python_community_verifier_passed": true
+  },
+  "cli": {
+    "commands": [
+      {
+        "name": "extracted-package-powershell-verifier",
+        "executable": "powershell.exe",
+        "arguments": [
+          "-NoProfile",
+          "-ExecutionPolicy",
+          "Bypass",
+          "-File",
+          "<work-root>\\extracted\\lawkb-v0.1.0-community.3-windows-x64\\verify-package.ps1",
+          "-PackageDir",
+          "<work-root>\\extracted\\lawkb-v0.1.0-community.3-windows-x64"
+        ],
+        "exit_code": 0,
+        "output_file": "extracted-package-powershell-verifier.log",
+        "output_sha256": "3c3f3817e3ed3598cebf9c1bf3bbfc4c6b95d9d49824ba800669b1af2462217e"
+      },
+      {
+        "name": "extracted-package-community-verifier",
+        "executable": "python.exe",
+        "arguments": [
+          "<repo>/tools\\verify_release_package.py",
+          "<work-root>\\extracted\\lawkb-v0.1.0-community.3-windows-x64",
+          "--mode",
+          "community"
+        ],
+        "exit_code": 0,
+        "output_file": "extracted-package-community-verifier.log",
+        "output_sha256": "4b30a1b2d34b24787d0f855b5d889fb7298c5c4bb2631a77b3fe60c789e30eec"
+      },
+      {
+        "name": "cli-init",
+        "executable": "lawkb-cli.exe",
+        "arguments": [
+          "--workspace",
+          "<work-root>\\profile\\home\\Documents\\workspace",
+          "init"
+        ],
+        "exit_code": 0,
+        "output_file": "cli-init.log",
+        "output_sha256": "c10680a32faba1d6d250ef5e747f6164d7a380251d63d365160c729149f1618d"
+      },
+      {
+        "name": "cli-import-index",
+        "executable": "lawkb-cli.exe",
+        "arguments": [
+          "--workspace",
+          "<work-root>\\profile\\home\\Documents\\workspace",
+          "import",
+          "<work-root>\\profile\\home\\Documents\\labour-contract-law.md",
+          "--title",
+          "Labour Contract Law (community portable smoke)",
+          "--kind",
+          "regulation",
+          "--source-id",
+          "community-portable-smoke",
+          "--external-version-id",
+          "2026-12-19",
+          "--status",
+          "effective",
+          "--effective-from",
+          "2020-01-01",
+          "--effective-to",
+          "2099-12-31",
+          "--jurisdiction",
+          "cn",
+          "--tag",
+          "cn",
+          "--tag",
+          "community-portable-smoke",
+          "--index"
+        ],
+        "exit_code": 0,
+        "output_file": "cli-import-index.log",
+        "output_sha256": "545fac9ccdc537f625c38453e8c946845dad950fca3e50a73076c8807965e68c"
+      },
+      {
+        "name": "cli-index-status",
+        "executable": "lawkb-cli.exe",
+        "arguments": [
+          "--workspace",
+          "<work-root>\\profile\\home\\Documents\\workspace",
+          "index",
+          "status"
+        ],
+        "exit_code": 0,
+        "output_file": "cli-index-status.log",
+        "output_sha256": "f0e19ce2e2c0f3e3fdb58d0811eaa97f7ecd93dd930bd51a7bdba9ae1165c5bf"
+      },
+      {
+        "name": "cli-search",
+        "executable": "lawkb-cli.exe",
+        "arguments": [
+          "--workspace",
+          "<work-root>\\profile\\home\\Documents\\workspace",
+          "search",
+          "劳动合同解除需要提前多久通知",
+          "--limit",
+          "5",
+          "--json",
+          "--explain",
+          "--authority",
+          "effective",
+          "--as-of",
+          "2026-12-19",
+          "--jurisdiction",
+          "cn",
+          "--source-id",
+          "community-portable-smoke"
+        ],
+        "exit_code": 0,
+        "output_file": "cli-search.log",
+        "output_sha256": "f580e398f16ab22e6b17c6045420c3eac177fd672b2664a4fe7914dc847b879d"
+      },
+      {
+        "name": "cli-show-authority",
+        "executable": "lawkb-cli.exe",
+        "arguments": [
+          "--workspace",
+          "<work-root>\\profile\\home\\Documents\\workspace",
+          "show",
+          "9414299a-fed3-5ca1-809e-16a4c05505e8",
+          "--json"
+        ],
+        "exit_code": 0,
+        "output_file": "cli-show-authority.log",
+        "output_sha256": "0ef32144294e69396d5d7476cab36847fb7829aa3c4160eca0f1fc5141cd0204"
+      },
+      {
+        "name": "cli-backup-create",
+        "executable": "lawkb-cli.exe",
+        "arguments": [
+          "--workspace",
+          "<work-root>\\profile\\home\\Documents\\workspace",
+          "backup",
+          "create",
+          "<work-root>\\profile\\home\\Documents\\authority-backup"
+        ],
+        "exit_code": 0,
+        "output_file": "cli-backup-create.log",
+        "output_sha256": "5a81fdea48dca15174d65d6a573bec3fe1dee92f8fa0da6fa5b95bf026f15212"
+      },
+      {
+        "name": "cli-backup-restore",
+        "executable": "lawkb-cli.exe",
+        "arguments": [
+          "--workspace",
+          "<work-root>\\profile\\home\\Documents\\restored-workspace",
+          "backup",
+          "restore",
+          "<work-root>\\profile\\home\\Documents\\authority-backup"
+        ],
+        "exit_code": 0,
+        "output_file": "cli-backup-restore.log",
+        "output_sha256": "c5f31584447944110c6570aa67b23c69aee6722ea1e649a6c47f5f30ba8baeae"
+      },
+      {
+        "name": "cli-restored-index-rebuild",
+        "executable": "lawkb-cli.exe",
+        "arguments": [
+          "--workspace",
+          "<work-root>\\profile\\home\\Documents\\restored-workspace",
+          "index",
+          "rebuild"
+        ],
+        "exit_code": 0,
+        "output_file": "cli-restored-index-rebuild.log",
+        "output_sha256": "a393ebebd3bcb04204b21baa687442ff99a8e08326602c8b7b15b9e7f6f752cf"
+      },
+      {
+        "name": "cli-restored-index-status",
+        "executable": "lawkb-cli.exe",
+        "arguments": [
+          "--workspace",
+          "<work-root>\\profile\\home\\Documents\\restored-workspace",
+          "index",
+          "status"
+        ],
+        "exit_code": 0,
+        "output_file": "cli-restored-index-status.log",
+        "output_sha256": "c6179133cde592e6c7565971669c96f043694e9859fe392d689bb9e931a11c73"
+      },
+      {
+        "name": "cli-restored-search",
+        "executable": "lawkb-cli.exe",
+        "arguments": [
+          "--workspace",
+          "<work-root>\\profile\\home\\Documents\\restored-workspace",
+          "search",
+          "劳动合同解除需要提前多久通知",
+          "--limit",
+          "5",
+          "--json",
+          "--authority",
+          "effective",
+          "--as-of",
+          "2026-12-19",
+          "--jurisdiction",
+          "cn"
+        ],
+        "exit_code": 0,
+        "output_file": "cli-restored-search.log",
+        "output_sha256": "2ea3ed9ae1b7b81bb355dee6ea5f1d1a513fb600e9dd60236732ccd9e3bbcdae"
+      }
+    ],
+    "import": {
+      "blocks_created": 5,
+      "index_generation": "1872ef5a-25bc-5114-955e-2a2e624b9d65",
+      "index_status": "published"
+    },
+    "index_status": {
+      "embedding_fingerprint": "BAAI/bge-small-zh-v1.5@1.0.0-qdrant-46fbe35f:fastembed-8.0.0-ort-dynamic-cpu:aa8a96c766c6:512",
+      "tokenizer_fingerprint": "fastembed-tokenizer-json:48cea5d44424912a:512",
+      "expected_items": 5,
+      "optional_bge_selected": true
+    },
+    "search": {
+      "mode": "hybrid",
+      "evidence_status": "sufficient",
+      "hit_count": 5,
+      "expected_phrase_rank": 1,
+      "top_block_id": "9414299a-fed3-5ca1-809e-16a4c05505e8",
+      "top_title": "第三十七条"
+    },
+    "authority_show": {
+      "block_id": "9414299a-fed3-5ca1-809e-16a4c05505e8",
+      "expected_phrase_present": true,
+      "title": "第三十七条"
+    },
+    "restored_embedding_fingerprint": "BAAI/bge-small-zh-v1.5@1.0.0-qdrant-46fbe35f:fastembed-8.0.0-ort-dynamic-cpu:aa8a96c766c6:512",
+    "backup": {
+      "created": true,
+      "restored": true,
+      "index_rebuilt": true,
+      "restored_search_mode": "hybrid",
+      "restored_evidence_status": "sufficient",
+      "restored_hit_count": 5
+    }
+  },
+  "desktop": {
+    "pe_subsystem": {
+      "value": 2,
+      "name": "IMAGE_SUBSYSTEM_WINDOWS_GUI"
+    },
+    "status": "window-opened",
+    "first_instance_pid": 31428,
+    "window_opened": true,
+    "single_instance": {
+      "second_process_exit_code": 0,
+      "second_process_exited": true,
+      "first_process_still_alive": true,
+      "activation_requested": true
+    },
+    "window_probe": {
+      "expected_desktop_windows": [],
+      "visible_console_windows": []
+    }
+  },
+  "limits": [
+    "This smoke validates the published portable ZIP in an isolated temporary profile on a runner; it is not a substitute for the remaining cross-platform clean-machine matrix.",
+    "The portable ZIP must use bundled BGE and ONNX Runtime.",
+    "Windows community releases are unsigned portable ZIPs; Authenticode, notarization, and NSIS are not release inputs."
+  ],
+  "finished_utc": "2026-12-21T05:56:30.1793426Z",
+  "runtime_version": "1.31.0",
+  "build_warning": "MinGW ld: .rsrc merge failure: multiple non-default manifests (desktop)",
+  "cli-search_top_hit": {
+    "dense_rank": 1,
+    "dense_similarity": 0.781988263130188,
+    "lexical_rank": 2
+  },
+  "cli-restored-search_top_hit": {
+    "dense_rank": 1,
+    "dense_similarity": 0.781988263130188,
+    "lexical_rank": 2
+  }
+}
