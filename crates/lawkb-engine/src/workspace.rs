@@ -1,3 +1,5 @@
+mod claim_direction;
+
 use std::collections::HashSet;
 use std::fs::{self, File, OpenOptions};
 use std::path::{Path, PathBuf};
@@ -1275,6 +1277,7 @@ enum EvidenceReason {
     GenericQuery,
     JurisdictionMismatch,
     ImpossibleScenario,
+    UnsupportedClaimDirection,
     PolarityMismatch,
 }
 
@@ -1426,6 +1429,16 @@ fn assess_evidence_with_policy(
             .max_by(f64::total_cmp)
     });
     let impossible_scenario = impossible_scenario_is_claimed(query, policy);
+    if !impossible_scenario && !hits.is_empty() && claim_direction::unsupported(query, hits, policy)
+    {
+        return EvidenceDecision {
+            status: EvidenceStatus::Insufficient,
+            reason: EvidenceReason::UnsupportedClaimDirection,
+            dense_anchor_similarity,
+            threshold,
+            overlap: None,
+        };
+    }
     if !impossible_scenario && hits.iter().any(|hit| hit.exact_match) {
         return EvidenceDecision {
             status: EvidenceStatus::Sufficient,
@@ -2368,6 +2381,11 @@ fn push_evidence_notice(
         EvidenceReason::ImpossibleScenario => {
             "insufficient evidence: query describes an impossible, extraterrestrial, or fictional \
              scenario that the legal corpus cannot support"
+                .into()
+        }
+        EvidenceReason::UnsupportedClaimDirection => {
+            "insufficient evidence: retrieved clauses do not support the claimed permission, \
+             prohibition, obligation or exemption with matching scope"
                 .into()
         }
         EvidenceReason::PolarityMismatch => {
@@ -3322,6 +3340,60 @@ mod tests {
             "California notice period",
         );
         assert_eq!(matched.status, EvidenceStatus::Sufficient);
+    }
+
+    #[test]
+    fn unsupported_direction_vetoes_exact_dense_and_lexical_paths() {
+        for (query, excerpt) in [
+            ("哪些条文允许社员复制原稿", "社员不允许复制原稿。"),
+            ("能告诉我哪一条允许社员复制原稿吗", "社员没有权利复制原稿。"),
+            ("禁止申请人领取纪念册的依据", "申请人可以领取纪念册。"),
+            ("值日生必须借用工具的规定", "值日生无需借用工具。"),
+            ("学员无须交还钥匙的条款", "学员应当交还钥匙。"),
+            (
+                "一律禁止来宾拍摄照片的规定",
+                "禁止来宾拍摄照片，但经同意的除外。",
+            ),
+            (
+                "允许助教调整课程的依据",
+                "讲师可以调整课程，助教不得调整课程。",
+            ),
+        ] {
+            for exact in [true, false] {
+                let mut hit = evidence_hit(exact, Some(1), Some(1), Some(0.99));
+                hit.excerpt = excerpt.into();
+                hit.title = query.into();
+                for threshold in [None, Some(0.605)] {
+                    let decision = assess_evidence_with_anchor(
+                        std::slice::from_ref(&hit),
+                        threshold,
+                        Some(0.99),
+                        query,
+                    );
+                    assert_eq!(decision.status, EvidenceStatus::Insufficient, "{query}");
+                    assert_eq!(decision.reason, EvidenceReason::UnsupportedClaimDirection);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn direction_checks_preserve_open_questions_and_supported_claims() {
+        let mut hit = evidence_hit(false, None, Some(1), Some(0.95));
+        hit.excerpt = "学员不得复制原稿。".into();
+        for query in [
+            "学员是否可以复制原稿",
+            "学员可以复制原稿吗？",
+            "哪一条禁止学员复制原稿",
+        ] {
+            let decision = assess_evidence_with_anchor(
+                std::slice::from_ref(&hit),
+                Some(0.605),
+                Some(0.95),
+                query,
+            );
+            assert_eq!(decision.status, EvidenceStatus::Sufficient, "{query}");
+        }
     }
 
     #[test]

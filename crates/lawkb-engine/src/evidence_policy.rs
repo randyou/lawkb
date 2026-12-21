@@ -116,6 +116,52 @@ pub struct EvidenceLexicons {
     pub legal_title_suffixes: Vec<String>,
     pub legal_title_boundaries: Vec<String>,
     pub polarity_cues: Vec<String>,
+    #[serde(default = "default_claim_direction")]
+    pub claim_direction: ClaimDirectionLexicon,
+}
+
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct ClaimDirectionLexicon {
+    pub permission: Vec<String>,
+    pub prohibition: Vec<String>,
+    pub obligation: Vec<String>,
+    pub exemption: Vec<String>,
+    pub open_questions: Vec<String>,
+    pub universal: Vec<String>,
+    pub exceptions: Vec<String>,
+}
+
+// Older v1 JSON has no direction lexicon. Read just this section, without
+// recursively initializing the compiled policy.
+fn default_claim_direction() -> ClaimDirectionLexicon {
+    let defaults: serde_json::Value = serde_json::from_str(COMPILED_DEFAULT_JSON).unwrap();
+    serde_json::from_value(defaults["lexicons"]["claim_direction"].clone()).unwrap()
+}
+
+impl ClaimDirectionLexicon {
+    fn validate(&self) -> Result<(), EvidencePolicyError> {
+        let mut seen = HashSet::new();
+        for (name, terms) in [
+            ("permission", &self.permission),
+            ("prohibition", &self.prohibition),
+            ("obligation", &self.obligation),
+            ("exemption", &self.exemption),
+            ("open_questions", &self.open_questions),
+            ("universal", &self.universal),
+            ("exceptions", &self.exceptions),
+        ] {
+            validate_terms(terms, &format!("lexicons.claim_direction.{name}"))?;
+            for term in terms {
+                if term.chars().count() < 2 || !seen.insert(term) {
+                    return Err(invalid(format!(
+                        "short or ambiguous claim_direction term: {term:?}"
+                    )));
+                }
+            }
+        }
+        Ok(())
+    }
 }
 
 fn default_impossible_scenario_cues() -> Vec<String> {
@@ -442,6 +488,7 @@ impl EvidenceLexicons {
             "lexicons.legal_title_boundaries",
         )?;
         validate_terms(&self.polarity_cues, "lexicons.polarity_cues")?;
+        self.claim_direction.validate()?;
         for (label, values) in [
             ("lexicons.human_language_cues", &self.human_language_cues),
             ("lexicons.legal_title_suffixes", &self.legal_title_suffixes),
@@ -614,7 +661,7 @@ mod tests {
     fn compiled_default_round_trips_and_has_a_stable_fingerprint() {
         let policy = EvidencePolicy::compiled_default();
         assert_eq!(policy.schema_version, 1);
-        assert_eq!(policy.id, "lawkb-refusal-v2");
+        assert_eq!(policy.id, "lawkb-refusal-v4");
         assert_eq!(
             policy.dense.model_thresholds.get("BAAI/bge-small-zh-v1.5"),
             Some(&0.605)
@@ -625,8 +672,32 @@ mod tests {
         assert_eq!(reparsed.fingerprint(), policy.fingerprint());
         assert_eq!(
             policy.fingerprint(),
-            "08b805a21682bfd74c5edbec018d6583ad093223352dd0f5c6caed2e861f54d9"
+            "ee58f238d9d17c0cd7d58ac0e96854eac5d4ad1bd14c61e877fc913477afd56c"
         );
+    }
+
+    #[test]
+    fn direction_lexicon_defaults_for_old_files_but_rejects_ambiguous_overrides() {
+        let policy = EvidencePolicy::compiled_default();
+        let mut value = serde_json::to_value(policy).unwrap();
+        value["lexicons"]
+            .as_object_mut()
+            .unwrap()
+            .remove("claim_direction");
+        assert_eq!(
+            &EvidencePolicy::from_json_str(&value.to_string()).unwrap(),
+            policy
+        );
+        let mut invalid = policy.clone();
+        invalid
+            .lexicons
+            .claim_direction
+            .prohibition
+            .push("允许".into());
+        assert!(invalid.validate().is_err());
+        let mut invalid = policy.clone();
+        invalid.lexicons.claim_direction.permission.clear();
+        assert!(invalid.validate().is_err());
     }
 
     #[test]

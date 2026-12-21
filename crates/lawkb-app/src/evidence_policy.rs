@@ -246,7 +246,7 @@ mod tests {
             Path::new(r"\\?\C:\LawKB\config\evidence-policy.json").to_path_buf(),
         );
         let notice = origin.override_notice(policy).unwrap();
-        assert!(notice.contains("lawkb-refusal-v2"));
+        assert!(notice.contains("lawkb-refusal-v4"));
         assert!(notice.contains(&format!("sha256:{}", policy.fingerprint())));
         assert!(notice.contains(r"source=C:\LawKB\config\evidence-policy.json"));
         assert!(!notice.contains(r"source=\\?\"));

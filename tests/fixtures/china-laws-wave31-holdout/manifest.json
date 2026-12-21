@@ -1,0 +1,96 @@
+{
+  "schema_version": 1,
+  "kind": "frozen-acceptance",
+  "frozen_on": "2026-12-21",
+  "upstream_repository": "https://github.com/whthomas/china-laws",
+  "upstream_revision": "5c7becc96df4c72597793ea5bbbdefda11626081",
+  "data_bundled": false,
+  "license_note": "Upstream scripts and documentation are MIT; legal-text data is outside that grant and is supplied locally by the operator.",
+  "query_file": "queries.jsonl",
+  "query_file_sha256": "7e991d9f69effb79d8dba4f4d3b2fae6100727c19b76742015c81d403e0e00b1",
+  "query_count": 48,
+  "query_split": "acceptance",
+  "selection_note": "Sixteen statutes disjoint from all previous manifest paths. Each contributes one everyday question, one neutral request and one unsupported assertion. Frozen before retrieval. Preserve labels and record any expert disagreements separately.",
+  "files": [
+    {
+      "path": "法律/中华人民共和国义务教育法.md",
+      "size": 20668,
+      "sha256": "290abedc23be679c35717a8c46e48c7be7cb471cac9ddc246dc3ce417e973eb1"
+    },
+    {
+      "path": "法律/中华人民共和国人民调解法.md",
+      "size": 9908,
+      "sha256": "57ba213d0c1099d7b4dd1fbc4b475ddc78ef7243929d143d75dcd794ed9a57c9"
+    },
+    {
+      "path": "法律/中华人民共和国人民陪审员法.md",
+      "size": 10274,
+      "sha256": "0432dfa83cec56775525714fa7087716b810b0a66b73df0beeee9f09c5aef8fe"
+    },
+    {
+      "path": "法律/中华人民共和国价格法.md",
+      "size": 15551,
+      "sha256": "4915bcf5209579ffd68ade7641237697872ef116b9ea50b319744b90038d7ba2"
+    },
+    {
+      "path": "法律/中华人民共和国信托法.md",
+      "size": 21143,
+      "sha256": "19d75a38c29619ba8b4cacae1965d7ac78d8f57f056910dbca6c590d4ffa29a1"
+    },
+    {
+      "path": "法律/中华人民共和国公共图书馆法.md",
+      "size": 16967,
+      "sha256": "32699f46cf112a6ac4e70686b7695aed8d6cdc6df25a857a9c8920d1151e3fb7"
+    },
+    {
+      "path": "法律/中华人民共和国公务员法.md",
+      "size": 38836,
+      "sha256": "ddc35474d2b7d13ac802157dd8d1147f72b90541cd42aa8e2195af13b26226d5"
+    },
+    {
+      "path": "法律/中华人民共和国医师法.md",
+      "size": 29333,
+      "sha256": "7f0065bc662ee68a482b171cc1927f25851b2ec8091cb95e5570f992e6cc672c"
+    },
+    {
+      "path": "法律/中华人民共和国国旗法.md",
+      "size": 11409,
+      "sha256": "15da20f7b88563338ea92151aa076fe4b4a0bb9725031d989114f7e841558bb7"
+    },
+    {
+      "path": "法律/中华人民共和国学位法.md",
+      "size": 16958,
+      "sha256": "5f4cbc586f2aba22515c59605e0df278be84e416754eae2e59629c3860102466"
+    },
+    {
+      "path": "法律/中华人民共和国居民身份证法.md",
+      "size": 11012,
+      "sha256": "7f41bbe6b5d387b584ced2fae11b417c574cf45b833053887468ed7d89be86d4"
+    },
+    {
+      "path": "法律/中华人民共和国工会法.md",
+      "size": 20706,
+      "sha256": "9029aaccc61e291bc65cedac88c39808576c7958a8608195651c90635cd5171a"
+    },
+    {
+      "path": "法律/中华人民共和国广告法.md",
+      "size": 33492,
+      "sha256": "7131170fef23d4fb81efa5b29b4f6acb192d8a4f7213146e199e94f9925136bf"
+    },
+    {
+      "path": "法律/中华人民共和国护照法.md",
+      "size": 9534,
+      "sha256": "d6f8f94c1fee0912a8553a2b924b02f137e4e8a1af532de3ea608c3121ccdda1"
+    },
+    {
+      "path": "法律/中华人民共和国教育法.md",
+      "size": 27337,
+      "sha256": "c8ffba5e41e34efb48512e58514afe6956998154b29aef2a355dba1265e059ec"
+    },
+    {
+      "path": "法律/中华人民共和国法官法.md",
+      "size": 20600,
+      "sha256": "e11171a7619e5f2646ecb67e908254e07d747c0fa773550b3aecf0086bb82ef0"
+    }
+  ]
+}

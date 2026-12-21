@@ -4,6 +4,19 @@
 generation model. Returning retrieval candidates and being allowed to answer
 are deliberately separate states.
 
+## Refusal policy v4
+
+The current [policy](evidence-policy-config.md) adds a directional veto
+before exact matches or similarity thresholds can admit a claim. For a
+directional request it compares distinctive bigrams with the actual excerpt
+at clause level. Equally strong conflicting clauses cannot be resolved by a
+high cosine score. Open questions and plain article lookups continue through
+the existing gates. The BGE threshold remains 0.605.
+
+This lexical check cannot prove entailment or resolve every attribution,
+exception or cross-reference. See the [development notes](development-lessons.md)
+for test design. The following sections describe earlier releases.
+
 ## Refusal policy v2 (including the refusal-v3 generalization update)
 
 Policy v2 keeps the public `SearchOutcome` JSON fields unchanged and expresses
@@ -12,10 +25,8 @@ every admission or refusal through `evidence_status` plus an explainable
 structural fail-closed guards and layered evidence requirements before any
 dense or lexical signal can make a query answerable.
 
-The refusal-v3 generalization work described below ships in the same policy
-resource. Its id remains `lawkb-refusal-v2` for continuity with existing
-notices and integrations; the effective values changed, so the canonical
-fingerprint is now
+The earlier refusal-v3 generalization work shipped under the same
+`lawkb-refusal-v2` ID with the historical fingerprint
 `08b805a21682bfd74c5edbec018d6583ad093223352dd0f5c6caed2e861f54d9`.
 
 The numeric thresholds and tuning lexicons live in the versioned app resource

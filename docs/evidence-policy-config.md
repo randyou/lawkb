@@ -46,10 +46,10 @@ the same state to integrations. The fingerprint is the SHA-256 of compact
 serialized parsed values, so JSON whitespace does not change it but any
 effective id, threshold, margin, or lexicon value does.
 
-The shipped policy resource keeps the id `lawkb-refusal-v2` for continuity,
-but includes the refusal-v3 generalization lexicon. Its canonical fingerprint
-is
-`08b805a21682bfd74c5edbec018d6583ad093223352dd0f5c6caed2e861f54d9`.
+The shipped policy is `lawkb-refusal-v4`. Its canonical fingerprint is
+`ee58f238d9d17c0cd7d58ac0e96854eac5d4ad1bd14c61e877fc913477afd56c`.
+The direction check runs before exact and dense admission. It can veto
+generation but cannot turn insufficient evidence into sufficient evidence.
 
 ## What can be tuned
 
@@ -72,6 +72,12 @@ The JSON schema version is `1`. Unknown fields are rejected.
   lowercased Chinese terms such as `火星`, `星际`, `月球`, and `永动机`; an
   older policy JSON that omits this field inherits the same compiled default
   list before validation.
+- `lexicons.claim_direction` groups expressions for permissions, prohibitions,
+  duties, exemptions, open questions, universal claims and exceptions.
+  An older file omitting the entire section inherits the compiled vocabulary.
+  Partial sections, ambiguous duplicates and entries shorter than two
+  characters fail validation. An old policy ID alone cannot reproduce the old
+  engine. Record the binary version and effective fingerprint together.
 
 Core fail-closed flow stays in code: exact/fabricated title checks, unresolved
 article references, generic-query rejection, impossible-scenario rejection,
