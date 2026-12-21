@@ -1,0 +1,56 @@
+{
+  "schema_version": 1,
+  "kind": "frozen-acceptance",
+  "frozen_on": "2026-12-21",
+  "upstream_repository": "https://github.com/whthomas/china-laws",
+  "upstream_revision": "5c7becc96df4c72597793ea5bbbdefda11626081",
+  "data_bundled": false,
+  "license_note": "Upstream scripts and documentation are MIT; legal-text data is outside that grant and is supplied locally by the operator.",
+  "query_file": "queries.jsonl",
+  "query_file_sha256": "6b6e0b3fcb0310070b6f7834947f158e9918395f20d3d1a70dd8b7694d7a037d",
+  "query_count": 32,
+  "query_split": "acceptance",
+  "selection_note": "Eight statutes disjoint from previous fixture manifests. Four queries per statute: one supported claim, one unsupported subject, one unsupported action, and one open question. Frozen before retrieval. Record any expert disagreements separately.",
+  "files": [
+    {
+      "path": "法律/中华人民共和国畜牧法.md",
+      "size": 35950,
+      "sha256": "69815a9716f04fb0f82087d276c373b338a5edcb604e82c2645a4594790b0507"
+    },
+    {
+      "path": "法律/中华人民共和国电影产业促进法.md",
+      "size": 25901,
+      "sha256": "c892aa58d1c9ae86ab11280fa510e1541267b74448dc1092af9b9aff1e4d6d5c"
+    },
+    {
+      "path": "法律/中华人民共和国防震减灾法.md",
+      "size": 39812,
+      "sha256": "ff173653e08bdcb74650b9c5b4497fb405e2fd4e8f34a8de9dc9f6b31c14dfa5"
+    },
+    {
+      "path": "法律/中华人民共和国计量法.md",
+      "size": 9308,
+      "sha256": "03614e4cfba5476775402707ce68f8bb96b716e5f9afe6f608cbfa98b3080c38"
+    },
+    {
+      "path": "法律/中华人民共和国军人保险法.md",
+      "size": 14040,
+      "sha256": "67b87bee8ab45601cabd5d47812b53c6f850bdcaf7d3793bc8eab844cf9a7f58"
+    },
+    {
+      "path": "法律/中华人民共和国体育法.md",
+      "size": 33371,
+      "sha256": "6cc722ea788e79dd38ac6a1b1cdd1f281b910d2b22f310cc3978a18f219ba61d"
+    },
+    {
+      "path": "法律/中华人民共和国种子法.md",
+      "size": 44632,
+      "sha256": "4c11ad9938fff939ce50f7c927ecfc145c35a678adf98d50cb8a64f3faca36fa"
+    },
+    {
+      "path": "法律/中华人民共和国注册会计师法.md",
+      "size": 15203,
+      "sha256": "2aede8841f3016d7d76e1d8860d9dedba99c59e1ffa88639a00c4d5a3570c012"
+    }
+  ]
+}

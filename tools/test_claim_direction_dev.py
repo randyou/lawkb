@@ -15,6 +15,7 @@ FIXTURE_ROOT = Path(__file__).resolve().parents[1] / "tests/fixtures"
 FIXTURES = {
     "wave31-development": "云杉创作社工作间守则",
     "wave32-development": "星桥档案馆服务办法",
+    "wave33-development": "松屿工坊器材管理办法",
 }
 
 

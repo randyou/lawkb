@@ -1,0 +1,16 @@
+id	query	article	expected	require_candidate
+w33-loan-authorized	哪一条允许库管员延长测温仪的借用期限？	第一条	sufficient	yes
+w33-loan-actor-mismatch	哪一条允许领用人延长测温仪的借用期限？	第一条	insufficient	yes
+w33-loan-open	领用人能查询测温仪的借用期限吗？	第一条	sufficient	yes
+w33-checklist-export	哪一条允许记录员导出巡检清单？	第二条	sufficient	yes
+w33-checklist-action-mismatch	哪一条允许记录员删除巡检清单？	第二条	insufficient	yes
+w33-checklist-open	记录员能删除巡检清单吗？	第二条	sufficient	yes
+w33-records-adjacent-sentence	哪一条允许登记员公开校准记录？	第三条	insufficient	yes
+w33-records-publication	哪一条允许登记员公开验收记录？	第三条	sufficient	yes
+w33-records-open	登记员如何处理校准记录？	第三条	sufficient	yes
+w33-map-first-coordinated-actor	哪一条允许测绘员修订工位图？	第四条	sufficient	yes
+w33-map-second-coordinated-actor	哪一条允许校对员修订工位图？	第四条	sufficient	yes
+w33-map-unlisted-actor	哪一条允许接待员修订工位图？	第四条	insufficient	yes
+w33-sign-conditional	哪一条允许维护员在更换破损底座时撤下安全提示牌？	第五条	sufficient	yes
+w33-sign-adjacent-actor	哪一条允许展务员撤下安全提示牌？	第五条	insufficient	yes
+w33-sign-open	展务员能撤下安全提示牌吗？	第五条	sufficient	yes
