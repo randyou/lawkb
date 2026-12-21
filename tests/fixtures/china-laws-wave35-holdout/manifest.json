@@ -1,0 +1,56 @@
+{
+  "schema_version": 1,
+  "kind": "frozen-acceptance",
+  "frozen_on": "2026-12-21",
+  "upstream_repository": "https://github.com/whthomas/china-laws",
+  "upstream_revision": "5c7becc96df4c72597793ea5bbbdefda11626081",
+  "data_bundled": false,
+  "license_note": "Upstream scripts and documentation are MIT; legal-text data is outside that grant and is supplied locally by the operator.",
+  "query_file": "queries.jsonl",
+  "query_file_sha256": "e0c9ff48baedbe3192495e366929d21fa3c7d6110ce433099f5964f611d5caef",
+  "query_count": 40,
+  "query_split": "acceptance",
+  "selection_note": "Eight effective statutes disjoint from prior manifests. Five cases per statute: long supported paraphrase, subject substitution, action substitution, open question and explicit citation. Frozen before retrieval.",
+  "files": [
+    {
+      "path": "法律/中华人民共和国个人独资企业法.md",
+      "size": 12721,
+      "sha256": "d3e4de70481b7b0ddc8b05e1ddc5e18a9c3785ee5a388f6ea1633d5351182e11"
+    },
+    {
+      "path": "法律/中华人民共和国中医药法.md",
+      "size": 22865,
+      "sha256": "818761cc48f1b8d8d94440e90cf237d3952e81e48c85968950713b3e8280ce30"
+    },
+    {
+      "path": "法律/中华人民共和国中小企业促进法.md",
+      "size": 19661,
+      "sha256": "0c11c9828c1063d98db6474da81b9d841407b4cf607b933765610ba1b4182b60"
+    },
+    {
+      "path": "法律/中华人民共和国乡村振兴促进法.md",
+      "size": 31941,
+      "sha256": "ae445fc97fc0f2d2dc105114e51e059939a67e041e00c64f952eb81b73d267cc"
+    },
+    {
+      "path": "法律/中华人民共和国公共文化服务保障法.md",
+      "size": 20243,
+      "sha256": "52ebd9a5355bfe0ac119fb3ba5597f68b765f21891d7079628eda967baf892bc"
+    },
+    {
+      "path": "法律/中华人民共和国公益事业捐赠法.md",
+      "size": 9983,
+      "sha256": "ec023f6ca4f2bb4a47244e549d77cc0e89a5cf5a6362c31dd6db5413ce5427ad"
+    },
+    {
+      "path": "法律/中华人民共和国农业机械化促进法.md",
+      "size": 13686,
+      "sha256": "bde9c15b51680fe9d357e97cff4ef5c6f94ab4779fbb26e37a636e7a11df81bb"
+    },
+    {
+      "path": "法律/中华人民共和国动物防疫法.md",
+      "size": 49679,
+      "sha256": "4b7d52105bc8815c76acc0c96330d4746eb6a14b7ea1a408b83782d80d3c50e8"
+    }
+  ]
+}
