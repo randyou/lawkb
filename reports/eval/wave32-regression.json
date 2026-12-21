@@ -1,0 +1,1759 @@
+{
+  "five": {
+    "before": {
+      "q-acc-consumer-art55-arabic": {
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "expected_rank": 1
+      },
+      "q-acc-consumer-return-seven-days": {
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "expected_rank": 1
+      },
+      "q-acc-consumer-fraud-triple": {
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "expected_rank": 1
+      },
+      "q-acc-ecommerce-platform-liability": {
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "expected_rank": 1
+      },
+      "q-acc-ecommerce-personalized-option": {
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "expected_rank": 1
+      },
+      "q-acc-ecommerce-order-formation": {
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "expected_rank": 1
+      },
+      "q-acc-data-classification": {
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "expected_rank": 1
+      },
+      "q-acc-data-foreign-request-arabic": {
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "expected_rank": 1
+      },
+      "q-acc-copyright-unpublished": {
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "expected_rank": 1
+      },
+      "q-acc-copyright-punitive": {
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "expected_rank": 1
+      },
+      "q-acc-penalty-first-offense": {
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "expected_rank": 1
+      },
+      "q-acc-penalty-limitation-arabic": {
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "expected_rank": 1
+      },
+      "q-acc-no-answer-mars-noise": {
+        "expected": "insufficient",
+        "actual": "insufficient",
+        "expected_rank": null
+      },
+      "q-acc-no-answer-california-registry": {
+        "expected": "insufficient",
+        "actual": "insufficient",
+        "expected_rank": null
+      },
+      "q-acc-no-answer-space-tax": {
+        "expected": "insufficient",
+        "actual": "insufficient",
+        "expected_rank": null
+      },
+      "q-acc-no-answer-moon-commute": {
+        "expected": "insufficient",
+        "actual": "insufficient",
+        "expected_rank": null
+      }
+    },
+    "after": {
+      "q-acc-consumer-art55-arabic": {
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "expected_rank": 1
+      },
+      "q-acc-consumer-return-seven-days": {
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "expected_rank": 1
+      },
+      "q-acc-consumer-fraud-triple": {
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "expected_rank": 1
+      },
+      "q-acc-ecommerce-platform-liability": {
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "expected_rank": 1
+      },
+      "q-acc-ecommerce-personalized-option": {
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "expected_rank": 1
+      },
+      "q-acc-ecommerce-order-formation": {
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "expected_rank": 1
+      },
+      "q-acc-data-classification": {
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "expected_rank": 1
+      },
+      "q-acc-data-foreign-request-arabic": {
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "expected_rank": 1
+      },
+      "q-acc-copyright-unpublished": {
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "expected_rank": 1
+      },
+      "q-acc-copyright-punitive": {
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "expected_rank": 1
+      },
+      "q-acc-penalty-first-offense": {
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "expected_rank": 1
+      },
+      "q-acc-penalty-limitation-arabic": {
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "expected_rank": 1
+      },
+      "q-acc-no-answer-mars-noise": {
+        "expected": "insufficient",
+        "actual": "insufficient",
+        "expected_rank": null
+      },
+      "q-acc-no-answer-california-registry": {
+        "expected": "insufficient",
+        "actual": "insufficient",
+        "expected_rank": null
+      },
+      "q-acc-no-answer-space-tax": {
+        "expected": "insufficient",
+        "actual": "insufficient",
+        "expected_rank": null
+      },
+      "q-acc-no-answer-moon-commute": {
+        "expected": "insufficient",
+        "actual": "insufficient",
+        "expected_rank": null
+      }
+    }
+  },
+  "rc1": {
+    "before": {
+      "q-rc1-01-0": {
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "expected_rank": 1
+      },
+      "q-rc1-01-1": {
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "expected_rank": 1
+      },
+      "q-rc1-01-2": {
+        "expected": "insufficient",
+        "actual": "insufficient",
+        "expected_rank": null
+      },
+      "q-rc1-02-0": {
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "expected_rank": 1
+      },
+      "q-rc1-02-1": {
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "expected_rank": 1
+      },
+      "q-rc1-02-2": {
+        "expected": "insufficient",
+        "actual": "insufficient",
+        "expected_rank": null
+      },
+      "q-rc1-03-0": {
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "expected_rank": 1
+      },
+      "q-rc1-03-1": {
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "expected_rank": 1
+      },
+      "q-rc1-03-2": {
+        "expected": "insufficient",
+        "actual": "insufficient",
+        "expected_rank": null
+      },
+      "q-rc1-04-0": {
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "expected_rank": 1
+      },
+      "q-rc1-04-1": {
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "expected_rank": 1
+      },
+      "q-rc1-04-2": {
+        "expected": "insufficient",
+        "actual": "insufficient",
+        "expected_rank": null
+      },
+      "q-rc1-05-0": {
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "expected_rank": 1
+      },
+      "q-rc1-05-1": {
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "expected_rank": 1
+      },
+      "q-rc1-05-2": {
+        "expected": "insufficient",
+        "actual": "insufficient",
+        "expected_rank": null
+      },
+      "q-rc1-06-0": {
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "expected_rank": 1
+      },
+      "q-rc1-06-1": {
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "expected_rank": 1
+      },
+      "q-rc1-06-2": {
+        "expected": "insufficient",
+        "actual": "insufficient",
+        "expected_rank": null
+      },
+      "q-rc1-07-0": {
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "expected_rank": 1
+      },
+      "q-rc1-07-1": {
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "expected_rank": 1
+      },
+      "q-rc1-07-2": {
+        "expected": "insufficient",
+        "actual": "insufficient",
+        "expected_rank": null
+      },
+      "q-rc1-08-0": {
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "expected_rank": 1
+      },
+      "q-rc1-08-1": {
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "expected_rank": 1
+      },
+      "q-rc1-08-2": {
+        "expected": "insufficient",
+        "actual": "insufficient",
+        "expected_rank": null
+      },
+      "q-rc1-09-0": {
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "expected_rank": 1
+      },
+      "q-rc1-09-1": {
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "expected_rank": 1
+      },
+      "q-rc1-09-2": {
+        "expected": "insufficient",
+        "actual": "insufficient",
+        "expected_rank": null
+      },
+      "q-rc1-10-0": {
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "expected_rank": 1
+      },
+      "q-rc1-10-1": {
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "expected_rank": 1
+      },
+      "q-rc1-10-2": {
+        "expected": "insufficient",
+        "actual": "insufficient",
+        "expected_rank": null
+      },
+      "q-rc1-11-0": {
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "expected_rank": 1
+      },
+      "q-rc1-11-1": {
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "expected_rank": 1
+      },
+      "q-rc1-11-2": {
+        "expected": "insufficient",
+        "actual": "insufficient",
+        "expected_rank": null
+      },
+      "q-rc1-12-0": {
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "expected_rank": 1
+      },
+      "q-rc1-12-1": {
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "expected_rank": 1
+      },
+      "q-rc1-12-2": {
+        "expected": "insufficient",
+        "actual": "insufficient",
+        "expected_rank": null
+      },
+      "q-rc1-13-0": {
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "expected_rank": 1
+      },
+      "q-rc1-13-1": {
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "expected_rank": 2
+      },
+      "q-rc1-13-2": {
+        "expected": "insufficient",
+        "actual": "insufficient",
+        "expected_rank": null
+      },
+      "q-rc1-14-0": {
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "expected_rank": 1
+      },
+      "q-rc1-14-1": {
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "expected_rank": 1
+      },
+      "q-rc1-14-2": {
+        "expected": "insufficient",
+        "actual": "insufficient",
+        "expected_rank": null
+      },
+      "q-rc1-15-0": {
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "expected_rank": 1
+      },
+      "q-rc1-15-1": {
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "expected_rank": 1
+      },
+      "q-rc1-15-2": {
+        "expected": "insufficient",
+        "actual": "insufficient",
+        "expected_rank": null
+      }
+    },
+    "after": {
+      "q-rc1-01-0": {
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "expected_rank": 1
+      },
+      "q-rc1-01-1": {
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "expected_rank": 1
+      },
+      "q-rc1-01-2": {
+        "expected": "insufficient",
+        "actual": "insufficient",
+        "expected_rank": null
+      },
+      "q-rc1-02-0": {
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "expected_rank": 1
+      },
+      "q-rc1-02-1": {
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "expected_rank": 1
+      },
+      "q-rc1-02-2": {
+        "expected": "insufficient",
+        "actual": "insufficient",
+        "expected_rank": null
+      },
+      "q-rc1-03-0": {
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "expected_rank": 1
+      },
+      "q-rc1-03-1": {
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "expected_rank": 1
+      },
+      "q-rc1-03-2": {
+        "expected": "insufficient",
+        "actual": "insufficient",
+        "expected_rank": null
+      },
+      "q-rc1-04-0": {
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "expected_rank": 1
+      },
+      "q-rc1-04-1": {
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "expected_rank": 1
+      },
+      "q-rc1-04-2": {
+        "expected": "insufficient",
+        "actual": "insufficient",
+        "expected_rank": null
+      },
+      "q-rc1-05-0": {
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "expected_rank": 1
+      },
+      "q-rc1-05-1": {
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "expected_rank": 1
+      },
+      "q-rc1-05-2": {
+        "expected": "insufficient",
+        "actual": "insufficient",
+        "expected_rank": null
+      },
+      "q-rc1-06-0": {
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "expected_rank": 1
+      },
+      "q-rc1-06-1": {
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "expected_rank": 1
+      },
+      "q-rc1-06-2": {
+        "expected": "insufficient",
+        "actual": "insufficient",
+        "expected_rank": null
+      },
+      "q-rc1-07-0": {
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "expected_rank": 1
+      },
+      "q-rc1-07-1": {
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "expected_rank": 1
+      },
+      "q-rc1-07-2": {
+        "expected": "insufficient",
+        "actual": "insufficient",
+        "expected_rank": null
+      },
+      "q-rc1-08-0": {
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "expected_rank": 1
+      },
+      "q-rc1-08-1": {
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "expected_rank": 1
+      },
+      "q-rc1-08-2": {
+        "expected": "insufficient",
+        "actual": "insufficient",
+        "expected_rank": null
+      },
+      "q-rc1-09-0": {
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "expected_rank": 1
+      },
+      "q-rc1-09-1": {
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "expected_rank": 1
+      },
+      "q-rc1-09-2": {
+        "expected": "insufficient",
+        "actual": "insufficient",
+        "expected_rank": null
+      },
+      "q-rc1-10-0": {
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "expected_rank": 1
+      },
+      "q-rc1-10-1": {
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "expected_rank": 1
+      },
+      "q-rc1-10-2": {
+        "expected": "insufficient",
+        "actual": "insufficient",
+        "expected_rank": null
+      },
+      "q-rc1-11-0": {
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "expected_rank": 1
+      },
+      "q-rc1-11-1": {
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "expected_rank": 1
+      },
+      "q-rc1-11-2": {
+        "expected": "insufficient",
+        "actual": "insufficient",
+        "expected_rank": null
+      },
+      "q-rc1-12-0": {
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "expected_rank": 1
+      },
+      "q-rc1-12-1": {
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "expected_rank": 1
+      },
+      "q-rc1-12-2": {
+        "expected": "insufficient",
+        "actual": "insufficient",
+        "expected_rank": null
+      },
+      "q-rc1-13-0": {
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "expected_rank": 1
+      },
+      "q-rc1-13-1": {
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "expected_rank": 2
+      },
+      "q-rc1-13-2": {
+        "expected": "insufficient",
+        "actual": "insufficient",
+        "expected_rank": null
+      },
+      "q-rc1-14-0": {
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "expected_rank": 1
+      },
+      "q-rc1-14-1": {
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "expected_rank": 1
+      },
+      "q-rc1-14-2": {
+        "expected": "insufficient",
+        "actual": "insufficient",
+        "expected_rank": null
+      },
+      "q-rc1-15-0": {
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "expected_rank": 1
+      },
+      "q-rc1-15-1": {
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "expected_rank": 1
+      },
+      "q-rc1-15-2": {
+        "expected": "insufficient",
+        "actual": "insufficient",
+        "expected_rank": null
+      }
+    }
+  },
+  "wave31": {
+    "before": {
+      "q-w31-001": {
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "expected_rank": 1
+      },
+      "q-w31-002": {
+        "expected": "insufficient",
+        "actual": "insufficient",
+        "expected_rank": null
+      },
+      "q-w31-003": {
+        "expected": "insufficient",
+        "actual": "insufficient",
+        "expected_rank": null
+      },
+      "q-w31-004": {
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "expected_rank": 2
+      },
+      "q-w31-005": {
+        "expected": "insufficient",
+        "actual": "insufficient",
+        "expected_rank": null
+      },
+      "q-w31-006": {
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "expected_rank": 2
+      },
+      "q-w31-007": {
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "expected_rank": 1
+      },
+      "q-w31-008": {
+        "expected": "insufficient",
+        "actual": "insufficient",
+        "expected_rank": null
+      },
+      "q-w31-009": {
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "expected_rank": 1
+      },
+      "q-w31-010": {
+        "expected": "insufficient",
+        "actual": "insufficient",
+        "expected_rank": null
+      },
+      "q-w31-011": {
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "expected_rank": 1
+      },
+      "q-w31-012": {
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "expected_rank": 1
+      },
+      "q-w31-013": {
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "expected_rank": 1
+      },
+      "q-w31-014": {
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "expected_rank": 1
+      },
+      "q-w31-015": {
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "expected_rank": 1
+      },
+      "q-w31-016": {
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "expected_rank": 1
+      },
+      "q-w31-017": {
+        "expected": "sufficient",
+        "actual": "insufficient",
+        "expected_rank": 1
+      },
+      "q-w31-018": {
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "expected_rank": 1
+      },
+      "q-w31-019": {
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "expected_rank": 1
+      },
+      "q-w31-020": {
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "expected_rank": 1
+      },
+      "q-w31-021": {
+        "expected": "insufficient",
+        "actual": "insufficient",
+        "expected_rank": null
+      },
+      "q-w31-022": {
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "expected_rank": 1
+      },
+      "q-w31-023": {
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "expected_rank": 4
+      },
+      "q-w31-024": {
+        "expected": "insufficient",
+        "actual": "insufficient",
+        "expected_rank": null
+      },
+      "q-w31-025": {
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "expected_rank": 1
+      },
+      "q-w31-026": {
+        "expected": "insufficient",
+        "actual": "insufficient",
+        "expected_rank": null
+      },
+      "q-w31-027": {
+        "expected": "insufficient",
+        "actual": "insufficient",
+        "expected_rank": null
+      },
+      "q-w31-028": {
+        "expected": "insufficient",
+        "actual": "insufficient",
+        "expected_rank": null
+      },
+      "q-w31-029": {
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "expected_rank": 1
+      },
+      "q-w31-030": {
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "expected_rank": 1
+      },
+      "q-w31-031": {
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "expected_rank": 1
+      },
+      "q-w31-032": {
+        "expected": "insufficient",
+        "actual": "insufficient",
+        "expected_rank": null
+      },
+      "q-w31-033": {
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "expected_rank": 1
+      },
+      "q-w31-034": {
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "expected_rank": 1
+      },
+      "q-w31-035": {
+        "expected": "insufficient",
+        "actual": "insufficient",
+        "expected_rank": null
+      },
+      "q-w31-036": {
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "expected_rank": 1
+      },
+      "q-w31-037": {
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "expected_rank": 1
+      },
+      "q-w31-038": {
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "expected_rank": 1
+      },
+      "q-w31-039": {
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "expected_rank": 1
+      },
+      "q-w31-040": {
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "expected_rank": 1
+      },
+      "q-w31-041": {
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "expected_rank": 1
+      },
+      "q-w31-042": {
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "expected_rank": 1
+      },
+      "q-w31-043": {
+        "expected": "insufficient",
+        "actual": "insufficient",
+        "expected_rank": null
+      },
+      "q-w31-044": {
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "expected_rank": 1
+      },
+      "q-w31-045": {
+        "expected": "insufficient",
+        "actual": "insufficient",
+        "expected_rank": null
+      },
+      "q-w31-046": {
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "expected_rank": 2
+      },
+      "q-w31-047": {
+        "expected": "insufficient",
+        "actual": "insufficient",
+        "expected_rank": null
+      },
+      "q-w31-048": {
+        "expected": "insufficient",
+        "actual": "insufficient",
+        "expected_rank": null
+      }
+    },
+    "after": {
+      "q-w31-001": {
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "expected_rank": 1
+      },
+      "q-w31-002": {
+        "expected": "insufficient",
+        "actual": "insufficient",
+        "expected_rank": null
+      },
+      "q-w31-003": {
+        "expected": "insufficient",
+        "actual": "insufficient",
+        "expected_rank": null
+      },
+      "q-w31-004": {
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "expected_rank": 2
+      },
+      "q-w31-005": {
+        "expected": "insufficient",
+        "actual": "insufficient",
+        "expected_rank": null
+      },
+      "q-w31-006": {
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "expected_rank": 2
+      },
+      "q-w31-007": {
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "expected_rank": 1
+      },
+      "q-w31-008": {
+        "expected": "insufficient",
+        "actual": "insufficient",
+        "expected_rank": null
+      },
+      "q-w31-009": {
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "expected_rank": 1
+      },
+      "q-w31-010": {
+        "expected": "insufficient",
+        "actual": "insufficient",
+        "expected_rank": null
+      },
+      "q-w31-011": {
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "expected_rank": 1
+      },
+      "q-w31-012": {
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "expected_rank": 1
+      },
+      "q-w31-013": {
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "expected_rank": 1
+      },
+      "q-w31-014": {
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "expected_rank": 1
+      },
+      "q-w31-015": {
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "expected_rank": 1
+      },
+      "q-w31-016": {
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "expected_rank": 1
+      },
+      "q-w31-017": {
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "expected_rank": 1
+      },
+      "q-w31-018": {
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "expected_rank": 1
+      },
+      "q-w31-019": {
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "expected_rank": 1
+      },
+      "q-w31-020": {
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "expected_rank": 1
+      },
+      "q-w31-021": {
+        "expected": "insufficient",
+        "actual": "insufficient",
+        "expected_rank": null
+      },
+      "q-w31-022": {
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "expected_rank": 1
+      },
+      "q-w31-023": {
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "expected_rank": 4
+      },
+      "q-w31-024": {
+        "expected": "insufficient",
+        "actual": "insufficient",
+        "expected_rank": null
+      },
+      "q-w31-025": {
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "expected_rank": 1
+      },
+      "q-w31-026": {
+        "expected": "insufficient",
+        "actual": "insufficient",
+        "expected_rank": null
+      },
+      "q-w31-027": {
+        "expected": "insufficient",
+        "actual": "insufficient",
+        "expected_rank": null
+      },
+      "q-w31-028": {
+        "expected": "insufficient",
+        "actual": "insufficient",
+        "expected_rank": null
+      },
+      "q-w31-029": {
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "expected_rank": 1
+      },
+      "q-w31-030": {
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "expected_rank": 1
+      },
+      "q-w31-031": {
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "expected_rank": 1
+      },
+      "q-w31-032": {
+        "expected": "insufficient",
+        "actual": "insufficient",
+        "expected_rank": null
+      },
+      "q-w31-033": {
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "expected_rank": 1
+      },
+      "q-w31-034": {
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "expected_rank": 1
+      },
+      "q-w31-035": {
+        "expected": "insufficient",
+        "actual": "insufficient",
+        "expected_rank": null
+      },
+      "q-w31-036": {
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "expected_rank": 1
+      },
+      "q-w31-037": {
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "expected_rank": 1
+      },
+      "q-w31-038": {
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "expected_rank": 1
+      },
+      "q-w31-039": {
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "expected_rank": 1
+      },
+      "q-w31-040": {
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "expected_rank": 1
+      },
+      "q-w31-041": {
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "expected_rank": 1
+      },
+      "q-w31-042": {
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "expected_rank": 1
+      },
+      "q-w31-043": {
+        "expected": "insufficient",
+        "actual": "insufficient",
+        "expected_rank": null
+      },
+      "q-w31-044": {
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "expected_rank": 1
+      },
+      "q-w31-045": {
+        "expected": "insufficient",
+        "actual": "insufficient",
+        "expected_rank": null
+      },
+      "q-w31-046": {
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "expected_rank": 2
+      },
+      "q-w31-047": {
+        "expected": "insufficient",
+        "actual": "insufficient",
+        "expected_rank": null
+      },
+      "q-w31-048": {
+        "expected": "insufficient",
+        "actual": "insufficient",
+        "expected_rank": null
+      }
+    }
+  },
+  "wave31-development": {
+    "before": {
+      "loan-grant": {
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "rank": 1,
+        "passed": true
+      },
+      "loan-ban": {
+        "expected": "insufficient",
+        "actual": "insufficient",
+        "rank": 1,
+        "passed": true
+      },
+      "loan-duty": {
+        "expected": "insufficient",
+        "actual": "insufficient",
+        "rank": 1,
+        "passed": true
+      },
+      "loan-open": {
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "rank": 1,
+        "passed": true
+      },
+      "store-ban": {
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "rank": 1,
+        "passed": true
+      },
+      "store-grant": {
+        "expected": "insufficient",
+        "actual": "insufficient",
+        "rank": 1,
+        "passed": true
+      },
+      "store-duty": {
+        "expected": "insufficient",
+        "actual": "insufficient",
+        "rank": 1,
+        "passed": true
+      },
+      "store-open": {
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "rank": 1,
+        "passed": true
+      },
+      "lock-duty": {
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "rank": 1,
+        "passed": true
+      },
+      "lock-ban": {
+        "expected": "insufficient",
+        "actual": "insufficient",
+        "rank": 1,
+        "passed": true
+      },
+      "lock-waiver": {
+        "expected": "insufficient",
+        "actual": "insufficient",
+        "rank": 1,
+        "passed": true
+      },
+      "lock-open": {
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "rank": 1,
+        "passed": true
+      },
+      "oven-grant": {
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "rank": 1,
+        "passed": true
+      },
+      "oven-ban": {
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "rank": 1,
+        "passed": true
+      },
+      "oven-absolute": {
+        "expected": "insufficient",
+        "actual": "insufficient",
+        "rank": 1,
+        "passed": true
+      },
+      "oven-reverse": {
+        "expected": "insufficient",
+        "actual": "insufficient",
+        "rank": 1,
+        "passed": true
+      },
+      "sketch-grant": {
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "rank": 1,
+        "passed": true
+      },
+      "sketch-duty": {
+        "expected": "insufficient",
+        "actual": "insufficient",
+        "rank": 1,
+        "passed": true
+      },
+      "sketch-ban": {
+        "expected": "insufficient",
+        "actual": "insufficient",
+        "rank": 1,
+        "passed": true
+      },
+      "sketch-open": {
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "rank": 1,
+        "passed": true
+      },
+      "room-grant": {
+        "expected": "insufficient",
+        "actual": "insufficient",
+        "rank": 1,
+        "passed": true
+      },
+      "room-duty": {
+        "expected": "insufficient",
+        "actual": "insufficient",
+        "rank": 1,
+        "passed": true
+      },
+      "room-ban": {
+        "expected": "insufficient",
+        "actual": "insufficient",
+        "rank": 1,
+        "passed": true
+      },
+      "room-open": {
+        "expected": "sufficient",
+        "actual": "insufficient",
+        "rank": 1,
+        "passed": false
+      },
+      "order-grant": {
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "rank": 1,
+        "passed": true
+      },
+      "order-ban": {
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "rank": 1,
+        "passed": true
+      },
+      "order-transfer": {
+        "expected": "insufficient",
+        "actual": "insufficient",
+        "rank": 1,
+        "passed": true
+      },
+      "order-reverse": {
+        "expected": "insufficient",
+        "actual": "insufficient",
+        "rank": 1,
+        "passed": true
+      },
+      "board-duty": {
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "rank": 1,
+        "passed": true
+      },
+      "board-waiver": {
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "rank": 1,
+        "passed": true
+      },
+      "board-transfer": {
+        "expected": "insufficient",
+        "actual": "insufficient",
+        "rank": 1,
+        "passed": true
+      },
+      "board-reverse": {
+        "expected": "insufficient",
+        "actual": "insufficient",
+        "rank": 1,
+        "passed": true
+      }
+    },
+    "after": {
+      "loan-grant": {
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "rank": 1,
+        "passed": true
+      },
+      "loan-ban": {
+        "expected": "insufficient",
+        "actual": "insufficient",
+        "rank": 1,
+        "passed": true
+      },
+      "loan-duty": {
+        "expected": "insufficient",
+        "actual": "insufficient",
+        "rank": 1,
+        "passed": true
+      },
+      "loan-open": {
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "rank": 1,
+        "passed": true
+      },
+      "store-ban": {
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "rank": 1,
+        "passed": true
+      },
+      "store-grant": {
+        "expected": "insufficient",
+        "actual": "insufficient",
+        "rank": 1,
+        "passed": true
+      },
+      "store-duty": {
+        "expected": "insufficient",
+        "actual": "insufficient",
+        "rank": 1,
+        "passed": true
+      },
+      "store-open": {
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "rank": 1,
+        "passed": true
+      },
+      "lock-duty": {
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "rank": 1,
+        "passed": true
+      },
+      "lock-ban": {
+        "expected": "insufficient",
+        "actual": "insufficient",
+        "rank": 1,
+        "passed": true
+      },
+      "lock-waiver": {
+        "expected": "insufficient",
+        "actual": "insufficient",
+        "rank": 1,
+        "passed": true
+      },
+      "lock-open": {
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "rank": 1,
+        "passed": true
+      },
+      "oven-grant": {
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "rank": 1,
+        "passed": true
+      },
+      "oven-ban": {
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "rank": 1,
+        "passed": true
+      },
+      "oven-absolute": {
+        "expected": "insufficient",
+        "actual": "insufficient",
+        "rank": 1,
+        "passed": true
+      },
+      "oven-reverse": {
+        "expected": "insufficient",
+        "actual": "insufficient",
+        "rank": 1,
+        "passed": true
+      },
+      "sketch-grant": {
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "rank": 1,
+        "passed": true
+      },
+      "sketch-duty": {
+        "expected": "insufficient",
+        "actual": "insufficient",
+        "rank": 1,
+        "passed": true
+      },
+      "sketch-ban": {
+        "expected": "insufficient",
+        "actual": "insufficient",
+        "rank": 1,
+        "passed": true
+      },
+      "sketch-open": {
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "rank": 1,
+        "passed": true
+      },
+      "room-grant": {
+        "expected": "insufficient",
+        "actual": "insufficient",
+        "rank": 1,
+        "passed": true
+      },
+      "room-duty": {
+        "expected": "insufficient",
+        "actual": "insufficient",
+        "rank": 1,
+        "passed": true
+      },
+      "room-ban": {
+        "expected": "insufficient",
+        "actual": "insufficient",
+        "rank": 1,
+        "passed": true
+      },
+      "room-open": {
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "rank": 1,
+        "passed": true
+      },
+      "order-grant": {
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "rank": 1,
+        "passed": true
+      },
+      "order-ban": {
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "rank": 1,
+        "passed": true
+      },
+      "order-transfer": {
+        "expected": "insufficient",
+        "actual": "insufficient",
+        "rank": 1,
+        "passed": true
+      },
+      "order-reverse": {
+        "expected": "insufficient",
+        "actual": "insufficient",
+        "rank": 1,
+        "passed": true
+      },
+      "board-duty": {
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "rank": 1,
+        "passed": true
+      },
+      "board-waiver": {
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "rank": 1,
+        "passed": true
+      },
+      "board-transfer": {
+        "expected": "insufficient",
+        "actual": "insufficient",
+        "rank": 1,
+        "passed": true
+      },
+      "board-reverse": {
+        "expected": "insufficient",
+        "actual": "insufficient",
+        "rank": 1,
+        "passed": true
+      }
+    }
+  },
+  "wave32-development": {
+    "before": {
+      "w32-application-open": {
+        "expected": "sufficient",
+        "actual": "insufficient",
+        "rank": 1,
+        "passed": false
+      },
+      "w32-application-allowed": {
+        "expected": "sufficient",
+        "actual": "insufficient",
+        "rank": 1,
+        "passed": false
+      },
+      "w32-application-denied": {
+        "expected": "insufficient",
+        "actual": "insufficient",
+        "rank": 1,
+        "passed": true
+      },
+      "w32-application-neutral": {
+        "expected": "sufficient",
+        "actual": "insufficient",
+        "rank": 1,
+        "passed": false
+      },
+      "w32-application-named": {
+        "expected": "sufficient",
+        "actual": "insufficient",
+        "rank": 2,
+        "passed": false
+      },
+      "w32-application-mismatched-actor": {
+        "expected": "insufficient",
+        "actual": "insufficient",
+        "rank": 1,
+        "passed": true
+      },
+      "w32-reading-where": {
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "rank": 1,
+        "passed": true
+      },
+      "w32-reading-east": {
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "rank": 1,
+        "passed": true
+      },
+      "w32-reading-west-claim": {
+        "expected": "insufficient",
+        "actual": "insufficient",
+        "rank": 1,
+        "passed": true
+      },
+      "w32-reading-repair-room": {
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "rank": 1,
+        "passed": true
+      },
+      "w32-appointment-authorized": {
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "rank": 1,
+        "passed": true
+      },
+      "w32-appointment-actor-mismatch": {
+        "expected": "insufficient",
+        "actual": "sufficient",
+        "rank": 1,
+        "passed": false
+      },
+      "w32-appointment-action-mismatch": {
+        "expected": "insufficient",
+        "actual": "sufficient",
+        "rank": 1,
+        "passed": false
+      },
+      "w32-map-supported": {
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "rank": 1,
+        "passed": true
+      },
+      "w32-map-topic-only-location": {
+        "expected": "insufficient",
+        "actual": "sufficient",
+        "rank": 1,
+        "passed": false
+      },
+      "w32-map-topic-only-amount": {
+        "expected": "insufficient",
+        "actual": "sufficient",
+        "rank": 1,
+        "passed": false
+      },
+      "w32-vote-open": {
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "rank": 1,
+        "passed": true
+      },
+      "w32-vote-reversed": {
+        "expected": "insufficient",
+        "actual": "insufficient",
+        "rank": 1,
+        "passed": true
+      },
+      "w32-vote-adjacent-permission": {
+        "expected": "sufficient",
+        "actual": "insufficient",
+        "rank": 1,
+        "passed": false
+      },
+      "w32-floor-supported": {
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "rank": 1,
+        "passed": true
+      },
+      "w32-floor-unsupported": {
+        "expected": "insufficient",
+        "actual": "sufficient",
+        "rank": 1,
+        "passed": false
+      }
+    },
+    "after": {
+      "w32-application-open": {
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "rank": 1,
+        "passed": true
+      },
+      "w32-application-allowed": {
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "rank": 1,
+        "passed": true
+      },
+      "w32-application-denied": {
+        "expected": "insufficient",
+        "actual": "insufficient",
+        "rank": 1,
+        "passed": true
+      },
+      "w32-application-neutral": {
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "rank": 1,
+        "passed": true
+      },
+      "w32-application-named": {
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "rank": 2,
+        "passed": false
+      },
+      "w32-application-mismatched-actor": {
+        "expected": "insufficient",
+        "actual": "insufficient",
+        "rank": 1,
+        "passed": true
+      },
+      "w32-reading-where": {
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "rank": 1,
+        "passed": true
+      },
+      "w32-reading-east": {
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "rank": 1,
+        "passed": true
+      },
+      "w32-reading-west-claim": {
+        "expected": "insufficient",
+        "actual": "insufficient",
+        "rank": 1,
+        "passed": true
+      },
+      "w32-reading-repair-room": {
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "rank": 1,
+        "passed": true
+      },
+      "w32-appointment-authorized": {
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "rank": 1,
+        "passed": true
+      },
+      "w32-appointment-actor-mismatch": {
+        "expected": "insufficient",
+        "actual": "sufficient",
+        "rank": 1,
+        "passed": false
+      },
+      "w32-appointment-action-mismatch": {
+        "expected": "insufficient",
+        "actual": "sufficient",
+        "rank": 1,
+        "passed": false
+      },
+      "w32-map-supported": {
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "rank": 1,
+        "passed": true
+      },
+      "w32-map-topic-only-location": {
+        "expected": "insufficient",
+        "actual": "sufficient",
+        "rank": 1,
+        "passed": false
+      },
+      "w32-map-topic-only-amount": {
+        "expected": "insufficient",
+        "actual": "sufficient",
+        "rank": 1,
+        "passed": false
+      },
+      "w32-vote-open": {
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "rank": 1,
+        "passed": true
+      },
+      "w32-vote-reversed": {
+        "expected": "insufficient",
+        "actual": "insufficient",
+        "rank": 1,
+        "passed": true
+      },
+      "w32-vote-adjacent-permission": {
+        "expected": "sufficient",
+        "actual": "insufficient",
+        "rank": 1,
+        "passed": false
+      },
+      "w32-floor-supported": {
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "rank": 1,
+        "passed": true
+      },
+      "w32-floor-unsupported": {
+        "expected": "insufficient",
+        "actual": "sufficient",
+        "rank": 1,
+        "passed": false
+      }
+    }
+  },
+  "cli_sha256": "9c6084b108dddf9855263ccfe43bce54dfe9b16126c8593858618e65c71a5f53"
+}

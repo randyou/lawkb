@@ -72,6 +72,47 @@ fn same_scope(query: &str, sentence: &str, clause: &str, lex: &ClaimDirectionLex
     query.contains("拒绝") == clause.contains("拒绝")
 }
 
+// A leading result may allow one action and then explicitly deny another,
+// e.g. "对设备采购，可以提出意见，但不参加表决". Require overlap with both
+// the denied action and the surrounding context before treating it as a veto.
+fn denies_action(
+    query: &str,
+    topic: &std::collections::HashSet<String>,
+    excerpt: &str,
+    policy: &EvidencePolicy,
+) -> bool {
+    for sentence in excerpt.split(['。', '；', ';', '\n', '！', '？']) {
+        for (scope, denied) in sentence
+            .match_indices("但不")
+            .map(|(i, marker)| (&sentence[..i], &sentence[i + marker.len()..]))
+        {
+            let denied = denied.split(['，', ',']).next().unwrap_or_default();
+            let action = distinctive_cjk_bigrams(denied, policy);
+            if action.len() < 2 || !action.is_subset(topic) {
+                continue;
+            }
+            let context = distinctive_cjk_bigrams(scope, policy);
+            // Generic-word filtering is useful for fuzzy overlap, but it can
+            // erase an exact scope such as "对法律适用" in both texts.
+            let explicit_scope = scope
+                .split(['，', ','])
+                .map(str::trim)
+                .find(|part| part.starts_with(['对', '就', '在']))
+                .is_some_and(|part| part.chars().count() >= 4 && query.contains(part));
+            if explicit_scope
+                || context
+                    .intersection(topic)
+                    .filter(|word| !action.contains(*word))
+                    .count()
+                    >= 2
+            {
+                return true;
+            }
+        }
+    }
+    false
+}
+
 pub(super) fn unsupported(query: &str, hits: &[SearchHit], policy: &EvidencePolicy) -> bool {
     let lex = &policy.lexicons.claim_direction;
     let query = query.trim_end_matches([' ', '？', '?', '。']);
@@ -104,6 +145,13 @@ pub(super) fn unsupported(query: &str, hits: &[SearchHit], policy: &EvidencePoli
     };
     let topic = distinctive_cjk_bigrams(&content, policy);
     if topic.is_empty() || claims.iter().any(|d| *d != direction) {
+        return true;
+    }
+    if matches!(direction, Direction::Permission | Direction::Obligation)
+        && hits
+            .first()
+            .is_some_and(|hit| denies_action(&content, &topic, &hit.excerpt, policy))
+    {
         return true;
     }
 
@@ -142,6 +190,28 @@ pub(super) fn unsupported(query: &str, hits: &[SearchHit], policy: &EvidencePoli
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn denial_is_scoped_to_its_action_and_context() {
+        let policy = EvidencePolicy::compiled_default();
+        let excerpt = "对设备采购，观察员可以提出意见，但不参加表决。";
+        for (query, expected) in [
+            ("设备采购观察员参加表决", true),
+            ("设备采购观察员提出意见", false),
+            ("会务分组人员参加表决", false),
+        ] {
+            let topic = distinctive_cjk_bigrams(query, policy);
+            assert_eq!(
+                denies_action(query, &topic, excerpt, policy),
+                expected,
+                "{query}"
+            );
+        }
+        let query = "观察员对法律适用参加表决";
+        let topic = distinctive_cjk_bigrams(query, policy);
+        let excerpt = "对法律适用，观察员可以提出意见，但不参加表决。";
+        assert!(denies_action(query, &topic, excerpt, policy));
+    }
 
     #[test]
     fn negative_phrases_and_nouns_do_not_leak_affirmative_markers() {

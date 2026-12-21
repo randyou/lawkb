@@ -7,11 +7,13 @@ Spec: [最小个人法律知识库架构设计 v0.2](../docs/architecture/minima
 
 ## Audit Snapshot — 2026-12-21
 
-审计基线：`main` / `0dccd88`（第三十一波：拒答策略 v4 和新冻结集验证，暂缓公开发行）。
+审计基线：`main` / `0dccd88`（第三十一波策略基线，叠加第三十二波误拒回归，暂缓公开发行）。
 状态图例：`[x]` 当前 v0.1 基线完成；`[~]` 部分完成；`[ ]` 尚未开始。  
 此矩阵是任务总体状态；下面卡片中原始验收复选框用于记录完整验收细节，不替代本审计结论。
 
-### 累计新增证据（截至第三十一波，2026-12-21）
+### 累计新增证据（截至第三十二波，2026-12-21）
+
+- **[第三十二波误拒回归](../reports/eval/wave32-regression.md)**：修复楼层查询和“法律适用”法名误识别。原开发集 15/15 正例、17/17 拒答，历史五法、RC1 和第三十一波回归共 109 道正负例证据判定通过，冻结题目标排序未变。新虚构诊断集仍有七个失败，继续跟踪主体、动作、缺失细节、许可和排序。92 项 Rust 测试与 Clippy 通过。分工、模型选择和用量节省约定已写入 [AGENTS.md](../AGENTS.md)。
 
 - **[第三十一波拒答策略 v4](../reports/eval/wave31-refusal.md)**：在精确命中和语义判断前检查主张方向。开发题拒答 17/17，RC1 回归拒答 15/15、正例充分 30/30。独立冻结集拒答 16/16、正例充分 31/32。保留 `room-open` 和 `q-w31-017` 两个误拒，待开发样本复现及专业复核。引擎及应用测试 86 项通过，Python 105 项通过、3 项跳过。每轮更新约定见 [AGENTS.md](../AGENTS.md)，可复用经验见[开发经验](../docs/development-lessons.md)。
 
@@ -105,7 +107,7 @@ Spec: [最小个人法律知识库架构设计 v0.2](../docs/architecture/minima
 
 | ID | 已有 | 尚缺 |
 |---|---|---|
-| VAL-03 | hashing baseline、BGE 中文 MIT 模型包、fastembed/ORT、真实 worker 烟测、五法/十法/拒答 v2 十二法多套 holdout、新增 RC1 十五法冻结集及三平台模型包实测 | 处理地点查询与法名识别误拒、法律专家评审、布局/OCR、最终发行许可确认 |
+| VAL-03 | hashing baseline、BGE 中文 MIT 模型包、fastembed/ORT、真实 worker 烟测、五法/十法/拒答 v2 十二法多套 holdout、新增 RC1 十五法冻结集及三平台模型包实测 | 验证主体、动作及缺失事实的证据边界、法律专家评审、布局/OCR、最终发行许可确认 |
 | ING-02 | plain text/Markdown 层级解析；worker 内 DOCX/HTML/PDF 文本层提取、表格文本、原字节保留与解压安全边界已验证 | OCR/复杂 PDF 布局、完整父子结构、桌面文件选择、人工修正 UI |
 | ING-03 | 256 维 hashing fallback；真实 BGE worker 批量嵌入、模型指纹、取消/失败处理、不匹配降级、多套真实 holdout；debug warm P95 `366ms`，Windows release 三次中位 P50/P95/P99 `116/314/441ms` 已验证 | 代表性验收规模、三平台 release 热态 P50/P95/P99、完整 GPUI 端到端与运行时模型包验收 |
 | EMB-01 | 默认关闭的 feature、generate 协议/manifest、取消与 16 个 worker 测试；Windows GNU 特性编译/clippy/真实 GGUF 流式烟测已通过 | MSVC/macOS/Linux 原生验证、通用 chat template、发布包体与取消/崩溃跨平台矩阵；默认发行仍不启用 |

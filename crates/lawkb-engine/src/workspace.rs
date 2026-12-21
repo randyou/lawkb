@@ -1,4 +1,7 @@
 mod claim_direction;
+mod location_evidence;
+
+const SEARCH_EXCERPT_CHAR_LIMIT: usize = 400;
 
 use std::collections::HashSet;
 use std::fs::{self, File, OpenOptions};
@@ -723,7 +726,7 @@ impl Workspace {
                 legal_unit_id: block.legal_unit_id,
                 version_id: block.version_id,
                 generation_id: Some(generation_id),
-                excerpt: truncate_chars(&block.text, 400),
+                excerpt: truncate_chars(&block.text, SEARCH_EXCERPT_CHAR_LIMIT),
                 title: block.title,
                 document_title: block.document_title,
                 excerpt_highlight: None,
@@ -992,7 +995,7 @@ impl Workspace {
                     legal_unit_id: block.legal_unit_id,
                     version_id: block.version_id,
                     generation_id,
-                    excerpt: truncate_chars(&block.text, 400),
+                    excerpt: truncate_chars(&block.text, SEARCH_EXCERPT_CHAR_LIMIT),
                     title: block.title,
                     document_title: block.document_title,
                     excerpt_highlight: None,
@@ -1278,6 +1281,7 @@ enum EvidenceReason {
     JurisdictionMismatch,
     ImpossibleScenario,
     UnsupportedClaimDirection,
+    DirectFloorEvidence,
     PolarityMismatch,
 }
 
@@ -1513,6 +1517,15 @@ fn assess_evidence_with_policy(
         };
     }
     let polarity_mismatch = polarity_evidence_mismatches(query, hits, policy);
+    if !polarity_mismatch && location_evidence::supports(query, hits) {
+        return EvidenceDecision {
+            status: EvidenceStatus::Sufficient,
+            reason: EvidenceReason::DirectFloorEvidence,
+            dense_anchor_similarity,
+            threshold,
+            overlap: best_overlap,
+        };
+    }
     let has_dense_neighbours =
         dense_anchor_similarity.is_some() || hits.iter().any(|hit| hit.dense_rank.is_some());
     let Some(threshold) = threshold else {
@@ -1954,6 +1967,15 @@ fn extract_short_titles_at_boundaries(chars: &[char], policy: &EvidencePolicy) -
         if !is_cjk(*character) || !legal_title_boundary_at(chars, end + 1, policy) {
             continue;
         }
+        // “法律适用问题” is a topic. Keep predicate uses such as “星港法律适用于…”
+        // and “星港法律适用吗”, and leave explicitly marked titles to their own scans.
+        if chars[..=end].ends_with(&['法', '律'])
+            && chars[end + 1..].starts_with(&['适', '用'])
+            && chars.get(end + 3) != Some(&'于')
+            && !legal_title_boundary_at(chars, end + 3, policy)
+        {
+            continue;
+        }
         let mut start = end + 1;
         while start > 0
             && end + 1 - start < policy.title_parsing.short_at_boundary_max_chars
@@ -2031,6 +2053,13 @@ fn strip_legal_context(value: &str, policy: &EvidencePolicy) -> String {
     let mut candidate = normalized.as_str();
     for marker in &policy.title_parsing.context_markers {
         if let Some(position) = candidate.rfind(marker.as_str()) {
+            // Preserve the compound inside a title such as “…法律适用法”.
+            if marker == "适用"
+                && candidate[..position].ends_with("法律")
+                && candidate[position..].starts_with("适用法")
+            {
+                continue;
+            }
             candidate = &candidate[position + marker.len()..];
         }
     }
@@ -2381,6 +2410,10 @@ fn push_evidence_notice(
         EvidenceReason::ImpossibleScenario => {
             "insufficient evidence: query describes an impossible, extraterrestrial, or fictional \
              scenario that the legal corpus cannot support"
+                .into()
+        }
+        EvidenceReason::DirectFloorEvidence => {
+            "evidence sufficient: excerpt explicitly locates the named place on a specific floor"
                 .into()
         }
         EvidenceReason::UnsupportedClaimDirection => {
@@ -3235,6 +3268,44 @@ mod tests {
                 .overlap
                 .is_some_and(|overlap| overlap.is_strong(EvidencePolicy::compiled_default()))
         );
+    }
+
+    #[test]
+    fn legal_application_topic_does_not_imply_an_instrument_title() {
+        let policy = EvidencePolicy::compiled_default();
+        let query = "研习社成员能讨论法律适用问题吗";
+        assert_eq!(
+            explicit_legal_title_mentions(query, policy),
+            Vec::<String>::new()
+        );
+        assert_eq!(
+            explicit_legal_title_mentions("星港法律适用法怎么规定", policy),
+            ["星港法律适用法"]
+        );
+        let mut hit = evidence_hit(false, None, Some(1), Some(0.96));
+        hit.document_title = "研习社章程".into();
+        hit.title = "第八条 研习社成员可以讨论法律适用问题。".into();
+        hit.excerpt = hit.title.clone();
+        let assess = |query| {
+            assess_evidence_with_anchor(std::slice::from_ref(&hit), Some(0.605), Some(0.96), query)
+        };
+        assert_eq!(assess(query).status, EvidenceStatus::Sufficient);
+
+        for query in [
+            "《星港法律》适用吗",
+            "中华人民共和国星港法律适用吗",
+            "星港航行法适用吗",
+            "星港法律适用吗",
+            "星港法律适用于哪些成员",
+            "星港法律第八条是什么",
+            "星港法律适用法怎么规定",
+        ] {
+            assert_eq!(
+                assess(query).reason,
+                EvidenceReason::UnresolvedLegalReference,
+                "{query}"
+            );
+        }
     }
 
     #[test]

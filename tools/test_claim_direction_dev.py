@@ -11,29 +11,38 @@ from tempfile import TemporaryDirectory
 import unittest
 
 
-FIXTURES = Path(__file__).resolve().parents[1] / "tests/fixtures/wave31-development"
-RULES = FIXTURES / "club.md"
+FIXTURE_ROOT = Path(__file__).resolve().parents[1] / "tests/fixtures"
+FIXTURES = {
+    "wave31-development": "云杉创作社工作间守则",
+    "wave32-development": "星桥档案馆服务办法",
+}
 
 
-def probes():
-    with (FIXTURES / "probes.tsv").open(encoding="utf-8", newline="") as stream:
+def probes(fixtures):
+    with (fixtures / "probes.tsv").open(encoding="utf-8", newline="") as stream:
         return list(csv.DictReader(stream, delimiter="\t"))
 
 
 class FixtureTest(unittest.TestCase):
     def test_probes_are_unique_and_cover_both_directions(self):
-        rows = probes()
-        for key in ("id", "query"):
-            self.assertEqual(len({row[key] for row in rows}), len(rows))
-        articles = {line[3:] for line in RULES.read_text(encoding="utf-8").splitlines()
-                    if line.startswith("## ")}
-        self.assertEqual({row["article"] for row in rows}, articles)
-        for article in articles:
-            self.assertEqual({row["expected"] for row in rows if row["article"] == article},
-                             {"sufficient", "insufficient"})
+        for fixture in FIXTURES:
+            with self.subTest(fixture=fixture):
+                fixtures = FIXTURE_ROOT / fixture
+                rows = probes(fixtures)
+                for key in ("id", "query"):
+                    self.assertEqual(len({row[key] for row in rows}), len(rows))
+                rules = (fixtures / "club.md").read_text(encoding="utf-8")
+                articles = {line[3:] for line in rules.splitlines() if line.startswith("## ")}
+                self.assertEqual({row["article"] for row in rows}, articles)
+                for article in articles:
+                    directions = {row["expected"] for row in rows if row["article"] == article}
+                    self.assertEqual(directions, {"sufficient", "insufficient"})
+                for row in rows:
+                    self.assertIn(row.get("require_candidate", ""), ("", "yes"))
 
 
 def run(args, root):
+    fixtures = FIXTURE_ROOT / args.fixtures
     package = args.package.resolve()
     suffix = ".exe" if os.name == "nt" else ""
     runtime = {"win32": "onnxruntime.dll", "darwin": "libonnxruntime.dylib",
@@ -57,8 +66,10 @@ def run(args, root):
             return json.loads(result.stdout)
 
     invoke("init")
-    invoke("import", RULES, "--title", "云杉创作社工作间守则", "--kind", "regulation",
-           "--source-id", "fictional-wave31", "--external-version-id", "1",
+    invoke("import", fixtures / "club.md", "--title", FIXTURES[args.fixtures],
+           "--kind", "regulation",
+           "--source-id", "fictional-" + args.fixtures.split("-")[0],
+           "--external-version-id", "1",
            "--status", "effective", "--effective-from", "2020-01-01",
            "--jurisdiction", "cn", "--tag", "cn", "--index")
     fingerprint = invoke("index", "status")["embedding_fingerprint"]
@@ -66,7 +77,7 @@ def run(args, root):
         raise RuntimeError(f"Expected BGE 512, received {fingerprint}")
 
     rows = []
-    for case in probes():
+    for case in probes(fixtures):
         result = invoke("search", case["query"], "--limit", "5", "--json", "--explain",
                         "--authority", "effective", "--as-of", "2026-12-21",
                         "--jurisdiction", "cn")
@@ -75,7 +86,11 @@ def run(args, root):
         actual = result["evidence_status"]
         titles = [hit["title"] for hit in result["hits"]]
         rank = titles.index(case["article"]) + 1 if case["article"] in titles else None
-        passed = actual == case["expected"] and (actual == "insufficient" or rank == 1)
+        passed = actual == case["expected"]
+        if actual == "sufficient":
+            passed = passed and rank == 1
+        if case.get("require_candidate") == "yes":
+            passed = passed and rank is not None
         rows.append(dict(case, actual=actual, rank=rank, passed=passed))
     return dict(embedding_fingerprint=fingerprint, results=rows)
 
@@ -83,11 +98,12 @@ def run(args, root):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--package", required=True, type=Path)
+    parser.add_argument("--fixtures", choices=FIXTURES, default="wave31-development")
     parser.add_argument("--cli", type=Path, help="Override the packaged CLI executable")
     parser.add_argument("--policy", type=Path, help="Override the packaged policy JSON")
     parser.add_argument("--output", type=Path, help="Optional JSON report")
     args = parser.parse_args()
-    with TemporaryDirectory(prefix="lawkb-wave31-") as root:
+    with TemporaryDirectory(prefix=f"lawkb-{args.fixtures}-") as root:
         report = run(args, Path(root))
     if args.output:
         args.output.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n",
