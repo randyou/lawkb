@@ -44,7 +44,8 @@ jobs:
             libvulkan1 libwayland-dev libx11-xcb-dev libxcb-randr0-dev \
             libxcb-shape0-dev libxcb-shm0-dev libxcb-xfixes0-dev libxcb-xkb-dev \
             libxcb1-dev libxkbcommon-dev libxkbcommon-x11-dev mesa-vulkan-drivers xauth xvfb
-      - run: python -m pip install --only-binary=:all: psutil==7.1.3
+      - run: |
+          python -m pip install --only-binary=:all: psutil==7.1.3
       - name: Profile Windows or macOS
         if: runner.os != 'Linux'
         run: python tools/profile_portable_release.py .tmp/rc-profile/package --output .tmp/rc-profile/metrics.json
