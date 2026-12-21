@@ -1731,6 +1731,18 @@ fn canonical_exact_reference_is_unresolved(query: &str, policy: &EvidencePolicy)
         && has_legal_title_suffix(&parsed.title, policy)
 }
 
+// A source-seeking claim must be supported by the referenced hit itself.
+// A secondary instrument may be cited explicitly within the operative text.
+fn matches_claim_reference(query: &str, hit: &SearchHit, policy: &EvidencePolicy) -> bool {
+    if let Some(key) = query_article_key(query)
+        && detect_article_key(&hit.title).and_then(|article| normalize_article_key(&article))
+            != Some(key)
+    {
+        return false;
+    }
+    !explicit_legal_title_is_unresolved(query, std::slice::from_ref(hit), policy)
+}
+
 fn explicit_legal_title_is_unresolved(
     query: &str,
     hits: &[SearchHit],
@@ -1744,6 +1756,15 @@ fn explicit_legal_title_is_unresolved(
                     || title_matches(&hit.title, mention)
                     || normalized_contains(&hit.document_title, mention)
                     || normalized_contains(&hit.title, mention)
+                    || (["按", "依照", "按照", "根据"]
+                        .iter()
+                        .any(|p| query.contains(&format!("{p}{mention}的规定")))
+                        && [
+                            format!("《{mention}》"),
+                            format!("《中华人民共和国{mention}》"),
+                        ]
+                        .iter()
+                        .any(|title| hit.excerpt.contains(title)))
             })
         })
 }
@@ -1779,7 +1800,7 @@ fn query_article_key(query: &str) -> Option<String> {
         while start > 0 && is_article_numeral_char(chars[start - 1]) {
             start -= 1;
         }
-        if start == index {
+        if start == index || is_interrogative_article(&chars, start, index) {
             continue;
         }
         let number: String = chars[start..index].iter().collect();
@@ -1794,6 +1815,11 @@ fn query_article_key(query: &str) -> Option<String> {
         return Some(key);
     }
     None
+}
+
+// Keep scanning after 哪一条. There may still be a real reference later.
+fn is_interrogative_article(chars: &[char], start: usize, end: usize) -> bool {
+    start > 0 && chars[start - 1] == '哪' && chars[start..end] == ['一']
 }
 
 fn query_article_suffix(chars: &[char], start: usize) -> Option<u32> {
@@ -1948,6 +1974,10 @@ fn extract_title_before_article(chars: &[char], policy: &EvidencePolicy) -> Opti
         while start > 0 && is_article_numeral_char(chars[start - 1]) {
             start -= 1;
         }
+        if is_interrogative_article(chars, start, index) {
+            index += 1;
+            continue;
+        }
         if start > 0 && chars[start - 1] == '第' {
             start -= 1;
         } else if start == index {
@@ -1994,7 +2024,18 @@ fn extract_short_titles_at_boundaries(chars: &[char], policy: &EvidencePolicy) -
             start -= 1;
         }
         let raw: String = chars[start..=end].iter().collect();
-        let mention = strip_legal_context(&raw, policy);
+        // A consultation asks for an authority's views. Explicit 《…》 titles
+        // are always captured separately, even when they include these words.
+        if (raw.ends_with("本法") && !raw.ends_with("基本法"))
+            || (raw.ends_with("的意见") && raw.contains("征求"))
+        {
+            continue;
+        }
+        let raw = raw
+            .strip_prefix("按照")
+            .or_else(|| raw.strip_prefix('按'))
+            .unwrap_or(&raw);
+        let mention = strip_legal_context(raw, policy);
         if valid_legal_title_mention(&mention, policy) {
             push_unique(&mut mentions, mention);
         }
@@ -2007,6 +2048,10 @@ fn legal_title_boundary_at(chars: &[char], index: usize, policy: &EvidencePolicy
         return true;
     };
     if !is_cjk(*character) && !character.is_ascii_alphanumeric() {
+        return true;
+    }
+    if chars[index..].starts_with(&['哪', '一', '条']) || chars[index..].starts_with(&['哪', '条'])
+    {
         return true;
     }
     let tail: String = chars
@@ -3321,6 +3366,59 @@ mod tests {
                 "{query}"
             );
         }
+    }
+
+    #[test]
+    fn interrogative_article_keeps_real_references_bound_to_the_same_hit() {
+        let policy = EvidencePolicy::compiled_default();
+        assert_eq!(
+            explicit_legal_title_mentions("征求同级人民政府科技主管部门的意见？", policy),
+            Vec::<String>::new()
+        );
+        assert!(
+            explicit_legal_title_mentions("《人民政府关于征求意见的意见》", policy)
+                .iter()
+                .any(|title| title == "人民政府关于征求意见的意见")
+        );
+        assert!(
+            explicit_legal_title_mentions("星港基本法里哪一条", policy)
+                .iter()
+                .any(|title| title == "星港基本法")
+        );
+        assert_eq!(query_article_key("器材管理法里哪一条"), None);
+        assert_eq!(
+            query_article_key("哪一条引用器材管理法第一条").as_deref(),
+            Some("1")
+        );
+        assert_eq!(
+            query_article_key("器材管理法第十条之二与哪一条有关").as_deref(),
+            Some("10-2")
+        );
+        let mut hit = evidence_hit(false, None, Some(1), Some(0.96));
+        hit.document_title = "器材管理法".into();
+        hit.title = "第六条".into();
+        hit.excerpt = "巡查员应当签收零件。".into();
+        assert!(matches_claim_reference(
+            "器材管理法哪一条规定巡查员签收零件",
+            &hit,
+            policy
+        ));
+        assert!(!matches_claim_reference(
+            "假想管理法哪一条规定巡查员签收零件",
+            &hit,
+            policy
+        ));
+        assert!(!matches_claim_reference(
+            "器材管理法第一条规定巡查员签收零件",
+            &hit,
+            policy
+        ));
+        let mut first = hit.clone();
+        first.title = "第一条".into();
+        first.excerpt = "采购员应当签收零件。".into();
+        let query = "器材管理法第一条规定巡查员签收零件吗？";
+        let decision = assess_evidence_with_anchor(&[hit, first], Some(0.605), Some(0.96), query);
+        assert_eq!(decision.reason, EvidenceReason::UnverifiedComplexClaim);
     }
 
     #[test]

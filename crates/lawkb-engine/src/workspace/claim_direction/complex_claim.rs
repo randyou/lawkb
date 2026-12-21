@@ -2,9 +2,11 @@
 
 use super::{Direction, SearchHit, body_lines, modals, parse, proposition};
 use crate::EvidencePolicy;
+mod paraphrase;
 
 const SOURCE_QUESTIONS: &[&str] = &[
     "哪一条",
+    "哪里",
     "哪条",
     "哪一款",
     "哪个条款",
@@ -55,29 +57,55 @@ const QUALIFIERS: &[&str] = &[
 
 struct Request<'a> {
     body: &'a str,
+    context: &'a str,
     direction: Option<Direction>,
 }
 
 fn source_request(query: &str) -> Option<Request<'_>> {
     let query = query.trim().trim_end_matches(['?', '？', '。', '！']);
-    let (_, tail) = SOURCE_QUESTIONS
+
+    let (lead, tail) = SOURCE_QUESTIONS
         .iter()
         .filter_map(|marker| query.split_once(marker))
-        .min_by_key(|(lead, _)| lead.len())?;
+        .min_by_key(|(lead, _)| lead.len())
+        .or_else(|| {
+            let (lead, tail) = query.split_once("条规定")?;
+            let (_, number) = lead.rsplit_once('第')?;
+            (!number.is_empty() && number.chars().all(super::super::is_article_numeral_char))
+                .then_some((lead, &query[query.len() - tail.len() - "规定".len()..]))
+        })?;
     let tail = tail.trim_start();
-    let (verb, direction) = SOURCE_VERBS
-        .iter()
-        .find(|(verb, _)| tail.starts_with(verb))?;
-    let body = tail[verb.len()..]
-        .trim()
-        .trim_start_matches(['：', ':'])
-        .trim_end_matches('吗');
+    let (body, context, direction) = if tail.is_empty() {
+        // The sought rule can precede the title and question, e.g. “查…的规定，…是哪条”.
+        let (before, _) = lead.rsplit_once("的规定")?;
+        let (context, clause) = before.rsplit_once('。').unwrap_or(("", before));
+        let body = ["要查", "想查", "查询", "查一下"]
+            .iter()
+            .find_map(|word| clause.strip_prefix(word))
+            .unwrap_or(clause);
+        (body, context, None)
+    } else {
+        let (verb, direction) = SOURCE_VERBS
+            .iter()
+            .find(|(verb, _)| tail.starts_with(verb))?;
+        let rest = tail[verb.len()..]
+            .trim()
+            .trim_start_matches(['：', ':', '，', ','])
+            .trim_end_matches('吗');
+        let (body, context) = rest.split_once(['？', '?']).unwrap_or((rest, lead));
+        let body = ["在下述情况下，", "在下列情况下，", "在以下情形下，"]
+            .iter()
+            .find_map(|frame| body.strip_prefix(frame))
+            .unwrap_or(body);
+        (body, context, *direction)
+    };
     if body.is_empty() || (direction.is_none() && OPEN.iter().any(|word| body.contains(word))) {
         return None;
     }
     Some(Request {
         body,
-        direction: *direction,
+        context,
+        direction,
     })
 }
 
@@ -144,6 +172,9 @@ fn direct_support(request: &Request<'_>, excerpt: &str, policy: &EvidencePolicy)
         }
         let statement = strip_article_label(raw.trim_end_matches(SENTENCE_ENDS));
         let evidence_modals = modals(statement, lex);
+        if paraphrase::supported(request, statement, lex) {
+            return true;
+        }
         if let Some(direction) = request.direction {
             if evidence_modals.len() != 1 || evidence_modals[0].0 != direction {
                 continue;
@@ -185,8 +216,10 @@ pub(super) fn support(query: &str, hits: &[SearchHit], policy: &EvidencePolicy) 
         || body.contains(['，', ',', '；', ';'])
         || proposition(query, &markers, true).is_none();
     complex.then(|| {
-        hits.iter()
-            .any(|hit| direct_support(&request, &hit.excerpt, policy))
+        hits.iter().any(|hit| {
+            super::super::matches_claim_reference(query, hit, policy)
+                && direct_support(&request, &hit.excerpt, policy)
+        })
     })
 }
 
@@ -218,5 +251,104 @@ mod tests {
         assert!(source_request("器材管理办法第九条").is_none());
         assert!(source_request("能告诉我哪一条要求维修员提交材料吗？").is_some());
         assert!(source_request("哪一条规定维修员代替采购员签收货物").is_some());
+    }
+    #[test]
+    fn compares_temporal_limits_and_counts_before_allowing_paraphrases() {
+        let policy = EvidencePolicy::compiled_default();
+        let excerpt = "值守员取得两名组长的书面同意后，方可领取复印件。";
+        for (query, expected) in [
+            ("哪条规定值守员得到两名组长书面同意后可以领取复印件", true),
+            ("哪条规定值守员得到一名组长书面同意后可以领取复印件", false),
+            ("哪条规定值守员得到两名组长书面同意前可以领取复印件", false),
+            ("哪条规定值守员得到两名组长口头同意后可以领取复印件", false),
+            ("哪条规定值守员可以领取复印件", false),
+        ] {
+            assert_eq!(
+                direct_support(&source_request(query).unwrap(), excerpt, policy),
+                expected,
+                "{query}"
+            );
+        }
+    }
+
+    #[test]
+    fn role_shorthand_preserves_action_and_state_within_one_statement() {
+        let excerpt = "负责装配的夜间巡查员可以回收尚未封装的纸袋。负责装配的夜间检验员可以登记尚未封装的纸袋。";
+        let policy = EvidencePolicy::compiled_default();
+        for (query, expected) in [
+            ("哪里允许夜间巡查员回收还没有封装的纸袋", true),
+            ("哪里允许夜间检验员回收还没有封装的纸袋", false),
+            ("哪里允许夜间巡查员回收已经封装的纸袋", false),
+            ("哪里要求夜间巡查员回收还没有封装的纸袋", false),
+        ] {
+            assert_eq!(
+                direct_support(&source_request(query).unwrap(), excerpt, policy),
+                expected,
+                "{query}"
+            );
+        }
+    }
+
+    #[test]
+    fn postfix_query_preserves_conjunctive_conditions_and_actor() {
+        let excerpt = "设备已停机且锁定的，维护组应当提交清单，保管回执。";
+        let policy = EvidencePolicy::compiled_default();
+        for (query, expected) in [
+            (
+                "设备已停机且锁定。要查维护组提交清单，并保管回执的规定，具体是哪一条",
+                true,
+            ),
+            (
+                "设备已停机。要查维护组提交清单，并保管回执的规定，具体是哪一条",
+                false,
+            ),
+            (
+                "设备已停机且锁定。要查采购组提交清单，并保管回执的规定，具体是哪一条",
+                false,
+            ),
+            (
+                "设备已停机且锁定。要查维护组提交清单，并销毁回执的规定，具体是哪一条",
+                false,
+            ),
+        ] {
+            assert_eq!(
+                direct_support(&source_request(query).unwrap(), excerpt, policy),
+                expected,
+                "{query}"
+            );
+        }
+    }
+
+    #[test]
+    fn rejects_negated_context_ambiguous_roles_and_trailing_prerequisites() {
+        let policy = EvidencePolicy::compiled_default();
+        for (query, excerpt) in [
+            (
+                "未取得主管批准。要查维护组提交清单的规定，具体是哪一条",
+                "取得主管批准的，维护组应当提交清单。",
+            ),
+            ("哪里允许巡查员领取钥匙", "负责甲区的巡查员可以领取钥匙。"),
+            (
+                "哪里允许夜班巡查员领取钥匙",
+                "负责东区巡检的夜班巡查员可以领取钥匙。",
+            ),
+            (
+                "哪里要求值守员提交清单",
+                "值守员应当提交清单，以收到通知为前提。",
+            ),
+            (
+                "哪里允许巡查员领取钥匙",
+                "负责甲区的巡查员可以领取钥匙。负责乙区的巡查员不得领取钥匙。",
+            ),
+            (
+                "哪里要求检查员提交清单",
+                "检查员应当提交清单，限于收到通知之后。",
+            ),
+        ] {
+            assert!(
+                !direct_support(&source_request(query).unwrap(), excerpt, policy),
+                "{query}"
+            );
+        }
     }
 }
