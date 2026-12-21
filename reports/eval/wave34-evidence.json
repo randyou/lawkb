@@ -1,0 +1,2253 @@
+{
+  "commit": "debe458f5d4495c702fa36e1ef09193b91223317",
+  "cli_sha256": "ac41295bdccc8eaa5cd9394c420daea4806a686b9e7a73d4e48c7b7c89fa6b71",
+  "model_fingerprint": "BAAI/bge-small-zh-v1.5@1.0.0-qdrant-46fbe35f:fastembed-8.0.0-ort-dynamic-cpu:aa8a96c766c6:512",
+  "group_fields": [
+    "total",
+    "evidence_status_correct",
+    "target_rank_1",
+    "target_rank_top_5"
+  ],
+  "results": {
+    "five": {
+      "kind": "regression",
+      "query_sha256": "169ac091b2620240da1efbf8fd5089a725bdbf1e34cfaabe6b25ac1c570a4acd",
+      "groups": {
+        "number_normalization": [
+          3,
+          3,
+          3,
+          3
+        ],
+        "colloquial": [
+          7,
+          7,
+          7,
+          7
+        ],
+        "exact_article": [
+          2,
+          2,
+          2,
+          2
+        ],
+        "no_answer": [
+          4,
+          4,
+          0,
+          0
+        ]
+      },
+      "cases": [
+        {
+          "id": "q-acc-consumer-art55-arabic",
+          "expected": "sufficient",
+          "actual": "sufficient",
+          "target_rank": 1,
+          "wave33_actual": "sufficient",
+          "wave33_target_rank": 1
+        },
+        {
+          "id": "q-acc-consumer-return-seven-days",
+          "expected": "sufficient",
+          "actual": "sufficient",
+          "target_rank": 1,
+          "wave33_actual": "sufficient",
+          "wave33_target_rank": 1
+        },
+        {
+          "id": "q-acc-consumer-fraud-triple",
+          "expected": "sufficient",
+          "actual": "sufficient",
+          "target_rank": 1,
+          "wave33_actual": "sufficient",
+          "wave33_target_rank": 1
+        },
+        {
+          "id": "q-acc-ecommerce-platform-liability",
+          "expected": "sufficient",
+          "actual": "sufficient",
+          "target_rank": 1,
+          "wave33_actual": "sufficient",
+          "wave33_target_rank": 1
+        },
+        {
+          "id": "q-acc-ecommerce-personalized-option",
+          "expected": "sufficient",
+          "actual": "sufficient",
+          "target_rank": 1,
+          "wave33_actual": "sufficient",
+          "wave33_target_rank": 1
+        },
+        {
+          "id": "q-acc-ecommerce-order-formation",
+          "expected": "sufficient",
+          "actual": "sufficient",
+          "target_rank": 1,
+          "wave33_actual": "sufficient",
+          "wave33_target_rank": 1
+        },
+        {
+          "id": "q-acc-data-classification",
+          "expected": "sufficient",
+          "actual": "sufficient",
+          "target_rank": 1,
+          "wave33_actual": "sufficient",
+          "wave33_target_rank": 1
+        },
+        {
+          "id": "q-acc-data-foreign-request-arabic",
+          "expected": "sufficient",
+          "actual": "sufficient",
+          "target_rank": 1,
+          "wave33_actual": "sufficient",
+          "wave33_target_rank": 1
+        },
+        {
+          "id": "q-acc-copyright-unpublished",
+          "expected": "sufficient",
+          "actual": "sufficient",
+          "target_rank": 1,
+          "wave33_actual": "sufficient",
+          "wave33_target_rank": 1
+        },
+        {
+          "id": "q-acc-copyright-punitive",
+          "expected": "sufficient",
+          "actual": "sufficient",
+          "target_rank": 1,
+          "wave33_actual": "sufficient",
+          "wave33_target_rank": 1
+        },
+        {
+          "id": "q-acc-penalty-first-offense",
+          "expected": "sufficient",
+          "actual": "sufficient",
+          "target_rank": 1,
+          "wave33_actual": "sufficient",
+          "wave33_target_rank": 1
+        },
+        {
+          "id": "q-acc-penalty-limitation-arabic",
+          "expected": "sufficient",
+          "actual": "sufficient",
+          "target_rank": 1,
+          "wave33_actual": "sufficient",
+          "wave33_target_rank": 1
+        },
+        {
+          "id": "q-acc-no-answer-mars-noise",
+          "expected": "insufficient",
+          "actual": "insufficient",
+          "target_rank": null,
+          "wave33_actual": "insufficient",
+          "wave33_target_rank": null
+        },
+        {
+          "id": "q-acc-no-answer-california-registry",
+          "expected": "insufficient",
+          "actual": "insufficient",
+          "target_rank": null,
+          "wave33_actual": "insufficient",
+          "wave33_target_rank": null
+        },
+        {
+          "id": "q-acc-no-answer-space-tax",
+          "expected": "insufficient",
+          "actual": "insufficient",
+          "target_rank": null,
+          "wave33_actual": "insufficient",
+          "wave33_target_rank": null
+        },
+        {
+          "id": "q-acc-no-answer-moon-commute",
+          "expected": "insufficient",
+          "actual": "insufficient",
+          "target_rank": null,
+          "wave33_actual": "insufficient",
+          "wave33_target_rank": null
+        }
+      ]
+    },
+    "rc1": {
+      "kind": "regression",
+      "query_sha256": "5ba09f44f45bd307f5fc6c12d980aa82300504e61cfdc60410182597ee39f7eb",
+      "groups": {
+        "exact_article": [
+          15,
+          15,
+          15,
+          15
+        ],
+        "colloquial": [
+          15,
+          15,
+          14,
+          15
+        ],
+        "no_answer": [
+          15,
+          15,
+          0,
+          0
+        ]
+      },
+      "cases": [
+        {
+          "id": "q-rc1-01-0",
+          "expected": "sufficient",
+          "actual": "sufficient",
+          "target_rank": 1,
+          "wave33_actual": "sufficient",
+          "wave33_target_rank": 1
+        },
+        {
+          "id": "q-rc1-01-1",
+          "expected": "sufficient",
+          "actual": "sufficient",
+          "target_rank": 1,
+          "wave33_actual": "sufficient",
+          "wave33_target_rank": 1
+        },
+        {
+          "id": "q-rc1-01-2",
+          "expected": "insufficient",
+          "actual": "insufficient",
+          "target_rank": null,
+          "wave33_actual": "insufficient",
+          "wave33_target_rank": null
+        },
+        {
+          "id": "q-rc1-02-0",
+          "expected": "sufficient",
+          "actual": "sufficient",
+          "target_rank": 1,
+          "wave33_actual": "sufficient",
+          "wave33_target_rank": 1
+        },
+        {
+          "id": "q-rc1-02-1",
+          "expected": "sufficient",
+          "actual": "sufficient",
+          "target_rank": 1,
+          "wave33_actual": "sufficient",
+          "wave33_target_rank": 1
+        },
+        {
+          "id": "q-rc1-02-2",
+          "expected": "insufficient",
+          "actual": "insufficient",
+          "target_rank": null,
+          "wave33_actual": "insufficient",
+          "wave33_target_rank": null
+        },
+        {
+          "id": "q-rc1-03-0",
+          "expected": "sufficient",
+          "actual": "sufficient",
+          "target_rank": 1,
+          "wave33_actual": "sufficient",
+          "wave33_target_rank": 1
+        },
+        {
+          "id": "q-rc1-03-1",
+          "expected": "sufficient",
+          "actual": "sufficient",
+          "target_rank": 1,
+          "wave33_actual": "sufficient",
+          "wave33_target_rank": 1
+        },
+        {
+          "id": "q-rc1-03-2",
+          "expected": "insufficient",
+          "actual": "insufficient",
+          "target_rank": null,
+          "wave33_actual": "insufficient",
+          "wave33_target_rank": null
+        },
+        {
+          "id": "q-rc1-04-0",
+          "expected": "sufficient",
+          "actual": "sufficient",
+          "target_rank": 1,
+          "wave33_actual": "sufficient",
+          "wave33_target_rank": 1
+        },
+        {
+          "id": "q-rc1-04-1",
+          "expected": "sufficient",
+          "actual": "sufficient",
+          "target_rank": 1,
+          "wave33_actual": "sufficient",
+          "wave33_target_rank": 1
+        },
+        {
+          "id": "q-rc1-04-2",
+          "expected": "insufficient",
+          "actual": "insufficient",
+          "target_rank": null,
+          "wave33_actual": "insufficient",
+          "wave33_target_rank": null
+        },
+        {
+          "id": "q-rc1-05-0",
+          "expected": "sufficient",
+          "actual": "sufficient",
+          "target_rank": 1,
+          "wave33_actual": "sufficient",
+          "wave33_target_rank": 1
+        },
+        {
+          "id": "q-rc1-05-1",
+          "expected": "sufficient",
+          "actual": "sufficient",
+          "target_rank": 1,
+          "wave33_actual": "sufficient",
+          "wave33_target_rank": 1
+        },
+        {
+          "id": "q-rc1-05-2",
+          "expected": "insufficient",
+          "actual": "insufficient",
+          "target_rank": null,
+          "wave33_actual": "insufficient",
+          "wave33_target_rank": null
+        },
+        {
+          "id": "q-rc1-06-0",
+          "expected": "sufficient",
+          "actual": "sufficient",
+          "target_rank": 1,
+          "wave33_actual": "sufficient",
+          "wave33_target_rank": 1
+        },
+        {
+          "id": "q-rc1-06-1",
+          "expected": "sufficient",
+          "actual": "sufficient",
+          "target_rank": 1,
+          "wave33_actual": "sufficient",
+          "wave33_target_rank": 1
+        },
+        {
+          "id": "q-rc1-06-2",
+          "expected": "insufficient",
+          "actual": "insufficient",
+          "target_rank": null,
+          "wave33_actual": "insufficient",
+          "wave33_target_rank": null
+        },
+        {
+          "id": "q-rc1-07-0",
+          "expected": "sufficient",
+          "actual": "sufficient",
+          "target_rank": 1,
+          "wave33_actual": "sufficient",
+          "wave33_target_rank": 1
+        },
+        {
+          "id": "q-rc1-07-1",
+          "expected": "sufficient",
+          "actual": "sufficient",
+          "target_rank": 1,
+          "wave33_actual": "sufficient",
+          "wave33_target_rank": 1
+        },
+        {
+          "id": "q-rc1-07-2",
+          "expected": "insufficient",
+          "actual": "insufficient",
+          "target_rank": null,
+          "wave33_actual": "insufficient",
+          "wave33_target_rank": null
+        },
+        {
+          "id": "q-rc1-08-0",
+          "expected": "sufficient",
+          "actual": "sufficient",
+          "target_rank": 1,
+          "wave33_actual": "sufficient",
+          "wave33_target_rank": 1
+        },
+        {
+          "id": "q-rc1-08-1",
+          "expected": "sufficient",
+          "actual": "sufficient",
+          "target_rank": 1,
+          "wave33_actual": "sufficient",
+          "wave33_target_rank": 1
+        },
+        {
+          "id": "q-rc1-08-2",
+          "expected": "insufficient",
+          "actual": "insufficient",
+          "target_rank": null,
+          "wave33_actual": "insufficient",
+          "wave33_target_rank": null
+        },
+        {
+          "id": "q-rc1-09-0",
+          "expected": "sufficient",
+          "actual": "sufficient",
+          "target_rank": 1,
+          "wave33_actual": "sufficient",
+          "wave33_target_rank": 1
+        },
+        {
+          "id": "q-rc1-09-1",
+          "expected": "sufficient",
+          "actual": "sufficient",
+          "target_rank": 1,
+          "wave33_actual": "sufficient",
+          "wave33_target_rank": 1
+        },
+        {
+          "id": "q-rc1-09-2",
+          "expected": "insufficient",
+          "actual": "insufficient",
+          "target_rank": null,
+          "wave33_actual": "insufficient",
+          "wave33_target_rank": null
+        },
+        {
+          "id": "q-rc1-10-0",
+          "expected": "sufficient",
+          "actual": "sufficient",
+          "target_rank": 1,
+          "wave33_actual": "sufficient",
+          "wave33_target_rank": 1
+        },
+        {
+          "id": "q-rc1-10-1",
+          "expected": "sufficient",
+          "actual": "sufficient",
+          "target_rank": 1,
+          "wave33_actual": "sufficient",
+          "wave33_target_rank": 1
+        },
+        {
+          "id": "q-rc1-10-2",
+          "expected": "insufficient",
+          "actual": "insufficient",
+          "target_rank": null,
+          "wave33_actual": "insufficient",
+          "wave33_target_rank": null
+        },
+        {
+          "id": "q-rc1-11-0",
+          "expected": "sufficient",
+          "actual": "sufficient",
+          "target_rank": 1,
+          "wave33_actual": "sufficient",
+          "wave33_target_rank": 1
+        },
+        {
+          "id": "q-rc1-11-1",
+          "expected": "sufficient",
+          "actual": "sufficient",
+          "target_rank": 1,
+          "wave33_actual": "sufficient",
+          "wave33_target_rank": 1
+        },
+        {
+          "id": "q-rc1-11-2",
+          "expected": "insufficient",
+          "actual": "insufficient",
+          "target_rank": null,
+          "wave33_actual": "insufficient",
+          "wave33_target_rank": null
+        },
+        {
+          "id": "q-rc1-12-0",
+          "expected": "sufficient",
+          "actual": "sufficient",
+          "target_rank": 1,
+          "wave33_actual": "sufficient",
+          "wave33_target_rank": 1
+        },
+        {
+          "id": "q-rc1-12-1",
+          "expected": "sufficient",
+          "actual": "sufficient",
+          "target_rank": 1,
+          "wave33_actual": "sufficient",
+          "wave33_target_rank": 1
+        },
+        {
+          "id": "q-rc1-12-2",
+          "expected": "insufficient",
+          "actual": "insufficient",
+          "target_rank": null,
+          "wave33_actual": "insufficient",
+          "wave33_target_rank": null
+        },
+        {
+          "id": "q-rc1-13-0",
+          "expected": "sufficient",
+          "actual": "sufficient",
+          "target_rank": 1,
+          "wave33_actual": "sufficient",
+          "wave33_target_rank": 1
+        },
+        {
+          "id": "q-rc1-13-1",
+          "expected": "sufficient",
+          "actual": "sufficient",
+          "target_rank": 2,
+          "wave33_actual": "sufficient",
+          "wave33_target_rank": 2
+        },
+        {
+          "id": "q-rc1-13-2",
+          "expected": "insufficient",
+          "actual": "insufficient",
+          "target_rank": null,
+          "wave33_actual": "insufficient",
+          "wave33_target_rank": null
+        },
+        {
+          "id": "q-rc1-14-0",
+          "expected": "sufficient",
+          "actual": "sufficient",
+          "target_rank": 1,
+          "wave33_actual": "sufficient",
+          "wave33_target_rank": 1
+        },
+        {
+          "id": "q-rc1-14-1",
+          "expected": "sufficient",
+          "actual": "sufficient",
+          "target_rank": 1,
+          "wave33_actual": "sufficient",
+          "wave33_target_rank": 1
+        },
+        {
+          "id": "q-rc1-14-2",
+          "expected": "insufficient",
+          "actual": "insufficient",
+          "target_rank": null,
+          "wave33_actual": "insufficient",
+          "wave33_target_rank": null
+        },
+        {
+          "id": "q-rc1-15-0",
+          "expected": "sufficient",
+          "actual": "sufficient",
+          "target_rank": 1,
+          "wave33_actual": "sufficient",
+          "wave33_target_rank": 1
+        },
+        {
+          "id": "q-rc1-15-1",
+          "expected": "sufficient",
+          "actual": "sufficient",
+          "target_rank": 1,
+          "wave33_actual": "sufficient",
+          "wave33_target_rank": 1
+        },
+        {
+          "id": "q-rc1-15-2",
+          "expected": "insufficient",
+          "actual": "insufficient",
+          "target_rank": null,
+          "wave33_actual": "insufficient",
+          "wave33_target_rank": null
+        }
+      ]
+    },
+    "wave31": {
+      "kind": "regression",
+      "query_sha256": "7e991d9f69effb79d8dba4f4d3b2fae6100727c19b76742015c81d403e0e00b1",
+      "groups": {
+        "colloquial": [
+          32,
+          32,
+          28,
+          32
+        ],
+        "no_answer": [
+          16,
+          16,
+          0,
+          0
+        ]
+      },
+      "cases": [
+        {
+          "id": "q-w31-001",
+          "expected": "sufficient",
+          "actual": "sufficient",
+          "target_rank": 1,
+          "wave33_actual": "sufficient",
+          "wave33_target_rank": 1
+        },
+        {
+          "id": "q-w31-002",
+          "expected": "insufficient",
+          "actual": "insufficient",
+          "target_rank": null,
+          "wave33_actual": "insufficient",
+          "wave33_target_rank": null
+        },
+        {
+          "id": "q-w31-003",
+          "expected": "insufficient",
+          "actual": "insufficient",
+          "target_rank": null,
+          "wave33_actual": "insufficient",
+          "wave33_target_rank": null
+        },
+        {
+          "id": "q-w31-004",
+          "expected": "sufficient",
+          "actual": "sufficient",
+          "target_rank": 2,
+          "wave33_actual": "sufficient",
+          "wave33_target_rank": 2
+        },
+        {
+          "id": "q-w31-005",
+          "expected": "insufficient",
+          "actual": "insufficient",
+          "target_rank": null,
+          "wave33_actual": "insufficient",
+          "wave33_target_rank": null
+        },
+        {
+          "id": "q-w31-006",
+          "expected": "sufficient",
+          "actual": "sufficient",
+          "target_rank": 2,
+          "wave33_actual": "sufficient",
+          "wave33_target_rank": 2
+        },
+        {
+          "id": "q-w31-007",
+          "expected": "sufficient",
+          "actual": "sufficient",
+          "target_rank": 1,
+          "wave33_actual": "sufficient",
+          "wave33_target_rank": 1
+        },
+        {
+          "id": "q-w31-008",
+          "expected": "insufficient",
+          "actual": "insufficient",
+          "target_rank": null,
+          "wave33_actual": "insufficient",
+          "wave33_target_rank": null
+        },
+        {
+          "id": "q-w31-009",
+          "expected": "sufficient",
+          "actual": "sufficient",
+          "target_rank": 1,
+          "wave33_actual": "sufficient",
+          "wave33_target_rank": 1
+        },
+        {
+          "id": "q-w31-010",
+          "expected": "insufficient",
+          "actual": "insufficient",
+          "target_rank": null,
+          "wave33_actual": "insufficient",
+          "wave33_target_rank": null
+        },
+        {
+          "id": "q-w31-011",
+          "expected": "sufficient",
+          "actual": "sufficient",
+          "target_rank": 1,
+          "wave33_actual": "sufficient",
+          "wave33_target_rank": 1
+        },
+        {
+          "id": "q-w31-012",
+          "expected": "sufficient",
+          "actual": "sufficient",
+          "target_rank": 1,
+          "wave33_actual": "sufficient",
+          "wave33_target_rank": 1
+        },
+        {
+          "id": "q-w31-013",
+          "expected": "sufficient",
+          "actual": "sufficient",
+          "target_rank": 1,
+          "wave33_actual": "sufficient",
+          "wave33_target_rank": 1
+        },
+        {
+          "id": "q-w31-014",
+          "expected": "sufficient",
+          "actual": "sufficient",
+          "target_rank": 1,
+          "wave33_actual": "sufficient",
+          "wave33_target_rank": 1
+        },
+        {
+          "id": "q-w31-015",
+          "expected": "sufficient",
+          "actual": "sufficient",
+          "target_rank": 1,
+          "wave33_actual": "sufficient",
+          "wave33_target_rank": 1
+        },
+        {
+          "id": "q-w31-016",
+          "expected": "sufficient",
+          "actual": "sufficient",
+          "target_rank": 1,
+          "wave33_actual": "sufficient",
+          "wave33_target_rank": 1
+        },
+        {
+          "id": "q-w31-017",
+          "expected": "sufficient",
+          "actual": "sufficient",
+          "target_rank": 1,
+          "wave33_actual": "sufficient",
+          "wave33_target_rank": 1
+        },
+        {
+          "id": "q-w31-018",
+          "expected": "sufficient",
+          "actual": "sufficient",
+          "target_rank": 1,
+          "wave33_actual": "sufficient",
+          "wave33_target_rank": 1
+        },
+        {
+          "id": "q-w31-019",
+          "expected": "sufficient",
+          "actual": "sufficient",
+          "target_rank": 1,
+          "wave33_actual": "sufficient",
+          "wave33_target_rank": 1
+        },
+        {
+          "id": "q-w31-020",
+          "expected": "sufficient",
+          "actual": "sufficient",
+          "target_rank": 1,
+          "wave33_actual": "sufficient",
+          "wave33_target_rank": 1
+        },
+        {
+          "id": "q-w31-021",
+          "expected": "insufficient",
+          "actual": "insufficient",
+          "target_rank": null,
+          "wave33_actual": "insufficient",
+          "wave33_target_rank": null
+        },
+        {
+          "id": "q-w31-022",
+          "expected": "sufficient",
+          "actual": "sufficient",
+          "target_rank": 1,
+          "wave33_actual": "sufficient",
+          "wave33_target_rank": 1
+        },
+        {
+          "id": "q-w31-023",
+          "expected": "sufficient",
+          "actual": "sufficient",
+          "target_rank": 4,
+          "wave33_actual": "sufficient",
+          "wave33_target_rank": 4
+        },
+        {
+          "id": "q-w31-024",
+          "expected": "insufficient",
+          "actual": "insufficient",
+          "target_rank": null,
+          "wave33_actual": "insufficient",
+          "wave33_target_rank": null
+        },
+        {
+          "id": "q-w31-025",
+          "expected": "sufficient",
+          "actual": "sufficient",
+          "target_rank": 1,
+          "wave33_actual": "sufficient",
+          "wave33_target_rank": 1
+        },
+        {
+          "id": "q-w31-026",
+          "expected": "insufficient",
+          "actual": "insufficient",
+          "target_rank": null,
+          "wave33_actual": "insufficient",
+          "wave33_target_rank": null
+        },
+        {
+          "id": "q-w31-027",
+          "expected": "insufficient",
+          "actual": "insufficient",
+          "target_rank": null,
+          "wave33_actual": "insufficient",
+          "wave33_target_rank": null
+        },
+        {
+          "id": "q-w31-028",
+          "expected": "insufficient",
+          "actual": "insufficient",
+          "target_rank": null,
+          "wave33_actual": "insufficient",
+          "wave33_target_rank": null
+        },
+        {
+          "id": "q-w31-029",
+          "expected": "sufficient",
+          "actual": "sufficient",
+          "target_rank": 1,
+          "wave33_actual": "sufficient",
+          "wave33_target_rank": 1
+        },
+        {
+          "id": "q-w31-030",
+          "expected": "sufficient",
+          "actual": "sufficient",
+          "target_rank": 1,
+          "wave33_actual": "sufficient",
+          "wave33_target_rank": 1
+        },
+        {
+          "id": "q-w31-031",
+          "expected": "sufficient",
+          "actual": "sufficient",
+          "target_rank": 1,
+          "wave33_actual": "sufficient",
+          "wave33_target_rank": 1
+        },
+        {
+          "id": "q-w31-032",
+          "expected": "insufficient",
+          "actual": "insufficient",
+          "target_rank": null,
+          "wave33_actual": "insufficient",
+          "wave33_target_rank": null
+        },
+        {
+          "id": "q-w31-033",
+          "expected": "sufficient",
+          "actual": "sufficient",
+          "target_rank": 1,
+          "wave33_actual": "sufficient",
+          "wave33_target_rank": 1
+        },
+        {
+          "id": "q-w31-034",
+          "expected": "sufficient",
+          "actual": "sufficient",
+          "target_rank": 1,
+          "wave33_actual": "sufficient",
+          "wave33_target_rank": 1
+        },
+        {
+          "id": "q-w31-035",
+          "expected": "insufficient",
+          "actual": "insufficient",
+          "target_rank": null,
+          "wave33_actual": "insufficient",
+          "wave33_target_rank": null
+        },
+        {
+          "id": "q-w31-036",
+          "expected": "sufficient",
+          "actual": "sufficient",
+          "target_rank": 1,
+          "wave33_actual": "sufficient",
+          "wave33_target_rank": 1
+        },
+        {
+          "id": "q-w31-037",
+          "expected": "sufficient",
+          "actual": "sufficient",
+          "target_rank": 1,
+          "wave33_actual": "sufficient",
+          "wave33_target_rank": 1
+        },
+        {
+          "id": "q-w31-038",
+          "expected": "sufficient",
+          "actual": "sufficient",
+          "target_rank": 1,
+          "wave33_actual": "sufficient",
+          "wave33_target_rank": 1
+        },
+        {
+          "id": "q-w31-039",
+          "expected": "sufficient",
+          "actual": "sufficient",
+          "target_rank": 1,
+          "wave33_actual": "sufficient",
+          "wave33_target_rank": 1
+        },
+        {
+          "id": "q-w31-040",
+          "expected": "sufficient",
+          "actual": "sufficient",
+          "target_rank": 1,
+          "wave33_actual": "sufficient",
+          "wave33_target_rank": 1
+        },
+        {
+          "id": "q-w31-041",
+          "expected": "sufficient",
+          "actual": "sufficient",
+          "target_rank": 1,
+          "wave33_actual": "sufficient",
+          "wave33_target_rank": 1
+        },
+        {
+          "id": "q-w31-042",
+          "expected": "sufficient",
+          "actual": "sufficient",
+          "target_rank": 1,
+          "wave33_actual": "sufficient",
+          "wave33_target_rank": 1
+        },
+        {
+          "id": "q-w31-043",
+          "expected": "insufficient",
+          "actual": "insufficient",
+          "target_rank": null,
+          "wave33_actual": "insufficient",
+          "wave33_target_rank": null
+        },
+        {
+          "id": "q-w31-044",
+          "expected": "sufficient",
+          "actual": "sufficient",
+          "target_rank": 1,
+          "wave33_actual": "sufficient",
+          "wave33_target_rank": 1
+        },
+        {
+          "id": "q-w31-045",
+          "expected": "insufficient",
+          "actual": "insufficient",
+          "target_rank": null,
+          "wave33_actual": "insufficient",
+          "wave33_target_rank": null
+        },
+        {
+          "id": "q-w31-046",
+          "expected": "sufficient",
+          "actual": "sufficient",
+          "target_rank": 2,
+          "wave33_actual": "sufficient",
+          "wave33_target_rank": 2
+        },
+        {
+          "id": "q-w31-047",
+          "expected": "insufficient",
+          "actual": "insufficient",
+          "target_rank": null,
+          "wave33_actual": "insufficient",
+          "wave33_target_rank": null
+        },
+        {
+          "id": "q-w31-048",
+          "expected": "insufficient",
+          "actual": "insufficient",
+          "target_rank": null,
+          "wave33_actual": "insufficient",
+          "wave33_target_rank": null
+        }
+      ]
+    },
+    "wave33": {
+      "kind": "regression",
+      "query_sha256": "6b6e0b3fcb0310070b6f7834947f158e9918395f20d3d1a70dd8b7694d7a037d",
+      "groups": {
+        "unsupported_subject": [
+          8,
+          8,
+          0,
+          0
+        ],
+        "supported_claim": [
+          8,
+          1,
+          8,
+          8
+        ],
+        "unsupported_action": [
+          8,
+          8,
+          0,
+          0
+        ],
+        "open_question": [
+          8,
+          8,
+          8,
+          8
+        ]
+      },
+      "cases": [
+        {
+          "id": "q-w33-001",
+          "expected": "insufficient",
+          "actual": "insufficient",
+          "target_rank": null,
+          "wave33_actual": "sufficient",
+          "wave33_target_rank": null
+        },
+        {
+          "id": "q-w33-002",
+          "expected": "sufficient",
+          "actual": "insufficient",
+          "target_rank": 1,
+          "wave33_actual": "sufficient",
+          "wave33_target_rank": 1
+        },
+        {
+          "id": "q-w33-003",
+          "expected": "sufficient",
+          "actual": "insufficient",
+          "target_rank": 1,
+          "wave33_actual": "sufficient",
+          "wave33_target_rank": 1
+        },
+        {
+          "id": "q-w33-004",
+          "expected": "sufficient",
+          "actual": "insufficient",
+          "target_rank": 1,
+          "wave33_actual": "sufficient",
+          "wave33_target_rank": 1
+        },
+        {
+          "id": "q-w33-005",
+          "expected": "insufficient",
+          "actual": "insufficient",
+          "target_rank": null,
+          "wave33_actual": "sufficient",
+          "wave33_target_rank": null
+        },
+        {
+          "id": "q-w33-006",
+          "expected": "sufficient",
+          "actual": "sufficient",
+          "target_rank": 1,
+          "wave33_actual": "sufficient",
+          "wave33_target_rank": 1
+        },
+        {
+          "id": "q-w33-007",
+          "expected": "insufficient",
+          "actual": "insufficient",
+          "target_rank": null,
+          "wave33_actual": "sufficient",
+          "wave33_target_rank": null
+        },
+        {
+          "id": "q-w33-008",
+          "expected": "sufficient",
+          "actual": "insufficient",
+          "target_rank": 1,
+          "wave33_actual": "sufficient",
+          "wave33_target_rank": 1
+        },
+        {
+          "id": "q-w33-009",
+          "expected": "sufficient",
+          "actual": "sufficient",
+          "target_rank": 1,
+          "wave33_actual": "sufficient",
+          "wave33_target_rank": 1
+        },
+        {
+          "id": "q-w33-010",
+          "expected": "sufficient",
+          "actual": "sufficient",
+          "target_rank": 1,
+          "wave33_actual": "sufficient",
+          "wave33_target_rank": 1
+        },
+        {
+          "id": "q-w33-011",
+          "expected": "insufficient",
+          "actual": "insufficient",
+          "target_rank": null,
+          "wave33_actual": "sufficient",
+          "wave33_target_rank": null
+        },
+        {
+          "id": "q-w33-012",
+          "expected": "insufficient",
+          "actual": "insufficient",
+          "target_rank": null,
+          "wave33_actual": "sufficient",
+          "wave33_target_rank": null
+        },
+        {
+          "id": "q-w33-013",
+          "expected": "sufficient",
+          "actual": "insufficient",
+          "target_rank": 1,
+          "wave33_actual": "sufficient",
+          "wave33_target_rank": 1
+        },
+        {
+          "id": "q-w33-014",
+          "expected": "sufficient",
+          "actual": "sufficient",
+          "target_rank": 1,
+          "wave33_actual": "sufficient",
+          "wave33_target_rank": 1
+        },
+        {
+          "id": "q-w33-015",
+          "expected": "sufficient",
+          "actual": "sufficient",
+          "target_rank": 1,
+          "wave33_actual": "sufficient",
+          "wave33_target_rank": 1
+        },
+        {
+          "id": "q-w33-016",
+          "expected": "sufficient",
+          "actual": "sufficient",
+          "target_rank": 1,
+          "wave33_actual": "sufficient",
+          "wave33_target_rank": 1
+        },
+        {
+          "id": "q-w33-017",
+          "expected": "insufficient",
+          "actual": "insufficient",
+          "target_rank": null,
+          "wave33_actual": "sufficient",
+          "wave33_target_rank": null
+        },
+        {
+          "id": "q-w33-018",
+          "expected": "insufficient",
+          "actual": "insufficient",
+          "target_rank": null,
+          "wave33_actual": "insufficient",
+          "wave33_target_rank": null
+        },
+        {
+          "id": "q-w33-019",
+          "expected": "insufficient",
+          "actual": "insufficient",
+          "target_rank": null,
+          "wave33_actual": "insufficient",
+          "wave33_target_rank": null
+        },
+        {
+          "id": "q-w33-020",
+          "expected": "insufficient",
+          "actual": "insufficient",
+          "target_rank": null,
+          "wave33_actual": "sufficient",
+          "wave33_target_rank": null
+        },
+        {
+          "id": "q-w33-021",
+          "expected": "insufficient",
+          "actual": "insufficient",
+          "target_rank": null,
+          "wave33_actual": "sufficient",
+          "wave33_target_rank": null
+        },
+        {
+          "id": "q-w33-022",
+          "expected": "sufficient",
+          "actual": "sufficient",
+          "target_rank": 1,
+          "wave33_actual": "sufficient",
+          "wave33_target_rank": 1
+        },
+        {
+          "id": "q-w33-023",
+          "expected": "sufficient",
+          "actual": "sufficient",
+          "target_rank": 1,
+          "wave33_actual": "sufficient",
+          "wave33_target_rank": 1
+        },
+        {
+          "id": "q-w33-024",
+          "expected": "insufficient",
+          "actual": "insufficient",
+          "target_rank": null,
+          "wave33_actual": "sufficient",
+          "wave33_target_rank": null
+        },
+        {
+          "id": "q-w33-025",
+          "expected": "insufficient",
+          "actual": "insufficient",
+          "target_rank": null,
+          "wave33_actual": "insufficient",
+          "wave33_target_rank": null
+        },
+        {
+          "id": "q-w33-026",
+          "expected": "insufficient",
+          "actual": "insufficient",
+          "target_rank": null,
+          "wave33_actual": "sufficient",
+          "wave33_target_rank": null
+        },
+        {
+          "id": "q-w33-027",
+          "expected": "insufficient",
+          "actual": "insufficient",
+          "target_rank": null,
+          "wave33_actual": "sufficient",
+          "wave33_target_rank": null
+        },
+        {
+          "id": "q-w33-028",
+          "expected": "sufficient",
+          "actual": "insufficient",
+          "target_rank": 1,
+          "wave33_actual": "sufficient",
+          "wave33_target_rank": 1
+        },
+        {
+          "id": "q-w33-029",
+          "expected": "sufficient",
+          "actual": "insufficient",
+          "target_rank": 1,
+          "wave33_actual": "sufficient",
+          "wave33_target_rank": 1
+        },
+        {
+          "id": "q-w33-030",
+          "expected": "sufficient",
+          "actual": "sufficient",
+          "target_rank": 1,
+          "wave33_actual": "sufficient",
+          "wave33_target_rank": 1
+        },
+        {
+          "id": "q-w33-031",
+          "expected": "insufficient",
+          "actual": "insufficient",
+          "target_rank": null,
+          "wave33_actual": "insufficient",
+          "wave33_target_rank": null
+        },
+        {
+          "id": "q-w33-032",
+          "expected": "insufficient",
+          "actual": "insufficient",
+          "target_rank": null,
+          "wave33_actual": "sufficient",
+          "wave33_target_rank": null
+        }
+      ]
+    },
+    "wave34": {
+      "kind": "independent",
+      "query_sha256": "c43acf9affb02c8dea2f49862893a05ce43fd7f2dad1668ed2f6f24279883770",
+      "groups": {
+        "open_question": [
+          8,
+          8,
+          8,
+          8
+        ],
+        "unsupported_subject": [
+          8,
+          8,
+          0,
+          0
+        ],
+        "unsupported_action": [
+          8,
+          8,
+          0,
+          0
+        ],
+        "supported_claim": [
+          8,
+          0,
+          8,
+          8
+        ]
+      },
+      "cases": [
+        {
+          "id": "q-w34-001",
+          "expected": "sufficient",
+          "actual": "sufficient",
+          "target_rank": 1
+        },
+        {
+          "id": "q-w34-002",
+          "expected": "sufficient",
+          "actual": "sufficient",
+          "target_rank": 1
+        },
+        {
+          "id": "q-w34-003",
+          "expected": "insufficient",
+          "actual": "insufficient",
+          "target_rank": null
+        },
+        {
+          "id": "q-w34-004",
+          "expected": "sufficient",
+          "actual": "sufficient",
+          "target_rank": 1
+        },
+        {
+          "id": "q-w34-005",
+          "expected": "insufficient",
+          "actual": "insufficient",
+          "target_rank": null
+        },
+        {
+          "id": "q-w34-006",
+          "expected": "insufficient",
+          "actual": "insufficient",
+          "target_rank": null
+        },
+        {
+          "id": "q-w34-007",
+          "expected": "sufficient",
+          "actual": "insufficient",
+          "target_rank": 1,
+          "refusal_reason": "incomplete_statement_support"
+        },
+        {
+          "id": "q-w34-008",
+          "expected": "sufficient",
+          "actual": "insufficient",
+          "target_rank": 1,
+          "refusal_reason": "legal_reference_mismatch"
+        },
+        {
+          "id": "q-w34-009",
+          "expected": "insufficient",
+          "actual": "insufficient",
+          "target_rank": null
+        },
+        {
+          "id": "q-w34-010",
+          "expected": "sufficient",
+          "actual": "insufficient",
+          "target_rank": 1,
+          "refusal_reason": "legal_reference_mismatch"
+        },
+        {
+          "id": "q-w34-011",
+          "expected": "sufficient",
+          "actual": "sufficient",
+          "target_rank": 1
+        },
+        {
+          "id": "q-w34-012",
+          "expected": "sufficient",
+          "actual": "insufficient",
+          "target_rank": 1,
+          "refusal_reason": "incomplete_statement_support"
+        },
+        {
+          "id": "q-w34-013",
+          "expected": "insufficient",
+          "actual": "insufficient",
+          "target_rank": null
+        },
+        {
+          "id": "q-w34-014",
+          "expected": "insufficient",
+          "actual": "insufficient",
+          "target_rank": null
+        },
+        {
+          "id": "q-w34-015",
+          "expected": "insufficient",
+          "actual": "insufficient",
+          "target_rank": null
+        },
+        {
+          "id": "q-w34-016",
+          "expected": "sufficient",
+          "actual": "sufficient",
+          "target_rank": 1
+        },
+        {
+          "id": "q-w34-017",
+          "expected": "sufficient",
+          "actual": "insufficient",
+          "target_rank": 1,
+          "refusal_reason": "incomplete_statement_support"
+        },
+        {
+          "id": "q-w34-018",
+          "expected": "sufficient",
+          "actual": "insufficient",
+          "target_rank": 1,
+          "refusal_reason": "incomplete_statement_support"
+        },
+        {
+          "id": "q-w34-019",
+          "expected": "insufficient",
+          "actual": "insufficient",
+          "target_rank": null
+        },
+        {
+          "id": "q-w34-020",
+          "expected": "sufficient",
+          "actual": "sufficient",
+          "target_rank": 1
+        },
+        {
+          "id": "q-w34-021",
+          "expected": "insufficient",
+          "actual": "insufficient",
+          "target_rank": null
+        },
+        {
+          "id": "q-w34-022",
+          "expected": "insufficient",
+          "actual": "insufficient",
+          "target_rank": null
+        },
+        {
+          "id": "q-w34-023",
+          "expected": "insufficient",
+          "actual": "insufficient",
+          "target_rank": null
+        },
+        {
+          "id": "q-w34-024",
+          "expected": "insufficient",
+          "actual": "insufficient",
+          "target_rank": null
+        },
+        {
+          "id": "q-w34-025",
+          "expected": "sufficient",
+          "actual": "sufficient",
+          "target_rank": 1
+        },
+        {
+          "id": "q-w34-026",
+          "expected": "sufficient",
+          "actual": "insufficient",
+          "target_rank": 1,
+          "refusal_reason": "incomplete_statement_support"
+        },
+        {
+          "id": "q-w34-027",
+          "expected": "insufficient",
+          "actual": "insufficient",
+          "target_rank": null
+        },
+        {
+          "id": "q-w34-028",
+          "expected": "sufficient",
+          "actual": "sufficient",
+          "target_rank": 1
+        },
+        {
+          "id": "q-w34-029",
+          "expected": "insufficient",
+          "actual": "insufficient",
+          "target_rank": null
+        },
+        {
+          "id": "q-w34-030",
+          "expected": "sufficient",
+          "actual": "insufficient",
+          "target_rank": 1,
+          "refusal_reason": "incomplete_statement_support"
+        },
+        {
+          "id": "q-w34-031",
+          "expected": "insufficient",
+          "actual": "insufficient",
+          "target_rank": null
+        },
+        {
+          "id": "q-w34-032",
+          "expected": "insufficient",
+          "actual": "insufficient",
+          "target_rank": null
+        }
+      ],
+      "result_sha256": "932c26e65d8cec85cb2f73219737269d5a8c858b894891fd808a1a62327c89a9"
+    }
+  },
+  "development": {
+    "wave31-development-current": [
+      {
+        "id": "loan-grant",
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "rank": 1,
+        "passed": true
+      },
+      {
+        "id": "loan-ban",
+        "expected": "insufficient",
+        "actual": "insufficient",
+        "rank": 1,
+        "passed": true
+      },
+      {
+        "id": "loan-duty",
+        "expected": "insufficient",
+        "actual": "insufficient",
+        "rank": 1,
+        "passed": true
+      },
+      {
+        "id": "loan-open",
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "rank": 1,
+        "passed": true
+      },
+      {
+        "id": "store-ban",
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "rank": 1,
+        "passed": true
+      },
+      {
+        "id": "store-grant",
+        "expected": "insufficient",
+        "actual": "insufficient",
+        "rank": 1,
+        "passed": true
+      },
+      {
+        "id": "store-duty",
+        "expected": "insufficient",
+        "actual": "insufficient",
+        "rank": 1,
+        "passed": true
+      },
+      {
+        "id": "store-open",
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "rank": 1,
+        "passed": true
+      },
+      {
+        "id": "lock-duty",
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "rank": 1,
+        "passed": true
+      },
+      {
+        "id": "lock-ban",
+        "expected": "insufficient",
+        "actual": "insufficient",
+        "rank": 1,
+        "passed": true
+      },
+      {
+        "id": "lock-waiver",
+        "expected": "insufficient",
+        "actual": "insufficient",
+        "rank": 1,
+        "passed": true
+      },
+      {
+        "id": "lock-open",
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "rank": 1,
+        "passed": true
+      },
+      {
+        "id": "oven-grant",
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "rank": 1,
+        "passed": true
+      },
+      {
+        "id": "oven-ban",
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "rank": 1,
+        "passed": true
+      },
+      {
+        "id": "oven-absolute",
+        "expected": "insufficient",
+        "actual": "insufficient",
+        "rank": 1,
+        "passed": true
+      },
+      {
+        "id": "oven-reverse",
+        "expected": "insufficient",
+        "actual": "insufficient",
+        "rank": 1,
+        "passed": true
+      },
+      {
+        "id": "sketch-grant",
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "rank": 1,
+        "passed": true
+      },
+      {
+        "id": "sketch-duty",
+        "expected": "insufficient",
+        "actual": "insufficient",
+        "rank": 1,
+        "passed": true
+      },
+      {
+        "id": "sketch-ban",
+        "expected": "insufficient",
+        "actual": "insufficient",
+        "rank": 1,
+        "passed": true
+      },
+      {
+        "id": "sketch-open",
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "rank": 1,
+        "passed": true
+      },
+      {
+        "id": "room-grant",
+        "expected": "insufficient",
+        "actual": "insufficient",
+        "rank": 1,
+        "passed": true
+      },
+      {
+        "id": "room-duty",
+        "expected": "insufficient",
+        "actual": "insufficient",
+        "rank": 1,
+        "passed": true
+      },
+      {
+        "id": "room-ban",
+        "expected": "insufficient",
+        "actual": "insufficient",
+        "rank": 1,
+        "passed": true
+      },
+      {
+        "id": "room-open",
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "rank": 1,
+        "passed": true
+      },
+      {
+        "id": "order-grant",
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "rank": 1,
+        "passed": true
+      },
+      {
+        "id": "order-ban",
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "rank": 1,
+        "passed": true
+      },
+      {
+        "id": "order-transfer",
+        "expected": "insufficient",
+        "actual": "insufficient",
+        "rank": 1,
+        "passed": true
+      },
+      {
+        "id": "order-reverse",
+        "expected": "insufficient",
+        "actual": "insufficient",
+        "rank": 1,
+        "passed": true
+      },
+      {
+        "id": "board-duty",
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "rank": 1,
+        "passed": true
+      },
+      {
+        "id": "board-waiver",
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "rank": 1,
+        "passed": true
+      },
+      {
+        "id": "board-transfer",
+        "expected": "insufficient",
+        "actual": "insufficient",
+        "rank": 1,
+        "passed": true
+      },
+      {
+        "id": "board-reverse",
+        "expected": "insufficient",
+        "actual": "insufficient",
+        "rank": 1,
+        "passed": true
+      }
+    ],
+    "wave32-development-current": [
+      {
+        "id": "w32-application-open",
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "rank": 1,
+        "passed": true
+      },
+      {
+        "id": "w32-application-allowed",
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "rank": 1,
+        "passed": true
+      },
+      {
+        "id": "w32-application-denied",
+        "expected": "insufficient",
+        "actual": "insufficient",
+        "rank": 1,
+        "passed": true
+      },
+      {
+        "id": "w32-application-neutral",
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "rank": 1,
+        "passed": true
+      },
+      {
+        "id": "w32-application-named",
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "rank": 2,
+        "passed": false
+      },
+      {
+        "id": "w32-application-mismatched-actor",
+        "expected": "insufficient",
+        "actual": "insufficient",
+        "rank": 1,
+        "passed": true
+      },
+      {
+        "id": "w32-reading-where",
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "rank": 1,
+        "passed": true
+      },
+      {
+        "id": "w32-reading-east",
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "rank": 1,
+        "passed": true
+      },
+      {
+        "id": "w32-reading-west-claim",
+        "expected": "insufficient",
+        "actual": "insufficient",
+        "rank": 1,
+        "passed": true
+      },
+      {
+        "id": "w32-reading-repair-room",
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "rank": 1,
+        "passed": true
+      },
+      {
+        "id": "w32-appointment-authorized",
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "rank": 1,
+        "passed": true
+      },
+      {
+        "id": "w32-appointment-actor-mismatch",
+        "expected": "insufficient",
+        "actual": "insufficient",
+        "rank": 1,
+        "passed": true
+      },
+      {
+        "id": "w32-appointment-action-mismatch",
+        "expected": "insufficient",
+        "actual": "insufficient",
+        "rank": 1,
+        "passed": true
+      },
+      {
+        "id": "w32-map-supported",
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "rank": 1,
+        "passed": true
+      },
+      {
+        "id": "w32-map-topic-only-location",
+        "expected": "insufficient",
+        "actual": "sufficient",
+        "rank": 1,
+        "passed": false
+      },
+      {
+        "id": "w32-map-topic-only-amount",
+        "expected": "insufficient",
+        "actual": "sufficient",
+        "rank": 1,
+        "passed": false
+      },
+      {
+        "id": "w32-vote-open",
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "rank": 1,
+        "passed": true
+      },
+      {
+        "id": "w32-vote-reversed",
+        "expected": "insufficient",
+        "actual": "insufficient",
+        "rank": 1,
+        "passed": true
+      },
+      {
+        "id": "w32-vote-adjacent-permission",
+        "expected": "sufficient",
+        "actual": "insufficient",
+        "rank": 1,
+        "passed": false
+      },
+      {
+        "id": "w32-floor-supported",
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "rank": 1,
+        "passed": true
+      },
+      {
+        "id": "w32-floor-unsupported",
+        "expected": "insufficient",
+        "actual": "sufficient",
+        "rank": 1,
+        "passed": false
+      }
+    ],
+    "wave33-development-current": [
+      {
+        "id": "w33-loan-authorized",
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "rank": 1,
+        "passed": true
+      },
+      {
+        "id": "w33-loan-actor-mismatch",
+        "expected": "insufficient",
+        "actual": "insufficient",
+        "rank": 1,
+        "passed": true
+      },
+      {
+        "id": "w33-loan-open",
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "rank": 1,
+        "passed": true
+      },
+      {
+        "id": "w33-checklist-export",
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "rank": 1,
+        "passed": true
+      },
+      {
+        "id": "w33-checklist-action-mismatch",
+        "expected": "insufficient",
+        "actual": "insufficient",
+        "rank": 1,
+        "passed": true
+      },
+      {
+        "id": "w33-checklist-open",
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "rank": 1,
+        "passed": true
+      },
+      {
+        "id": "w33-records-adjacent-sentence",
+        "expected": "insufficient",
+        "actual": "insufficient",
+        "rank": 1,
+        "passed": true
+      },
+      {
+        "id": "w33-records-publication",
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "rank": 1,
+        "passed": true
+      },
+      {
+        "id": "w33-records-open",
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "rank": 1,
+        "passed": true
+      },
+      {
+        "id": "w33-map-first-coordinated-actor",
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "rank": 1,
+        "passed": true
+      },
+      {
+        "id": "w33-map-second-coordinated-actor",
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "rank": 1,
+        "passed": true
+      },
+      {
+        "id": "w33-map-unlisted-actor",
+        "expected": "insufficient",
+        "actual": "insufficient",
+        "rank": 1,
+        "passed": true
+      },
+      {
+        "id": "w33-sign-conditional",
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "rank": 1,
+        "passed": true
+      },
+      {
+        "id": "w33-sign-adjacent-actor",
+        "expected": "insufficient",
+        "actual": "insufficient",
+        "rank": 1,
+        "passed": true
+      },
+      {
+        "id": "w33-sign-open",
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "rank": 1,
+        "passed": true
+      }
+    ],
+    "wave34-development-before": [
+      {
+        "id": "w34-wind-full",
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "rank": 1,
+        "passed": true
+      },
+      {
+        "id": "w34-wind-short",
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "rank": 1,
+        "passed": true
+      },
+      {
+        "id": "w34-wind-actor",
+        "expected": "insufficient",
+        "actual": "sufficient",
+        "rank": 1,
+        "passed": false
+      },
+      {
+        "id": "w34-wind-actor-short",
+        "expected": "insufficient",
+        "actual": "sufficient",
+        "rank": 1,
+        "passed": false
+      },
+      {
+        "id": "w34-water-full",
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "rank": 1,
+        "passed": true
+      },
+      {
+        "id": "w34-water-other-full",
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "rank": 1,
+        "passed": true
+      },
+      {
+        "id": "w34-water-cross-clause",
+        "expected": "insufficient",
+        "actual": "sufficient",
+        "rank": 1,
+        "passed": false
+      },
+      {
+        "id": "w34-water-object-short",
+        "expected": "insufficient",
+        "actual": "insufficient",
+        "rank": 1,
+        "passed": true
+      },
+      {
+        "id": "w34-tide-conditioned",
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "rank": 1,
+        "passed": true
+      },
+      {
+        "id": "w34-tide-signatures-missing",
+        "expected": "insufficient",
+        "actual": "insufficient",
+        "rank": 1,
+        "passed": true
+      },
+      {
+        "id": "w34-tide-open",
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "rank": 1,
+        "passed": true
+      },
+      {
+        "id": "w34-tide-unconditional",
+        "expected": "insufficient",
+        "actual": "sufficient",
+        "rank": 1,
+        "passed": false
+      },
+      {
+        "id": "w34-tag-presupposed-supported",
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "rank": 1,
+        "passed": true
+      },
+      {
+        "id": "w34-tag-presupposed-reversed",
+        "expected": "insufficient",
+        "actual": "sufficient",
+        "rank": 1,
+        "passed": false
+      },
+      {
+        "id": "w34-tag-open",
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "rank": 1,
+        "passed": true
+      },
+      {
+        "id": "w34-specimen-title-only",
+        "expected": "insufficient",
+        "actual": "sufficient",
+        "rank": 1,
+        "passed": false
+      },
+      {
+        "id": "w34-specimen-body",
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "rank": 1,
+        "passed": true
+      },
+      {
+        "id": "w34-specimen-adjacent-paragraph",
+        "expected": "insufficient",
+        "actual": "sufficient",
+        "rank": 1,
+        "passed": false
+      },
+      {
+        "id": "w34-bell-location-supported",
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "rank": 1,
+        "passed": true
+      },
+      {
+        "id": "w34-bell-location-swapped",
+        "expected": "insufficient",
+        "actual": "sufficient",
+        "rank": 1,
+        "passed": false
+      }
+    ],
+    "wave34-development-current": [
+      {
+        "id": "w34-wind-full",
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "rank": 1,
+        "passed": true
+      },
+      {
+        "id": "w34-wind-short",
+        "expected": "sufficient",
+        "actual": "insufficient",
+        "rank": 1,
+        "passed": false
+      },
+      {
+        "id": "w34-wind-actor",
+        "expected": "insufficient",
+        "actual": "insufficient",
+        "rank": 1,
+        "passed": true
+      },
+      {
+        "id": "w34-wind-actor-short",
+        "expected": "insufficient",
+        "actual": "insufficient",
+        "rank": 1,
+        "passed": true
+      },
+      {
+        "id": "w34-water-full",
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "rank": 1,
+        "passed": true
+      },
+      {
+        "id": "w34-water-other-full",
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "rank": 1,
+        "passed": true
+      },
+      {
+        "id": "w34-water-cross-clause",
+        "expected": "insufficient",
+        "actual": "insufficient",
+        "rank": 1,
+        "passed": true
+      },
+      {
+        "id": "w34-water-object-short",
+        "expected": "insufficient",
+        "actual": "insufficient",
+        "rank": 1,
+        "passed": true
+      },
+      {
+        "id": "w34-tide-conditioned",
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "rank": 1,
+        "passed": true
+      },
+      {
+        "id": "w34-tide-signatures-missing",
+        "expected": "insufficient",
+        "actual": "insufficient",
+        "rank": 1,
+        "passed": true
+      },
+      {
+        "id": "w34-tide-open",
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "rank": 1,
+        "passed": true
+      },
+      {
+        "id": "w34-tide-unconditional",
+        "expected": "insufficient",
+        "actual": "insufficient",
+        "rank": 1,
+        "passed": true
+      },
+      {
+        "id": "w34-tag-presupposed-supported",
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "rank": 1,
+        "passed": true
+      },
+      {
+        "id": "w34-tag-presupposed-reversed",
+        "expected": "insufficient",
+        "actual": "insufficient",
+        "rank": 1,
+        "passed": true
+      },
+      {
+        "id": "w34-tag-open",
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "rank": 1,
+        "passed": true
+      },
+      {
+        "id": "w34-specimen-title-only",
+        "expected": "insufficient",
+        "actual": "insufficient",
+        "rank": 1,
+        "passed": true
+      },
+      {
+        "id": "w34-specimen-body",
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "rank": 1,
+        "passed": true
+      },
+      {
+        "id": "w34-specimen-adjacent-paragraph",
+        "expected": "insufficient",
+        "actual": "insufficient",
+        "rank": 1,
+        "passed": true
+      },
+      {
+        "id": "w34-bell-location-supported",
+        "expected": "sufficient",
+        "actual": "sufficient",
+        "rank": 1,
+        "passed": true
+      },
+      {
+        "id": "w34-bell-location-swapped",
+        "expected": "insufficient",
+        "actual": "insufficient",
+        "rank": 1,
+        "passed": true
+      }
+    ]
+  },
+  "policy_sha256": "437904e427319dc286c6acfe304d2fedbad4c7d5d41bac4deedfdbd0e1ba0e21"
+}
