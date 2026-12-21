@@ -1,0 +1,43 @@
+{
+  "previous_zip": "c4f32942457c46b508785ab922fd1ce49fec16b5c0507233847fe15cbfe2d0b3",
+  "candidate_zip": "f7bc7cfbfe67c8a40f5490031fe3f72b783812298e33755361d1015d76c8506d",
+  "before": {
+    "fingerprint": "local-hash-char-ngram-v1:256",
+    "revision": 1,
+    "authority_sha256": "8b40445576774d745a35586fc3cceb9c4caa6eadf26bc52e886920e3b4836e29",
+    "first_block": "3f91dfda-c437-56ca-ae99-5cc1b9ccf507",
+    "mode": "hybrid",
+    "evidence": "sufficient",
+    "records": 5
+  },
+  "upgraded": {
+    "fingerprint": "BAAI/bge-small-zh-v1.5@1.0.0-qdrant-46fbe35f:fastembed-8.0.0-ort-dynamic-cpu:aa8a96c766c6:512",
+    "revision": 1,
+    "authority_sha256": "8b40445576774d745a35586fc3cceb9c4caa6eadf26bc52e886920e3b4836e29",
+    "first_block": "3f91dfda-c437-56ca-ae99-5cc1b9ccf507",
+    "mode": "hybrid",
+    "evidence": "sufficient",
+    "records": 5
+  },
+  "restored": {
+    "fingerprint": "local-hash-char-ngram-v1:256",
+    "revision": 1,
+    "authority_sha256": "8b40445576774d745a35586fc3cceb9c4caa6eadf26bc52e886920e3b4836e29",
+    "first_block": "3f91dfda-c437-56ca-ae99-5cc1b9ccf507",
+    "mode": "hybrid",
+    "evidence": "sufficient",
+    "records": 5
+  },
+  "objects": [
+    {
+      "hash": "ece135a40d32ebc75c5933ad5146802627fee2a2352672242c612f919f33cc45",
+      "size": 854
+    }
+  ],
+  "schemas": [
+    4,
+    4
+  ],
+  "corrupt_backup_rejected": true,
+  "overwrite_rejected": true
+}

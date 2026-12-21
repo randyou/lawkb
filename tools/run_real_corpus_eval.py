@@ -920,7 +920,7 @@ def _execute(
         "tokenizer_fingerprint": index_status["tokenizer_fingerprint"],
         "embedding_pack_enabled": bool(args.embedding_pack),
         "limit": args.limit,
-        "as_of": args.as_of,
+        "as_of": ", ".join(sorted({query["as_of"] for query in queries})),
         "authority_policies": sorted({query["authority"] for query in queries}),
         "filter_summary": "; ".join(filter_texts),
     }

@@ -313,6 +313,10 @@ if ($hasEmbedding) {
     $embeddingPackRoot = Assert-RegularDirectory ([IO.Path]::GetFullPath($EmbeddingPack)) "embedding pack directory"
     $embeddingManifestSource = Join-Path $embeddingPackRoot "embedding-pack.json"
     $embeddingManifest = Read-JsonFile $embeddingManifestSource "embedding-pack.json"
+    if ($embeddingManifest.id -eq "BAAI/bge-small-zh-v1.5" -and $embeddingManifest.version -eq "1.0.0-qdrant-46fbe35f") {
+        $supplement = [IO.File]::ReadAllText((Join-Path $repo "docs/licenses/bge-onnxruntime-1.31.0.md"))
+        [IO.File]::AppendAllText((Join-Path $packageDir "THIRD_PARTY_NOTICES.md"), "`n`n$supplement", [Text.UTF8Encoding]::new($false))
+    }
     if ($embeddingManifest.format_version -ne 1) {
         Fail "embedding-pack.json format_version must be 1"
     }

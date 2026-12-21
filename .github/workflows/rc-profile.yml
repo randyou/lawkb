@@ -1,0 +1,62 @@
+name: rc-profile
+
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: Successful main community-release run ID for this commit
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  profile:
+    if: github.ref == 'refs/heads/main'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Verify source run and both archive digests
+        env:
+          SOURCE_RUN_ID: ${{ inputs.run_id }}
+          GH_TOKEN: ${{ github.token }}
+        run: python tools/fetch_rc_profile_package.py
+      - name: Check community package
+        run: python tools/verify_release_package.py .tmp/rc-profile/package --mode community
+      - name: Prepare software display
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libasound2-dev libegl1 libfontconfig-dev libfreetype-dev libgl1-mesa-dri \
+            libvulkan1 libwayland-dev libx11-xcb-dev libxcb-randr0-dev \
+            libxcb-shape0-dev libxcb-shm0-dev libxcb-xfixes0-dev libxcb-xkb-dev \
+            libxcb1-dev libxkbcommon-dev libxkbcommon-x11-dev mesa-vulkan-drivers xauth xvfb
+      - run: python -m pip install --only-binary=:all: psutil==7.1.3
+      - name: Profile Windows or macOS
+        if: runner.os != 'Linux'
+        run: python tools/profile_portable_release.py .tmp/rc-profile/package --output .tmp/rc-profile/metrics.json
+      - name: Profile Linux under Xvfb
+        if: runner.os == 'Linux'
+        run: |
+          export XDG_RUNTIME_DIR="$(mktemp -d)" LIBGL_ALWAYS_SOFTWARE=1
+          xvfb-run -a -s "-screen 0 1280x960x24" python tools/profile_portable_release.py .tmp/rc-profile/package --output .tmp/rc-profile/metrics.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rc-profile-${{ runner.os }}-${{ github.sha }}
+          if-no-files-found: error
+          path: |
+            .tmp/rc-profile/source.json
+            .tmp/rc-profile/metrics.json

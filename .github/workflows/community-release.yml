@@ -15,6 +15,35 @@ permissions:
   contents: read
 
 jobs:
+  release-inventory:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Verify locked graph and archive versioned SBOM
+        env:
+          RELEASE_REF: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
+          INPUT_VERSION: ${{ inputs.version || '0.1.0-community.1' }}
+        run: |
+          set -euo pipefail
+          version="${RELEASE_REF#v}"
+          version="${version:-$INPUT_VERSION}"
+          cargo fetch --locked
+          python tools/generate_sbom.py --check
+          mkdir inventory
+          python tools/generate_sbom.py --project-version "$version" --output inventory/lawkb-sbom.cdx.json
+          cd inventory
+          sha256sum lawkb-sbom.cdx.json > lawkb-sbom.cdx.json.sha256
+      - uses: actions/upload-artifact@v4
+        with:
+          name: lawkb-inventory-${{ github.sha }}
+          path: inventory/*
+          if-no-files-found: error
+
   windows-portable:
     runs-on: windows-latest
     timeout-minutes: 180
@@ -278,6 +307,7 @@ jobs:
   release:
     if: github.ref_type == 'tag' && startsWith(github.ref_name, 'v')
     needs:
+      - release-inventory
       - windows-portable
       - macos-self-signed
       - linux-self-signed
@@ -295,9 +325,14 @@ jobs:
           TAG: ${{ github.ref_name }}
         run: |
           set -euo pipefail
+          flags=(--generate-notes)
+          if [[ "$TAG" == *-rc.* ]]; then
+            flags+=(--prerelease)
+          fi
           gh release view "$TAG" >/dev/null 2>&1 ||
-            gh release create "$TAG" --title "LawKB community $TAG" --generate-notes
+            gh release create "$TAG" --title "LawKB community $TAG" "${flags[@]}"
           find dist -type f \( \
+            -name 'lawkb-sbom.cdx.json' -o \
             -name '*.zip' -o -name '*.tar.gz' -o -name '*.dmg' -o \
             -name '*.deb' -o -name '*.sha256' -o -name '*.asc' -o \
             -name '*-app-dmg-evidence.json' -o \

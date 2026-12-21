@@ -1,0 +1,91 @@
+{
+  "schema_version": 1,
+  "kind": "frozen-acceptance",
+  "frozen_on": "2026-12-21",
+  "upstream_repository": "https://github.com/whthomas/china-laws",
+  "upstream_revision": "5c7becc96df4c72597793ea5bbbdefda11626081",
+  "data_bundled": false,
+  "license_note": "Upstream scripts and documentation are MIT; legal-text data is outside that grant and is supplied locally by the operator.",
+  "query_file": "queries.jsonl",
+  "query_file_sha256": "5ba09f44f45bd307f5fc6c12d980aa82300504e61cfdc60410182597ee39f7eb",
+  "query_count": 45,
+  "query_split": "acceptance",
+  "selection_note": "15 new national laws marked effective in the pinned snapshot. Equal groups of exact, paraphrase and negative probes. Frozen before retrieval. Review disputed labels separately.",
+  "files": [
+    {
+      "path": "法律/中华人民共和国公证法.md",
+      "size": 17610,
+      "sha256": "9d9d9e6de70bfefe2cefb21105c4d072a0f5de5edc3172fdfc93c1d8eaa66d53"
+    },
+    {
+      "path": "法律/中华人民共和国公路法.md",
+      "size": 29430,
+      "sha256": "e5353244e87f97d341e550bf1029742a1c8bc71671f985d24e8fe4c0f9f58b2f"
+    },
+    {
+      "path": "法律/中华人民共和国反食品浪费法.md",
+      "size": 14099,
+      "sha256": "2a7a7bcbf808a78cea63f1434e23bfeb2d80f3a0b03ba18fb7567c77a0831a71"
+    },
+    {
+      "path": "法律/中华人民共和国就业促进法.md",
+      "size": 19951,
+      "sha256": "53afd5a94cec21d70c74d02582960a326d322051f750b32cdb00d45a33bee6f9"
+    },
+    {
+      "path": "法律/中华人民共和国拍卖法.md",
+      "size": 15948,
+      "sha256": "05d6972ff6ef5db349b9f39baaeac3d0df990410d4add3ab3ef11512b5835b1a"
+    },
+    {
+      "path": "法律/中华人民共和国教师法.md",
+      "size": 14240,
+      "sha256": "0d7c655defba825a3a2150f301f9e98b2abfe20fdf1b099cb846cbf6de0aab32"
+    },
+    {
+      "path": "法律/中华人民共和国旅游法.md",
+      "size": 39991,
+      "sha256": "ae97dc6f3871f13572f0b43ddbad65756de9bcf9a69c03cdf7f675a9cd255d87"
+    },
+    {
+      "path": "法律/中华人民共和国无障碍环境建设法.md",
+      "size": 22227,
+      "sha256": "f0441731f0b95e0fd749b0e8fdf55eb44374fab33b0068275225080019f8e2d6"
+    },
+    {
+      "path": "法律/中华人民共和国档案法.md",
+      "size": 19110,
+      "sha256": "ba5b36b5745e52056e0ab081890985c084d29c85432adfc9d763eef923b4d192"
+    },
+    {
+      "path": "法律/中华人民共和国气象法.md",
+      "size": 19022,
+      "sha256": "32f19017867b7e1fe30eaac9cc6c3208d0557285827757c6cd506031ab7f6983"
+    },
+    {
+      "path": "法律/中华人民共和国法律援助法.md",
+      "size": 21405,
+      "sha256": "5fb7bfd00f41afcbac27e4dcf0c64226435044432e2824dcb2fd6153b7c4214e"
+    },
+    {
+      "path": "法律/中华人民共和国测绘法.md",
+      "size": 28502,
+      "sha256": "6b9ebe427578ccbaf2f1d332ce3a39c73b57404e5d7a360b8eef8d83186f0b4b"
+    },
+    {
+      "path": "法律/中华人民共和国消防法.md",
+      "size": 33797,
+      "sha256": "d158cc736ca9665b57431eb590d2b7b72cb3acb7f0dfec5e2c0ae727b4371cd0"
+    },
+    {
+      "path": "法律/中华人民共和国粮食安全保障法.md",
+      "size": 29467,
+      "sha256": "53deca00f7e742bbd85d7f9642c93c5ec76de68f8bf4190f2ddb71a50340aeee"
+    },
+    {
+      "path": "法律/中华人民共和国邮政法.md",
+      "size": 33910,
+      "sha256": "5c997ae70ebbcf2fa556b19491a081a3e10e600949832d98543167a6c3b6c8fa"
+    }
+  ]
+}
