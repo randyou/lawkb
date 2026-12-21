@@ -1,0 +1,194 @@
+{
+  "fingerprints": [
+    "{\"embedding_model\":\"BAAI/bge-small-zh-v1.5@1.0.0-qdrant-46fbe35f:fastembed-8.0.0-ort-dynamic-cpu:aa8a96c766c6:512\",\"index_generation_id\":\"1daeeb27-1537-5a22-a033-aa84c4d99e95\",\"query_file_sha256\":\"7e991d9f69effb79d8dba4f4d3b2fae6100727c19b76742015c81d403e0e00b1\",\"runner\":\"china-laws-frozen-acceptance-v1\",\"system\":\"hybrid_bge\",\"tokenizer\":\"fastembed-tokenizer-json:48cea5d44424912a:512\"}"
+  ],
+  "k_values": [
+    1,
+    3,
+    5
+  ],
+  "query_counts": {
+    "by_category": {
+      "colloquial": 32,
+      "no_answer": 16
+    },
+    "by_split": {
+      "acceptance": 48
+    },
+    "selected": 48
+  },
+  "schema_version": 1,
+  "split": "all",
+  "systems": {
+    "hybrid_bge": {
+      "by_category": {
+        "colloquial": {
+          "answerable_query_count": 32,
+          "answerable_sufficient_success": 0.96875,
+          "at_k": {
+            "1": {
+              "empty_success": 0.0,
+              "hit_rate": 0.875,
+              "ndcg": 0.875,
+              "recall": 0.875,
+              "refusal_success": 0.0,
+              "strict_empty_rank_success": 0.0
+            },
+            "3": {
+              "empty_success": 0.0,
+              "hit_rate": 0.96875,
+              "ndcg": 0.93415,
+              "recall": 0.96875,
+              "refusal_success": 0.0,
+              "strict_empty_rank_success": 0.0
+            },
+            "5": {
+              "empty_success": 0.0,
+              "hit_rate": 1.0,
+              "ndcg": 0.947608,
+              "recall": 1.0,
+              "refusal_success": 0.0,
+              "strict_empty_rank_success": 0.0
+            }
+          },
+          "empty_query_count": 0,
+          "empty_refusal_success": 0.0,
+          "filter_violations_top_max_k": 0,
+          "latency_ms": {
+            "p50": 732.818,
+            "p95": 916.897,
+            "samples": 32
+          },
+          "missing_results": 0,
+          "mrr": 0.929688,
+          "query_count": 32
+        },
+        "no_answer": {
+          "answerable_query_count": 0,
+          "answerable_sufficient_success": 0.0,
+          "at_k": {
+            "1": {
+              "empty_success": 0.0,
+              "hit_rate": 0.0,
+              "ndcg": 0.0,
+              "recall": 0.0,
+              "refusal_success": 1.0,
+              "strict_empty_rank_success": 0.0
+            },
+            "3": {
+              "empty_success": 0.0,
+              "hit_rate": 0.0,
+              "ndcg": 0.0,
+              "recall": 0.0,
+              "refusal_success": 1.0,
+              "strict_empty_rank_success": 0.0
+            },
+            "5": {
+              "empty_success": 0.0,
+              "hit_rate": 0.0,
+              "ndcg": 0.0,
+              "recall": 0.0,
+              "refusal_success": 1.0,
+              "strict_empty_rank_success": 0.0
+            }
+          },
+          "empty_query_count": 16,
+          "empty_refusal_success": 1.0,
+          "filter_violations_top_max_k": 0,
+          "latency_ms": {
+            "p50": 700.41,
+            "p95": 906.378,
+            "samples": 16
+          },
+          "missing_results": 0,
+          "mrr": 0.0,
+          "query_count": 16
+        }
+      },
+      "by_split": {
+        "acceptance": {
+          "answerable_query_count": 32,
+          "answerable_sufficient_success": 0.96875,
+          "at_k": {
+            "1": {
+              "empty_success": 0.0,
+              "hit_rate": 0.875,
+              "ndcg": 0.875,
+              "recall": 0.875,
+              "refusal_success": 1.0,
+              "strict_empty_rank_success": 0.0
+            },
+            "3": {
+              "empty_success": 0.0,
+              "hit_rate": 0.96875,
+              "ndcg": 0.93415,
+              "recall": 0.96875,
+              "refusal_success": 1.0,
+              "strict_empty_rank_success": 0.0
+            },
+            "5": {
+              "empty_success": 0.0,
+              "hit_rate": 1.0,
+              "ndcg": 0.947608,
+              "recall": 1.0,
+              "refusal_success": 1.0,
+              "strict_empty_rank_success": 0.0
+            }
+          },
+          "empty_query_count": 16,
+          "empty_refusal_success": 1.0,
+          "filter_violations_top_max_k": 0,
+          "latency_ms": {
+            "p50": 732.466,
+            "p95": 912.305,
+            "samples": 48
+          },
+          "missing_results": 0,
+          "mrr": 0.929688,
+          "query_count": 48
+        }
+      },
+      "overall": {
+        "answerable_query_count": 32,
+        "answerable_sufficient_success": 0.96875,
+        "at_k": {
+          "1": {
+            "empty_success": 0.0,
+            "hit_rate": 0.875,
+            "ndcg": 0.875,
+            "recall": 0.875,
+            "refusal_success": 1.0,
+            "strict_empty_rank_success": 0.0
+          },
+          "3": {
+            "empty_success": 0.0,
+            "hit_rate": 0.96875,
+            "ndcg": 0.93415,
+            "recall": 0.96875,
+            "refusal_success": 1.0,
+            "strict_empty_rank_success": 0.0
+          },
+          "5": {
+            "empty_success": 0.0,
+            "hit_rate": 1.0,
+            "ndcg": 0.947608,
+            "recall": 1.0,
+            "refusal_success": 1.0,
+            "strict_empty_rank_success": 0.0
+          }
+        },
+        "empty_query_count": 16,
+        "empty_refusal_success": 1.0,
+        "filter_violations_top_max_k": 0,
+        "latency_ms": {
+          "p50": 732.466,
+          "p95": 912.305,
+          "samples": 48
+        },
+        "missing_results": 0,
+        "mrr": 0.929688,
+        "query_count": 48
+      }
+    }
+  }
+}

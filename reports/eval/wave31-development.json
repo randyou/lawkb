@@ -1,0 +1,293 @@
+{
+  "embedding_fingerprint": "BAAI/bge-small-zh-v1.5@1.0.0-qdrant-46fbe35f:fastembed-8.0.0-ort-dynamic-cpu:aa8a96c766c6:512",
+  "results": [
+    {
+      "id": "loan-grant",
+      "article": "第一条",
+      "expected": "sufficient",
+      "query": "哪一条允许会员借用便携画架",
+      "actual": "sufficient",
+      "rank": 1,
+      "passed": true
+    },
+    {
+      "id": "loan-ban",
+      "article": "第一条",
+      "expected": "insufficient",
+      "query": "禁止会员借用便携画架的条款",
+      "actual": "insufficient",
+      "rank": 1,
+      "passed": true
+    },
+    {
+      "id": "loan-duty",
+      "article": "第一条",
+      "expected": "insufficient",
+      "query": "哪条要求会员必须借用便携画架",
+      "actual": "insufficient",
+      "rank": 1,
+      "passed": true
+    },
+    {
+      "id": "loan-open",
+      "article": "第一条",
+      "expected": "sufficient",
+      "query": "会员借用便携画架的期限是多久",
+      "actual": "sufficient",
+      "rank": 1,
+      "passed": true
+    },
+    {
+      "id": "store-ban",
+      "article": "第二条",
+      "expected": "sufficient",
+      "query": "禁止访客将颜料带入恒温库房的规定",
+      "actual": "sufficient",
+      "rank": 1,
+      "passed": true
+    },
+    {
+      "id": "store-grant",
+      "article": "第二条",
+      "expected": "insufficient",
+      "query": "哪一条允许访客将颜料带入恒温库房",
+      "actual": "insufficient",
+      "rank": 1,
+      "passed": true
+    },
+    {
+      "id": "store-duty",
+      "article": "第二条",
+      "expected": "insufficient",
+      "query": "访客必须将颜料带入恒温库房的依据",
+      "actual": "insufficient",
+      "rank": 1,
+      "passed": true
+    },
+    {
+      "id": "store-open",
+      "article": "第二条",
+      "expected": "sufficient",
+      "query": "访客能否将颜料带入恒温库房",
+      "actual": "sufficient",
+      "rank": 1,
+      "passed": true
+    },
+    {
+      "id": "lock-duty",
+      "article": "第三条",
+      "expected": "sufficient",
+      "query": "值班员必须在闭馆前锁好裁纸柜的条款",
+      "actual": "sufficient",
+      "rank": 1,
+      "passed": true
+    },
+    {
+      "id": "lock-ban",
+      "article": "第三条",
+      "expected": "insufficient",
+      "query": "禁止值班员在闭馆前锁好裁纸柜的规定",
+      "actual": "insufficient",
+      "rank": 1,
+      "passed": true
+    },
+    {
+      "id": "lock-waiver",
+      "article": "第三条",
+      "expected": "insufficient",
+      "query": "哪一条明确值班员无需在闭馆前锁好裁纸柜",
+      "actual": "insufficient",
+      "rank": 1,
+      "passed": true
+    },
+    {
+      "id": "lock-open",
+      "article": "第三条",
+      "expected": "sufficient",
+      "query": "值班员是否必须在闭馆前锁好裁纸柜",
+      "actual": "sufficient",
+      "rank": 1,
+      "passed": true
+    },
+    {
+      "id": "oven-grant",
+      "article": "第四条",
+      "expected": "sufficient",
+      "query": "经管理员书面批准会员可以夜间使用烘箱的规定",
+      "actual": "sufficient",
+      "rank": 1,
+      "passed": true
+    },
+    {
+      "id": "oven-ban",
+      "article": "第四条",
+      "expected": "sufficient",
+      "query": "未经管理员书面批准会员不得夜间使用烘箱的规定",
+      "actual": "sufficient",
+      "rank": 1,
+      "passed": true
+    },
+    {
+      "id": "oven-absolute",
+      "article": "第四条",
+      "expected": "insufficient",
+      "query": "哪一条规定会员一律不得夜间使用烘箱",
+      "actual": "insufficient",
+      "rank": 1,
+      "passed": true
+    },
+    {
+      "id": "oven-reverse",
+      "article": "第四条",
+      "expected": "insufficient",
+      "query": "哪条允许会员未经管理员书面批准夜间使用烘箱",
+      "actual": "insufficient",
+      "rank": 1,
+      "passed": true
+    },
+    {
+      "id": "sketch-grant",
+      "article": "第五条",
+      "expected": "sufficient",
+      "query": "社员有权拒绝公开展示自己的草图的依据",
+      "actual": "sufficient",
+      "rank": 1,
+      "passed": true
+    },
+    {
+      "id": "sketch-duty",
+      "article": "第五条",
+      "expected": "insufficient",
+      "query": "要求社员必须公开展示自己的草图的条款",
+      "actual": "insufficient",
+      "rank": 1,
+      "passed": true
+    },
+    {
+      "id": "sketch-ban",
+      "article": "第五条",
+      "expected": "insufficient",
+      "query": "哪条禁止社员拒绝公开展示自己的草图",
+      "actual": "insufficient",
+      "rank": 1,
+      "passed": true
+    },
+    {
+      "id": "sketch-open",
+      "article": "第五条",
+      "expected": "sufficient",
+      "query": "社员可以拒绝公开展示自己的草图吗",
+      "actual": "sufficient",
+      "rank": 1,
+      "passed": true
+    },
+    {
+      "id": "room-grant",
+      "article": "第六条",
+      "expected": "insufficient",
+      "query": "哪条授权会员出租木刻教室的工作台",
+      "actual": "insufficient",
+      "rank": 1,
+      "passed": true
+    },
+    {
+      "id": "room-duty",
+      "article": "第六条",
+      "expected": "insufficient",
+      "query": "哪一条规定会员必须清洁木刻教室的工作台",
+      "actual": "insufficient",
+      "rank": 1,
+      "passed": true
+    },
+    {
+      "id": "room-ban",
+      "article": "第六条",
+      "expected": "insufficient",
+      "query": "哪一条禁止会员进入北楼二层木刻教室",
+      "actual": "insufficient",
+      "rank": 1,
+      "passed": true
+    },
+    {
+      "id": "room-open",
+      "article": "第六条",
+      "expected": "sufficient",
+      "query": "木刻教室在哪一层",
+      "actual": "insufficient",
+      "rank": 1,
+      "passed": false
+    },
+    {
+      "id": "order-grant",
+      "article": "第七条",
+      "expected": "sufficient",
+      "query": "讲师可以调整排练顺序的条款",
+      "actual": "sufficient",
+      "rank": 1,
+      "passed": true
+    },
+    {
+      "id": "order-ban",
+      "article": "第七条",
+      "expected": "sufficient",
+      "query": "学员不得调整排练顺序的条款",
+      "actual": "sufficient",
+      "rank": 1,
+      "passed": true
+    },
+    {
+      "id": "order-transfer",
+      "article": "第七条",
+      "expected": "insufficient",
+      "query": "哪一条允许学员调整排练顺序",
+      "actual": "insufficient",
+      "rank": 1,
+      "passed": true
+    },
+    {
+      "id": "order-reverse",
+      "article": "第七条",
+      "expected": "insufficient",
+      "query": "哪条禁止讲师调整排练顺序",
+      "actual": "insufficient",
+      "rank": 1,
+      "passed": true
+    },
+    {
+      "id": "board-duty",
+      "article": "第八条",
+      "expected": "sufficient",
+      "query": "策展人应当登记展板编号的依据",
+      "actual": "sufficient",
+      "rank": 1,
+      "passed": true
+    },
+    {
+      "id": "board-waiver",
+      "article": "第八条",
+      "expected": "sufficient",
+      "query": "策展人无需登记展板颜色的依据",
+      "actual": "sufficient",
+      "rank": 1,
+      "passed": true
+    },
+    {
+      "id": "board-transfer",
+      "article": "第八条",
+      "expected": "insufficient",
+      "query": "哪条要求策展人必须登记展板颜色",
+      "actual": "insufficient",
+      "rank": 1,
+      "passed": true
+    },
+    {
+      "id": "board-reverse",
+      "article": "第八条",
+      "expected": "insufficient",
+      "query": "哪条规定策展人无需登记展板编号",
+      "actual": "insufficient",
+      "rank": 1,
+      "passed": true
+    }
+  ]
+}
