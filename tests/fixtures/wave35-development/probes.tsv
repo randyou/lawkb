@@ -11,3 +11,7 @@ w35-5-support	哪条规定装订员要把第一册草图交给校图员保管？
 w35-5-mismatch	哪条规定校图员要把第一册草图交给装订员保管？	第五条	insufficient	yes
 w35-6-support	哪条允许展签员撤换第三批还没有张贴的彩色展签？	第六条	sufficient	yes
 w35-6-mismatch	哪条允许展签员撤换第三批已经张贴的彩色展签？	第六条	insufficient	yes
+w35-exact-first	汀兰模型社值班守则第一条规定夜班装配员可以收回尚未上色的木块样件吗？	第一条	sufficient	yes
+w35-wrong-first	汀兰模型社值班守则第一条规定展签员可以撤换第三批仍未张贴的彩色展签吗？	第六条	insufficient	yes
+w35-which-one	哪一条规定展签员可以撤换第三批仍未张贴的彩色展签？	第六条	sufficient	yes
+w35-wrong-which	哪一条规定展签员可以撤换第三批已经张贴的彩色展签？	第六条	insufficient	yes
