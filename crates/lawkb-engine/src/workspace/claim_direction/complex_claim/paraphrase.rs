@@ -107,7 +107,39 @@ fn plain_match(
             text.replace_range(..start - role.len(), "");
         }
     }
-    compact(claim) == compact(&text)
+    compact(claim) == compact(&text) || paired_quantity_and_quality(claim, &text)
+}
+
+// A parallel quantity/quality target can elide the object in the second
+// conjunct. A restatement must retain both targets and repeat the same object.
+fn paired_quantity_and_quality(claim: &str, text: &str) -> bool {
+    let Some((head, second)) = text.rsplit_once('、') else {
+        return false;
+    };
+    if !second.starts_with("质量") || second.contains('，') {
+        return false;
+    }
+    let Some((_, first)) = head.rsplit_once("确保") else {
+        return false;
+    };
+    let Some((object, target)) = first.split_once("总量") else {
+        return false;
+    };
+    let object = compact(object);
+    if object.is_empty() || target.is_empty() || first.contains(['，', '、']) {
+        return false;
+    }
+    let claim = compact(claim);
+    let head = compact(head);
+    let second = compact(second);
+    let Some(tail) = claim.strip_prefix(&head) else {
+        return false;
+    };
+    ["让", "确保"].iter().any(|verb| {
+        tail.strip_prefix(verb)
+            .and_then(|rest| rest.strip_prefix(&object))
+            .is_some_and(|rest| rest == second)
+    })
 }
 
 fn contains_any(text: &str, words: &[&str]) -> bool {

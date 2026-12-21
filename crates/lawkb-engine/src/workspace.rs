@@ -2050,10 +2050,31 @@ fn extract_short_titles_at_boundaries(chars: &[char], policy: &EvidencePolicy) -
         {
             continue;
         }
+        // Ordinary genitives such as “应当具备主管部门规定的条件”
+        // identify a condition in the claim, not a second legal instrument.
+        if raw.ends_with("规定") && (chars.get(end + 1) == Some(&'的') || raw.ends_with("的规定"))
+        {
+            let clause_start = chars[..start]
+                .iter()
+                .rposition(|&c| !is_cjk(c) && !c.is_ascii_alphanumeric())
+                .map_or(0, |index| index + 1);
+            let clause: String = chars[clause_start..=end].iter().collect();
+            if ["应当", "应具备", "必须", "可以", "须经"]
+                .iter()
+                .any(|modal| clause.contains(modal))
+            {
+                continue;
+            }
+        }
         let raw = raw
             .strip_prefix("按照")
             .or_else(|| raw.strip_prefix('按'))
             .unwrap_or(&raw);
+        let raw = if matches!(chars.get(end + 1), Some('中' | '里')) {
+            raw.strip_prefix('在').unwrap_or(raw)
+        } else {
+            raw
+        };
         let mention = strip_legal_context(raw, policy);
         if valid_legal_title_mention(&mention, policy) {
             push_unique(&mut mentions, mention);
@@ -3405,6 +3426,13 @@ mod tests {
                 .any(|title| title == "星港基本法")
         );
         assert_eq!(query_article_key("器材管理法里哪一条"), None);
+        assert_eq!(
+            explicit_legal_title_mentions(
+                "应当具备市人民政府规定的保管条件的规定，在器材管理法中是哪一条",
+                policy
+            ),
+            ["器材管理法"]
+        );
         assert_eq!(
             query_article_key("哪一条引用器材管理法第一条").as_deref(),
             Some("1")

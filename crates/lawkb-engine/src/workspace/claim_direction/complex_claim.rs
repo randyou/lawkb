@@ -79,7 +79,12 @@ fn source_request(query: &str) -> Option<Request<'_>> {
 
     let (lead, tail) = SOURCE_QUESTIONS
         .iter()
-        .find_map(|marker| query.strip_suffix(marker).map(|lead| (lead, "")))
+        .find_map(|marker| {
+            query
+                .strip_suffix(marker)
+                .filter(|lead| postposed_claim(lead).is_some())
+                .map(|lead| (lead, ""))
+        })
         .or_else(|| {
             SOURCE_QUESTIONS
                 .iter()
@@ -361,6 +366,33 @@ mod tests {
             ),
             (
                 "想查一查，关于保管组和值守组应向档案室交付封签，并销毁回执的规定，器材管理法中是哪一条？",
+                false,
+            ),
+        ] {
+            assert_eq!(
+                direct_support(&source_request(query).unwrap(), excerpt, policy),
+                expected
+            );
+        }
+        let request = source_request("哪一条禁止值守组销毁回执，答案是哪一条").unwrap();
+        assert!(matches!(request.direction, Some(Direction::Prohibition)));
+    }
+
+    #[test]
+    fn paired_targets_keep_the_object_and_both_outcomes() {
+        let policy = EvidencePolicy::compiled_default();
+        let excerpt = "保管组应当采取措施确保胶片总量不减少、质量有提高。";
+        for (query, expected) in [
+            (
+                "想查关于保管组应采取措施保证胶片总量不减，并让胶片质量有所提高的规定，具体是哪一条？",
+                true,
+            ),
+            (
+                "想查关于保管组应采取措施保证胶片总量不减，并让纸张质量有所提高的规定，具体是哪一条？",
+                false,
+            ),
+            (
+                "想查关于保管组应采取措施保证胶片总量不减，并让胶片质量只保持不变的规定，具体是哪一条？",
                 false,
             ),
         ] {
