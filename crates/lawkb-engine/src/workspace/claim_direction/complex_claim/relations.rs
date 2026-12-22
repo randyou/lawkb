@@ -41,21 +41,28 @@ fn conditional_transfer(claim: &str, statement: &str) -> bool {
     {
         return false;
     }
-    let owner: String = items
-        .chars()
-        .zip(event.chars())
-        .take_while(|(a, b)| a == b)
-        .map(|(a, _)| a)
-        .collect();
-    let Some(object) = items.strip_prefix(&owner) else {
-        return false;
-    };
-    if owner.chars().count() < 2 || object.is_empty() {
-        return false;
-    }
     let sender = sender.replace("后勤（联勤）", "后勤");
     let event = event.replace("退出现役", "退役");
-    claim == format!("{sender}在{event}时，把其{object}转入{recipient}")
+    // Recover the omitted owner from the explicitly named object. The
+    // event and the object can start with the same verb after the owner.
+    let Some(object) = claim
+        .strip_prefix(&format!("{sender}在{event}时，把其"))
+        .and_then(|tail| tail.strip_suffix(&format!("转入{recipient}")))
+    else {
+        return false;
+    };
+    let Some(owner) = items.strip_suffix(object) else {
+        return false;
+    };
+    let Some(action) = event.strip_prefix(owner) else {
+        return false;
+    };
+    owner.chars().count() >= 2
+        && object.chars().count() >= 2
+        && !owner.contains(['，', '、', '和', '或'])
+        && action
+            .split_once('后')
+            .is_some_and(|(before, after)| before.chars().count() >= 2 && !after.is_empty())
 }
 
 // Resolve “其…由…承担” only to the object of the construction duty
@@ -480,6 +487,26 @@ mod tests {
             expected,
             "{question}"
         );
+    }
+
+    #[test]
+    fn repeated_event_verb_is_part_of_the_transferred_object() {
+        let text =
+            "会员离会后参加新社团的，由原社团将会员离会证明和余额转入新社团，新社团办理交接手续";
+        let claim = "原社团在会员离会后参加新社团时，把其离会证明和余额转入新社团";
+        assert!(super::assigned_duty(claim, text));
+        assert!(!super::assigned_duty(
+            &claim.replace("其离会证明", "其会证明"),
+            text
+        ));
+        assert!(!super::assigned_duty(
+            &claim.replace("新社团时", "原社团时"),
+            text
+        ));
+        assert!(!super::assigned_duty(
+            &claim.replace("转入新社团", "转入原社团"),
+            text
+        ));
     }
 
     #[test]
