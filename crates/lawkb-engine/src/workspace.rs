@@ -2060,6 +2060,15 @@ fn extract_short_titles_at_boundaries(chars: &[char], policy: &EvidencePolicy) -
         {
             continue;
         }
+        // A verb ending in “批准” can introduce the object of a lookup.
+        // Keep explicitly quoted instruments and genuine authority titles.
+        if (raw.ends_with("批准的规定") && raw.contains("报"))
+            || (raw.ends_with("合法") && chars[end + 1..].starts_with(&['有', '效']))
+            || raw.ends_with("遵守法律")
+            || raw.ends_with("遵守中国法律")
+        {
+            continue;
+        }
         // Ordinary genitives such as “应当具备主管部门规定的条件”
         // identify a condition in the claim, not a second legal instrument.
         if raw.ends_with("规定") && (chars.get(end + 1) == Some(&'的') || raw.ends_with("的规定"))
@@ -3420,6 +3429,45 @@ mod tests {
                 "{query}"
             );
         }
+    }
+
+    #[test]
+    fn approval_lookup_checks_the_whole_evidence_path() {
+        let policy = EvidencePolicy::compiled_default();
+        let mut hit = evidence_hit(false, Some(1), Some(1), Some(0.95));
+        hit.document_title = "场地使用管理法".into();
+        hit.title = "第二十八条".into();
+        hit.excerpt = "第二十八条 场地使用人不得擅自改变经批准的场地用途；确需改变的，应当在符合规划的前提下，报原批准用地的人民政府批准。".into();
+        let query = "现在确实需要改变场地用途。想了解场地使用人确需改变用途时，应当先确认用途符合规划，并报原批准用地的人民政府批准的规定，在场地使用管理法中具体是哪一条？";
+        assert_eq!(
+            explicit_legal_title_mentions(query, policy),
+            ["场地使用管理法"]
+        );
+        for (q, expected) in [
+            (query.to_owned(), EvidenceStatus::Sufficient),
+            (
+                query.replace("使用管理法", "出借办法"),
+                EvidenceStatus::Insufficient,
+            ),
+            (
+                query.replace("符合规划", "违反规划"),
+                EvidenceStatus::Insufficient,
+            ),
+            (
+                query.replace("原批准用地", "其他"),
+                EvidenceStatus::Insufficient,
+            ),
+        ] {
+            assert_eq!(
+                assess_evidence_with_anchor(std::slice::from_ref(&hit), Some(0.6), None, &q).status,
+                expected
+            );
+        }
+        assert!(
+            explicit_legal_title_mentions("《人民政府关于报批和批准的规定》", policy)
+                .iter()
+                .any(|m| m.contains("报批"))
+        );
     }
 
     #[test]

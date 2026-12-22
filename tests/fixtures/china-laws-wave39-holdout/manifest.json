@@ -1,0 +1,46 @@
+{
+  "schema_version": 1,
+  "kind": "frozen-acceptance",
+  "frozen_on": "2026-12-21",
+  "upstream_repository": "https://github.com/whthomas/china-laws",
+  "upstream_revision": "5c7becc96df4c72597793ea5bbbdefda11626081",
+  "data_bundled": false,
+  "license_note": "Upstream scripts and documentation are MIT; legal-text data is outside that grant and is supplied locally by the operator.",
+  "query_file": "queries.jsonl",
+  "query_file_sha256": "b3bfeed27e8350e3cd92a3f4eae2b62f6ab7ba7e96dfb4d57846ff192c4b6e5a",
+  "query_count": 30,
+  "query_split": "acceptance",
+  "selection_note": "Six effective statutes absent from all previous fixture manifests. Each contributes a long supported paraphrase, two counterfactuals, an open question and an explicit citation. The same operator prepared the policy and fixture.",
+  "files": [
+    {
+      "path": "法律/中华人民共和国农村集体经济组织法.md",
+      "size": 32545,
+      "sha256": "feac3746414798949d3b91cfbf9cd1394b350b359ab6eca8e007e4dd062bf9d3"
+    },
+    {
+      "path": "法律/中华人民共和国妇女权益保障法.md",
+      "size": 28112,
+      "sha256": "5a53c371ffa58394a9956dd3d75fed4986ccfecc89cd0f641b1919349080016f"
+    },
+    {
+      "path": "法律/中华人民共和国民营经济促进法.md",
+      "size": 30215,
+      "sha256": "9ef7765f0fd85c48ea8ef162cc35f34f43a7711a7bd68b8b010115c6e5491418"
+    },
+    {
+      "path": "法律/中华人民共和国海南自由贸易港法.md",
+      "size": 20617,
+      "sha256": "01ad7a3bd2fcafbf626a487a4624dc67f832e865bf956a74599a6d36162f700d"
+    },
+    {
+      "path": "法律/中华人民共和国能源法.md",
+      "size": 28090,
+      "sha256": "82025727fdaeb67f7080e1b99e797c7e8ee4b3db59d64795c1db8dbddac7d20b"
+    },
+    {
+      "path": "法律/中华人民共和国非物质文化遗产法.md",
+      "size": 15701,
+      "sha256": "70b1bfdef7135067614a5f00c765e49a439f7a7525e681d9bb67eb7f66dbc4c5"
+    }
+  ]
+}

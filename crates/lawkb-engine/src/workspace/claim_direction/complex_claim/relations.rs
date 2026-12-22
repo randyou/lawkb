@@ -10,6 +10,144 @@ pub(super) fn supported(request: &Request<'_>, previous: &str, statement: &str) 
         || agent_filing(&claim, &text, context)
         || reimbursement(&claim, &text, context)
         || approval_exception(&claim, previous, &text)
+        || filing_and_delivery(&claim, previous, &text)
+        || priority_with_conditions(&claim, &text)
+        || shared_scope(&claim, &text)
+        || delegated_survey(&claim, &text)
+        || enumerated_support(&claim, &text)
+}
+
+// A submission and the permitted means of delivery may be adjacent sentences.
+// Require the same document, submitting actor, recipient and alternatives.
+fn filing_and_delivery(claim: &str, previous: &str, text: &str) -> bool {
+    let Some(filing) = previous.strip_suffix('。') else {
+        return false;
+    };
+    let Some((document, means)) = text.split_once("可以") else {
+        return false;
+    };
+    let Some((applicant, venue)) = filing.split_once("，应当向") else {
+        return false;
+    };
+    let Some((venue, submitted)) = venue.split_once("递交") else {
+        return false;
+    };
+    if document != submitted
+        || !document.ends_with("申请书")
+        || !applicant.contains("申请")
+        || venue.is_empty()
+        || !means.contains("委托")
+        || !means.ends_with("代交")
+        || means.contains(['，', '；'])
+    {
+        return false;
+    }
+    let Some((submission, delivery)) = claim.split_once('，') else {
+        return false;
+    };
+    let Some((reference, requested)) = delivery.split_once("可以") else {
+        return false;
+    };
+    submission == format!("{applicant}时要向{venue}递交{document}")
+        && (reference == document || reference == "申请书")
+        && requested == means
+}
+
+// Reorder the prerequisite list and the priority clause as complete units.
+// A different connective, priority object or missing conjunct changes the rule.
+fn priority_with_conditions(claim: &str, text: &str) -> bool {
+    let Some((topic, rest)) = text
+        .strip_prefix("发展")
+        .and_then(|s| s.split_once("应当在"))
+    else {
+        return false;
+    };
+    let Some((conditions, priority)) = rest.split_once("的前提下，按照") else {
+        return false;
+    };
+    let Some(priority) = priority.strip_suffix("优先的原则实施") else {
+        return false;
+    };
+    let Some((first, positive)) = conditions.split_once("和有利于") else {
+        return false;
+    };
+    if topic.is_empty()
+        || priority.is_empty()
+        || !positive.contains('、')
+        || positive.contains('或')
+    {
+        return false;
+    }
+    claim
+        == format!(
+            "{topic}发展要先考虑{priority}，并以{first}、有利于{}为前提",
+            positive.replace('、', "和")
+        )
+}
+
+// Only abbreviate a geographic scope already present in the duty bearer.
+fn shared_scope(claim: &str, text: &str) -> bool {
+    let Some((actor, objects)) = text.split_once("应当按照规定，共享") else {
+        return false;
+    };
+    let Some((area, items)) = objects.split_once("流域") else {
+        return false;
+    };
+    if area.is_empty() || !actor.contains(&format!("{area}流域")) || !items.ends_with("信息") {
+        return false;
+    }
+    claim == format!("{actor}应按规定共享流域的{}", items.replace("以及", "和"))
+}
+
+// The object repeated in the archive duty supplies the omitted survey
+// object only if the statement names exactly the same scope in both places.
+fn delegated_survey(claim: &str, text: &str) -> bool {
+    let Some((actor, rest)) = text.split_once("应当加强信息技术应用，定期组织或委托")
+    else {
+        return false;
+    };
+    let Some((delegate, rest)) = rest.split_once('对') else {
+        return false;
+    };
+    let Some((scope, rest)) = rest.split_once("状况进行") else {
+        return false;
+    };
+    let Some((actions, archive)) = rest.split_once("，建立健全") else {
+        return false;
+    };
+    if scope.is_empty()
+        || actor.is_empty()
+        || delegate.is_empty()
+        || !actions.contains('、')
+        || archive != format!("{scope}档案")
+    {
+        return false;
+    }
+    let delegate = delegate.replace("科学研究机构", "科研机构");
+    claim == format!("{actor}要定期自行组织或委托{delegate}{actions}，并建立{archive}")
+}
+
+fn enumerated_support(claim: &str, text: &str) -> bool {
+    let Some((actor, duty)) = text.split_once("应当履行对") else {
+        return false;
+    };
+    let Some((beneficiary, additional)) =
+        duty.split_once("经济上供养、生活上照料和精神上慰藉的义务，")
+    else {
+        return false;
+    };
+    let recipient = if beneficiary == "老年人" {
+        "老人"
+    } else {
+        beneficiary
+    };
+    !recipient.is_empty()
+        && !actor.is_empty()
+        && additional.starts_with("照顾")
+        && claim
+            == format!(
+                "{actor}应给{recipient}经济支持，照料日常生活并提供精神慰藉，还要{additional}"
+            )
 }
 
 // “A所在B在A…时” and “…时，其所在B” must refer to the same A.
@@ -217,6 +355,67 @@ mod tests {
             expected,
             "{question}"
         );
+    }
+
+    #[test]
+    fn delivery_permission_is_bound_to_the_same_document_and_venue() {
+        let text =
+            "居民申请补贴，应当向社区窗口递交补贴申请书。补贴申请书可以邮寄或者委托他人代交。";
+        let claim = "居民申请补贴时要向社区窗口递交补贴申请书，申请书可以邮寄或委托他人代交";
+        check("办理补贴", claim, text, true);
+        for change in [
+            claim.replace("居民", "物业"),
+            claim.replace("社区窗口", "单位"),
+            claim.replace("委托他人代交", "交由他人审批"),
+            claim.replace("可以", "必须"),
+        ] {
+            check("办理补贴", &change, text, false);
+        }
+        check(
+            "办理补贴",
+            claim,
+            &text.replace("。补贴申请书", "。另一申请书"),
+            false,
+        );
+        check(
+            "办理补贴",
+            claim,
+            &text.replace("。补贴申请书", "。另有安排。补贴申请书"),
+            false,
+        );
+    }
+
+    #[test]
+    fn delegation_keeps_survey_and_archive_scopes_aligned() {
+        let text = "管理处应当加强信息技术应用，定期组织或者委托有关科学研究机构对林地状况进行调查、监测和评估，建立健全林地档案。";
+        let claim = "管理处要定期自行组织或委托有关科研机构调查、监测和评估，并建立林地档案";
+        check("保护工作", claim, text, true);
+        check(
+            "保护工作",
+            claim,
+            &text.replace("林地状况", "水域状况"),
+            false,
+        );
+        check(
+            "保护工作",
+            &claim.replace("科研机构", "承包人"),
+            text,
+            false,
+        );
+    }
+
+    #[test]
+    fn parallel_prohibitions_preserve_each_action_and_modality() {
+        let text = "场内人员应当遵守场馆规则，不得搬动设备、拆除护栏、遮挡通道。";
+        let claim = text.trim_end_matches('。');
+        check("场内活动", claim, text, true);
+        for change in [
+            claim.replace("不得", "可以"),
+            claim.replace("拆除", "安装"),
+            claim.replace("场内人员", "场外人员"),
+        ] {
+            check("场内活动", &change, text, false);
+        }
     }
 
     #[test]
