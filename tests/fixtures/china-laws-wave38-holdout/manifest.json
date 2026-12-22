@@ -1,0 +1,46 @@
+{
+  "schema_version": 1,
+  "kind": "frozen-acceptance",
+  "frozen_on": "2026-12-21",
+  "upstream_repository": "https://github.com/whthomas/china-laws",
+  "upstream_revision": "5c7becc96df4c72597793ea5bbbdefda11626081",
+  "data_bundled": false,
+  "license_note": "Upstream scripts and documentation are MIT; legal-text data is outside that grant and is supplied locally by the operator.",
+  "query_file": "queries.jsonl",
+  "query_file_sha256": "2782ce3c5e22e970a009518b04b022d23329631dbf1e71ca6e36990a54c0a4cf",
+  "query_count": 30,
+  "query_split": "acceptance",
+  "selection_note": "Six effective statutes absent from all previous fixture manifests. Each contributes a long supported paraphrase, two counterfactuals, an open question and an explicit citation. The same operator prepared the policy and fixture.",
+  "files": [
+    {
+      "path": "法律/中华人民共和国农村土地承包经营纠纷调解仲裁法.md",
+      "size": 18394,
+      "sha256": "a92f92975ddd4062807e6d76fd26ae7d52e01a44d86bab3f644d373c80343c4f"
+    },
+    {
+      "path": "法律/中华人民共和国可再生能源法.md",
+      "size": 15475,
+      "sha256": "2fa36b9ceb40595252417d2b8061979b6875e45b535ddbed7ff78539de807a11"
+    },
+    {
+      "path": "法律/中华人民共和国外商投资法.md",
+      "size": 13196,
+      "sha256": "56e2ba66d0ef3e9c7b567bf3f710ef5a4d765775aabbe0eb9e9e1b092dfc6b2b"
+    },
+    {
+      "path": "法律/中华人民共和国电子签名法.md",
+      "size": 13041,
+      "sha256": "79d34ccd1901e2e2744d9ed8d18abf4bb898a544b68c456b636106c2d33e74da"
+    },
+    {
+      "path": "法律/中华人民共和国矿山安全法.md",
+      "size": 14509,
+      "sha256": "d40bf4ed56129d30d8567fb800f0666b2a626170a2bb6577addc30dd00762a42"
+    },
+    {
+      "path": "法律/中华人民共和国对外关系法.md",
+      "size": 12998,
+      "sha256": "15d7865e024d4d377d133154514810035e8499c9461288309079f995a2ce7791"
+    }
+  ]
+}

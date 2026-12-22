@@ -3,6 +3,7 @@
 use super::{Direction, SearchHit, body_lines, modals, parse, proposition};
 use crate::EvidencePolicy;
 mod paraphrase;
+mod relations;
 
 const SOURCE_QUESTIONS: &[&str] = &[
     "哪一条",
@@ -210,6 +211,12 @@ fn direct_support(request: &Request<'_>, excerpt: &str, policy: &EvidencePolicy)
                 if normalize(&statement[*end..]) == canonical_claim)
             && !claim.contains(['，', ',', '、'])
             && claim.chars().count() <= 12
+        {
+            return true;
+        }
+        if request.postposed
+            && request.direction.is_none()
+            && relations::supported(request, strip_article_label(prior), statement)
         {
             return true;
         }

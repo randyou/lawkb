@@ -47,10 +47,20 @@ pub(crate) fn parse_citation_question(query: &str) -> Option<ParsedExactQuery> {
     let span = find_article_at(tail, 0)?;
     let mut sentences = tail[span.end..].split(['？', '?', '。']);
     let request = sentences.next()?.trim();
-    if !matches!(
-        request,
-        "是怎样规定的" | "是怎么规定的" | "规定了什么" | "的内容是什么" | ""
-    ) {
+    let topic_lookup = request
+        .strip_prefix('对')
+        .and_then(|topic| topic.strip_suffix("有什么规定"))
+        .is_some_and(|topic| {
+            !topic.is_empty()
+                && !topic.contains(['《', '》', '，', '。'])
+                && find_last_article(topic).is_none()
+        });
+    if !topic_lookup
+        && !matches!(
+            request,
+            "是怎样规定的" | "是怎么规定的" | "规定了什么" | "的内容是什么" | ""
+        )
+    {
         return None;
     }
     // Only open questions may accompany this lookup. A second assertion or
@@ -84,6 +94,8 @@ fn leading_citation_requires_a_complete_reference_and_open_followup() {
         parse_citation_question("《器材管理办法》第十二条是怎样规定的？保管员需要哪些手续？")
             .unwrap();
     assert_eq!(exact.title, "器材管理办法");
+    assert!(parse_citation_question("《器材管理办法》第一条对借用手续有什么规定？").is_some());
+    assert!(parse_citation_question("《器材管理办法》第一条对第二条有什么规定？").is_none());
     assert_eq!(exact.article.as_deref(), Some("12"));
     assert!(parse_citation_question("《器材管理办法》第十二条").is_none());
     assert!(parse_citation_question("《器材管理办法》哪一条规定提交申请？").is_none());
