@@ -5,7 +5,8 @@ pub(super) fn supported(request: &Request<'_>, previous: &str, statement: &str) 
     let claim = request.body.replace("或者", "或");
     let text = statement.replace("或者", "或");
     let context = request.context;
-    scoped_prohibitions(&claim, &text)
+    planning_duties(&claim, &text, context)
+        || scoped_prohibitions(&claim, &text)
         || timed_transfer(&claim, &text)
         || conditional_duty(&claim, &text)
         || agent_filing(&claim, &text, context)
@@ -68,7 +69,10 @@ fn conditional_transfer(claim: &str, statement: &str) -> bool {
 // Resolve “其…由…承担” only to the object of the construction duty
 // and the responsible party named in that same sentence.
 pub(super) fn assigned_duty(claim: &str, statement: &str) -> bool {
-    if conditional_transfer(claim, statement) {
+    if conditional_transfer(claim, statement)
+        || filing_before_event(claim, statement)
+        || notice_after_revocation(claim, statement)
+    {
         return true;
     }
     let Some((subject, duty)) = statement.split_once("，应当按照") else {
@@ -98,6 +102,152 @@ pub(super) fn assigned_duty(claim: &str, statement: &str) -> bool {
         return false;
     }
     claim == format!("{role}承担{}的{expenses}", object.replace("或者", "或"))
+}
+
+// When a rule lists alternative offices, “规定的…部门” refers to that
+// list. An explicitly different office or a changed deadline must not match.
+fn filing_before_event(claim: &str, statement: &str) -> bool {
+    let Some((event, duty)) = statement
+        .strip_prefix("拟参加")
+        .and_then(|s| s.split_once("的，"))
+    else {
+        return false;
+    };
+    let Some((actors, deadline)) = duty.split_once("应当在该") else {
+        return false;
+    };
+    let Some(offices) = deadline
+        .strip_prefix(event)
+        .and_then(|s| s.strip_prefix("举办前，将相关材料报"))
+        .and_then(|s| s.strip_suffix("备案"))
+    else {
+        return false;
+    };
+    let Some((national, regional)) = offices.split_once("或者") else {
+        return false;
+    };
+    let Some(office) = national.strip_prefix("国务院") else {
+        return false;
+    };
+    if !office.ends_with("主管部门")
+        || !actors.contains('、')
+        || regional.strip_prefix("省、自治区、直辖市人民政府") != Some(office)
+    {
+        return false;
+    }
+    let event = event.trim_end_matches("（展）");
+    let actors = actors.replace('、', "或");
+    !event.is_empty() && claim == format!("{actors}在{event}举办前向规定的{office}报送材料备案")
+}
+
+// A request about the publication step can presuppose completed review
+// and revocation. Never treat discovery of a defect alone as confirmation.
+fn notice_after_revocation(claim: &str, statement: &str) -> bool {
+    let Some((scope, condition)) = statement
+        .strip_prefix("审定通过的")
+        .and_then(|s| s.split_once("出现"))
+    else {
+        return false;
+    };
+    let Some((defect, rest)) = condition.split_once("等情形不宜继续") else {
+        return false;
+    };
+    let Some((activities, rest)) = rest.split_once("的，经") else {
+        return false;
+    };
+    let Some((reviewer, rest)) = rest.split_once("审核确认后，撤销审定，由") else {
+        return false;
+    };
+    let Some((issuer, stopped)) = rest.split_once("发布公告，停止") else {
+        return false;
+    };
+    if reviewer != "原审定委员会"
+        || issuer.is_empty()
+        || activities != stopped
+        || !scope.contains("品种")
+        || !defect.starts_with("不可克服的")
+        || !defect.ends_with("缺陷")
+    {
+        return false;
+    }
+    let defect = defect.replacen("不可克服的", "不可克服", 1);
+    let activities = activities.replace('、', "");
+    claim
+        == format!(
+            "{issuer}对已审定但确认有{defect}、不宜继续{activities}的品种，在撤销审定后发布公告"
+        )
+}
+
+// A summary can name two planning obligations without repeating the
+// standards and factors when the scenario independently supplies their scope.
+fn planning_duties(claim: &str, text: &str, context: &str) -> bool {
+    let Some((actor, rule)) = text.split_once("应当将") else {
+        return false;
+    };
+    let Some((incorporation, rest)) = rule.split_once("，根据") else {
+        return false;
+    };
+    let Some((standards, rest)) = rest.split_once("，结合") else {
+        return false;
+    };
+    let Some((factors, rest)) = rest.split_once("，合理确定") else {
+        return false;
+    };
+    let Some((layout, network)) = rest.split_once("，形成") else {
+        return false;
+    };
+    let Some((facility, plan)) = incorporation.split_once("建设纳入") else {
+        return false;
+    };
+    let Some(features) = layout.strip_prefix(facility) else {
+        return false;
+    };
+    if !facility.ends_with("设施")
+        || !network.ends_with(&format!("{facility}网络"))
+        || !plan.ends_with("规划")
+        || !actor.ends_with("地方人民政府")
+        || !standards.contains("指导标准")
+        || !standards.contains("实施标准")
+        || !factors.contains("人口状况")
+        || !factors.contains("文化特色")
+        || [
+            "不考虑",
+            "不参考",
+            "忽略",
+            "无需",
+            "不受",
+            "无须",
+            "不必",
+            "无视",
+        ]
+        .iter()
+        .any(|w| context.contains(w))
+    {
+        return false;
+    }
+    let Some((_, standard)) = standards
+        .strip_prefix("国家")
+        .and_then(|s| s.split_once("指导标准、"))
+    else {
+        return false;
+    };
+    let Some(subject) = standard
+        .strip_prefix("省级")
+        .and_then(|s| s.strip_suffix("实施标准"))
+    else {
+        return false;
+    };
+    if subject.is_empty()
+        || !standards.starts_with(&format!("国家{subject}指导标准"))
+        || !context.contains(&format!("{subject}标准"))
+        || !context.contains("人口分布")
+        || !context.contains("文化特点")
+    {
+        return false;
+    }
+    let actor = actor.replace("地方人民政府", "地方政府");
+    let features = features.replace("以及布局", "和分布");
+    claim == format!("{actor}应把{incorporation}，合理安排设施{features}")
 }
 
 // A member of an enumerated class may ask about a subset of cumulative
@@ -537,6 +687,65 @@ mod tests {
             &claim.replace("检测站", "停车场"),
             text
         ));
+    }
+
+    #[test]
+    fn filing_keeps_actor_deadline_and_office() {
+        let rule = "拟参加境外展会的，参展法人、其他组织应当在该境外展会举办前，将相关材料报国务院展览主管部门或者省、自治区、直辖市人民政府展览主管部门备案";
+        let claim = "参展法人或其他组织在境外展会举办前向规定的展览主管部门报送材料备案";
+        assert!(super::assigned_duty(claim, rule));
+        for bad in [
+            claim.replace("举办前", "举办后"),
+            claim.replace("展览主管部门", "主办单位"),
+            claim.replace("参展法人", "观众"),
+        ] {
+            assert!(!super::assigned_duty(&bad, rule));
+        }
+    }
+
+    #[test]
+    fn public_notice_is_conditional_on_completed_review() {
+        let rule = "审定通过的示范品种出现不可克服的严重缺陷等情形不宜继续推广、销售的，经原审定委员会审核确认后，撤销审定，由登记处发布公告，停止推广、销售";
+        let claim =
+            "登记处对已审定但确认有不可克服严重缺陷、不宜继续推广销售的品种，在撤销审定后发布公告";
+        assert!(super::assigned_duty(claim, rule));
+        for bad in [
+            claim.replace("后发布", "前发布"),
+            claim.replace("确认有", "疑似有"),
+            claim.replace("登记处", "申请人"),
+        ] {
+            assert!(!super::assigned_duty(&bad, rule));
+        }
+    }
+
+    #[test]
+    fn procedural_ellipsis_needs_a_matching_application_context() {
+        let rule = "学员、教师申请自费出境学习、讲学的，或者因经商出境的，其所在单位应当提供便利。";
+        let claim = "学员或教师自费出境学习、讲学或因经商出境时，其所在单位应当提供便利";
+        check(
+            "教师打算自费出国讲学，想了解办理时的要求",
+            claim,
+            rule,
+            true,
+        );
+        for context in [
+            "教师打算自费出国讲学",
+            "游客打算自费出国讲学，办理时",
+            "教师打算自费出国讲学，不申请，办理时",
+        ] {
+            check(context, claim, rule, false);
+        }
+    }
+
+    #[test]
+    fn planning_summary_preserves_scope_and_standards() {
+        let rule = "县级以上地方人民政府应当将公共设施建设纳入本级规划，根据国家服务指导标准、省级服务实施标准，结合人口状况、文化特色，合理确定公共设施的数量以及布局，形成公共设施网络。";
+        let claim = "县级以上地方政府应把公共设施建设纳入本级规划，合理安排设施的数量和分布";
+        let context = "需要参考服务标准、人口分布和文化特点";
+        check(context, claim, rule, true);
+        check("无需参考服务标准、人口分布和文化特点", claim, rule, false);
+        check(context, &claim.replace("县级以上", "乡级"), rule, false);
+        check(context, &claim.replace("数量", "价格"), rule, false);
     }
 
     #[test]

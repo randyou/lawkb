@@ -1968,6 +1968,14 @@ fn explicit_legal_title_mentions(query: &str, policy: &EvidencePolicy) -> Vec<St
     mentions
 }
 
+// Unquoted narrative references can start with a country name. A
+// comparison to this law or a predicate about that country is not a title.
+fn narrative_reference(value: &str) -> bool {
+    (value.trim_end_matches("规定").ends_with("本法")
+        && !value.trim_end_matches("规定").ends_with("基本法"))
+        || (value.starts_with("中华人民共和国实行") && value.ends_with("的规定"))
+}
+
 fn extract_title_after_nation(
     chars: &[char],
     prefix_start: usize,
@@ -1985,7 +1993,8 @@ fn extract_title_after_nation(
         } else {
             break;
         }
-        if valid_legal_title_mention(&buffer, policy)
+        if !narrative_reference(&buffer)
+            && valid_legal_title_mention(&buffer, policy)
             && legal_title_boundary_at(chars, prefix_start + offset + 1, policy)
         {
             return Some(normalize_legal_title(&buffer));
@@ -2057,7 +2066,7 @@ fn extract_short_titles_at_boundaries(chars: &[char], policy: &EvidencePolicy) -
         let raw: String = chars[start..=end].iter().collect();
         // A consultation asks for an authority's views. Explicit 《…》 titles
         // are always captured separately, even when they include these words.
-        if (raw.ends_with("本法") && !raw.ends_with("基本法"))
+        if narrative_reference(&raw)
             || (raw.ends_with("的意见") && raw.contains("征求"))
             || raw.ends_with("方法")
         {
@@ -3455,6 +3464,37 @@ mod tests {
             policy,
         );
         assert_eq!(hits[0].excerpt, penalty.excerpt);
+    }
+
+    #[test]
+    fn reciprocity_comparison_is_not_an_extra_title() {
+        assert!(!narrative_reference("中华人民共和国香港特别行政区基本法"));
+        let policy = EvidencePolicy::compiled_default();
+        let mut hit = evidence_hit(false, Some(1), Some(1), Some(0.96));
+        hit.document_title = "示例待遇法".into();
+        hit.title = "第十一条".into();
+        let rule =
+            "外国给予中华人民共和国国家及其财产的待遇低于本法规定的，中华人民共和国实行对等原则";
+        hit.excerpt = format!("第十一条 {rule}。");
+        let query = format!("想核对{rule}的规定，在示例待遇法中是哪一条？");
+        assert_eq!(
+            explicit_legal_title_mentions(&query, policy),
+            ["示例待遇法"]
+        );
+        for (q, expected) in [
+            (query.clone(), EvidenceStatus::Sufficient),
+            (query.replace("低于", "高于"), EvidenceStatus::Insufficient),
+            (query.replace("实行", "放弃"), EvidenceStatus::Insufficient),
+            (
+                query.replace("示例待遇法", "其他待遇法"),
+                EvidenceStatus::Insufficient,
+            ),
+        ] {
+            assert_eq!(
+                assess_evidence_with_anchor(std::slice::from_ref(&hit), Some(0.6), None, &q).status,
+                expected
+            );
+        }
     }
 
     #[test]

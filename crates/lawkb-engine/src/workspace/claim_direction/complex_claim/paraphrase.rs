@@ -697,7 +697,7 @@ fn recipient_duties(claim: &str, statement: &str, context: &str) -> bool {
 
 // An alternative condition list stays a list of alternatives. Its common
 // actor and the consequent must match in full.
-fn alternative_conditions(claim: &str, statement: &str) -> bool {
+fn alternative_conditions(claim: &str, statement: &str, context: &str) -> bool {
     let Some((conditions, consequence)) = statement.split_once("的，其") else {
         return false;
     };
@@ -714,7 +714,47 @@ fn alternative_conditions(claim: &str, statement: &str) -> bool {
         return false;
     }
     let expected = format!("{}申请{event}或{other}", actors.replace('、', "或"));
-    when == expected && consequence == requested
+    if consequence != requested {
+        return false;
+    }
+    if when == expected {
+        return true;
+    }
+    // “办理时” can frame a question about the application procedure.
+    // Require the same applicant and a specific option in the narrative.
+    let Some((scope, activities)) = event.split_once("出境") else {
+        return false;
+    };
+    if scope.is_empty()
+        || !context.contains("办理时")
+        || [
+            "尚未",
+            "没有",
+            "不办",
+            "未办",
+            "未申请",
+            "无须",
+            "无需",
+            "拒绝",
+            "不申请",
+            "未提出",
+            "免申请",
+        ]
+        .iter()
+        .any(|term| context.contains(term))
+    {
+        return false;
+    }
+    let procedural = actors.split('、').any(|actor| {
+        activities.split('、').any(|activity| {
+            !actor.is_empty()
+                && !activity.is_empty()
+                && context
+                    .replace("出国", "出境")
+                    .contains(&format!("{actor}打算{scope}出境{activity}"))
+        })
+    });
+    procedural && when == format!("{}{event}或{other}", actors.replace('、', "或"))
 }
 
 // Claims can ask about one of several independent duties. Require the
@@ -828,7 +868,7 @@ pub(super) fn supported(
         && (aligned_duty(&claim, &text)
             || contextual_permission(&claim, &text, &context)
             || recipient_duties(&claim, &text, &context)
-            || alternative_conditions(&claim, &text)
+            || alternative_conditions(&claim, &text, &context)
             || coordinated_duties(&claim, &text, &context))
     {
         return true;

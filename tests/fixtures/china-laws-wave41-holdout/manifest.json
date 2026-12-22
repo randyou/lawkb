@@ -1,0 +1,46 @@
+{
+  "schema_version": 1,
+  "kind": "frozen-acceptance",
+  "frozen_on": "2026-12-21",
+  "upstream_repository": "https://github.com/whthomas/china-laws",
+  "upstream_revision": "5c7becc96df4c72597793ea5bbbdefda11626081",
+  "data_bundled": false,
+  "license_note": "Upstream scripts and documentation are MIT; legal-text data is outside that grant and is supplied locally by the operator.",
+  "query_file": "queries.jsonl",
+  "query_file_sha256": "5dd0f5d599eb24efc8e44ec1bd3101f236e4a7cc78bb5438a69126282c4316aa",
+  "query_count": 30,
+  "query_split": "acceptance",
+  "selection_note": "Six disjoint effective statutes with three inquiry formats. Paired negatives change actor, scope, action, or prerequisite. Labels by the policy author, pending expert review.",
+  "files": [
+    {
+      "path": "法律/中华人民共和国公职人员政务处分法.md",
+      "size": 27937,
+      "sha256": "ecab72dcc56ca9c92997ca0538f664d907f1e51fb0657b661d1d727343b2f5a0"
+    },
+    {
+      "path": "法律/中华人民共和国出境入境管理法.md",
+      "size": 39337,
+      "sha256": "84e04f046bce0933c2c62bd5ec0ea2f76cb7b8f4621f9b726f353f331b0f65c3"
+    },
+    {
+      "path": "法律/中华人民共和国反有组织犯罪法.md",
+      "size": 28864,
+      "sha256": "bd33bb4ae7acc8b70e8cf85f22fe7706d642a7b4b9ac28830bd14a1c3e6ff981"
+    },
+    {
+      "path": "法律/中华人民共和国反电信网络诈骗法.md",
+      "size": 26118,
+      "sha256": "35c4b5a5decfd7d5f7c01297c5c4ae125387f2cf0dd5da3e04942c733fbc2929"
+    },
+    {
+      "path": "法律/中华人民共和国国家公园法.md",
+      "size": 23644,
+      "sha256": "c5f5fba9907908a5145edea56b67730de532d0fd9497eee5c7743b0812cea975"
+    },
+    {
+      "path": "法律/中华人民共和国监察官法.md",
+      "size": 20505,
+      "sha256": "179628aa395ad1030786f52b8a49d4cabfd90077ca40e26006ac22f638dc40ec"
+    }
+  ]
+}
