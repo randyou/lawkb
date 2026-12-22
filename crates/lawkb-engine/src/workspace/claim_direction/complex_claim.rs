@@ -204,6 +204,11 @@ fn direct_support(request: &Request<'_>, excerpt: &str, policy: &EvidencePolicy)
         // A bare topic can locate an operative rule for that exact action.
         // This covers short action topics without relaxing explicit directions,
         // substantive actor claims, or action/object near matches.
+        if request.direction == Some(Direction::Obligation)
+            && relations::assigned_duty(claim, statement)
+        {
+            return true;
+        }
         if request.postposed
             && request.context.is_empty()
             && claim_modals.is_empty()
@@ -254,7 +259,16 @@ fn direct_support(request: &Request<'_>, excerpt: &str, policy: &EvidencePolicy)
 
 /// None defers to the existing checks for short analyzable claims, ordinary
 /// article lookups, and questions without a presupposition.
-pub(super) fn support(query: &str, hits: &[SearchHit], policy: &EvidencePolicy) -> Option<bool> {
+pub(super) enum Support {
+    Missing,
+    Found(usize),
+}
+
+pub(super) fn support_index(
+    query: &str,
+    hits: &[SearchHit],
+    policy: &EvidencePolicy,
+) -> Option<Support> {
     let request = source_request(query)?;
     let body = request.body;
     let lex = &policy.lexicons.claim_direction;
@@ -264,10 +278,12 @@ pub(super) fn support(query: &str, hits: &[SearchHit], policy: &EvidencePolicy) 
         || body.contains(['，', ',', '；', ';'])
         || proposition(query, &markers, true).is_none();
     complex.then(|| {
-        hits.iter().any(|hit| {
-            super::super::matches_claim_reference(query, hit, policy)
-                && direct_support(&request, &hit.excerpt, policy)
-        })
+        hits.iter()
+            .position(|hit| {
+                super::super::matches_claim_reference(query, hit, policy)
+                    && direct_support(&request, &hit.excerpt, policy)
+            })
+            .map_or(Support::Missing, Support::Found)
     })
 }
 

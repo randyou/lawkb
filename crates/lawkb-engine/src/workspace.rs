@@ -755,6 +755,9 @@ impl Workspace {
             request.query.as_str(),
             policy,
         );
+        if evidence.status == EvidenceStatus::Sufficient {
+            claim_direction::prioritize_support(query, &mut hits, policy);
+        }
         push_evidence_notice(&mut notices, &evidence, policy);
         Ok((
             SearchOutcome {
@@ -3429,6 +3432,29 @@ mod tests {
                 "{query}"
             );
         }
+    }
+
+    #[test]
+    fn a_supporting_statement_precedes_a_related_penalty() {
+        let mut penalty = evidence_hit(false, Some(2), Some(1), Some(0.95));
+        penalty.excerpt = "违反本法规定，擅自拒绝登记的，处以罚款。".into();
+        let mut rule = penalty.clone();
+        rule.excerpt = "窗口人员不得拒绝登记。".into();
+        let mut hits = [penalty.clone(), rule.clone()];
+        let policy = EvidencePolicy::compiled_default();
+        claim_direction::prioritize_support(
+            "窗口人员不得拒绝登记的规定在哪里？",
+            &mut hits,
+            policy,
+        );
+        assert_eq!(hits[0].excerpt, rule.excerpt);
+        let mut hits = [penalty.clone(), rule];
+        claim_direction::prioritize_support(
+            "窗口人员可以拒绝登记的规定在哪里？",
+            &mut hits,
+            policy,
+        );
+        assert_eq!(hits[0].excerpt, penalty.excerpt);
     }
 
     #[test]

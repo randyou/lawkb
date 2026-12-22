@@ -5,7 +5,8 @@ pub(super) fn supported(request: &Request<'_>, previous: &str, statement: &str) 
     let claim = request.body.replace("或者", "或");
     let text = statement.replace("或者", "或");
     let context = request.context;
-    timed_transfer(&claim, &text)
+    scoped_prohibitions(&claim, &text)
+        || timed_transfer(&claim, &text)
         || conditional_duty(&claim, &text)
         || agent_filing(&claim, &text, context)
         || reimbursement(&claim, &text, context)
@@ -15,6 +16,130 @@ pub(super) fn supported(request: &Request<'_>, previous: &str, statement: &str) 
         || shared_scope(&claim, &text)
         || delegated_survey(&claim, &text)
         || enumerated_support(&claim, &text)
+}
+
+// Move an explicit “由…将…转入…” actor before its event. Keep the
+// beneficiary, transfer object, direction and receiving institution bound.
+fn conditional_transfer(claim: &str, statement: &str) -> bool {
+    let Some((event, rule)) = statement.split_once("的，由") else {
+        return false;
+    };
+    let Some((sender, transfer)) = rule.split_once('将') else {
+        return false;
+    };
+    let Some((items, remainder)) = transfer.split_once("转入") else {
+        return false;
+    };
+    let Some((recipient, handoff)) = remainder.split_once('，') else {
+        return false;
+    };
+    if sender.is_empty()
+        || recipient.is_empty()
+        || !handoff.starts_with(&format!("{recipient}办理"))
+        || !handoff.ends_with("手续")
+        || handoff.contains('，')
+    {
+        return false;
+    }
+    let owner: String = items
+        .chars()
+        .zip(event.chars())
+        .take_while(|(a, b)| a == b)
+        .map(|(a, _)| a)
+        .collect();
+    let Some(object) = items.strip_prefix(&owner) else {
+        return false;
+    };
+    if owner.chars().count() < 2 || object.is_empty() {
+        return false;
+    }
+    let sender = sender.replace("后勤（联勤）", "后勤");
+    let event = event.replace("退出现役", "退役");
+    claim == format!("{sender}在{event}时，把其{object}转入{recipient}")
+}
+
+// Resolve “其…由…承担” only to the object of the construction duty
+// and the responsible party named in that same sentence.
+pub(super) fn assigned_duty(claim: &str, statement: &str) -> bool {
+    if conditional_transfer(claim, statement) {
+        return true;
+    }
+    let Some((subject, duty)) = statement.split_once("，应当按照") else {
+        return false;
+    };
+    let Some((basis, construction)) = duty.split_once("，建设") else {
+        return false;
+    };
+    let Some((object, costs)) = construction.split_once("，其") else {
+        return false;
+    };
+    let Some((expenses, payer)) = costs.strip_suffix("承担").and_then(|s| s.split_once('由'))
+    else {
+        return false;
+    };
+    let Some((examples, role)) = subject.split_once('等') else {
+        return false;
+    };
+    if !examples.contains('、')
+        || !basis.ends_with("有关规定")
+        || basis.contains("除外")
+        || payer.is_empty()
+        || !role.ends_with(&format!("的{payer}"))
+        || !expenses.ends_with("经费")
+        || object.contains('，')
+    {
+        return false;
+    }
+    claim == format!("{role}承担{}的{expenses}", object.replace("或者", "或"))
+}
+
+// A member of an enumerated class may ask about a subset of cumulative
+// prohibitions. The condition governs the first prohibition, not the list
+// that follows. Match complete actions rather than a substring of an item.
+fn scoped_prohibitions(claim: &str, text: &str) -> bool {
+    let Some((scope, obligations)) = text
+        .strip_prefix("承担")
+        .and_then(|s| s.split_once("供应的企业，应当"))
+    else {
+        return false;
+    };
+    let Some((classes, category)) = scope.split_once('等') else {
+        return false;
+    };
+    let Some((kind, rules)) = claim
+        .strip_prefix("承担")
+        .and_then(|s| s.split_once("供应的企业"))
+    else {
+        return false;
+    };
+    if kind.is_empty() || category.is_empty() || !classes.split('、').any(|entry| entry == kind) {
+        return false;
+    }
+    let Some((guarantee, prohibitions)) = obligations.rsplit_once("，没有") else {
+        return false;
+    };
+    let Some((first, additional)) = prohibitions.split_once("，不得") else {
+        return false;
+    };
+    let Some((claimed_first, requested)) = rules.split_once("，也不得") else {
+        return false;
+    };
+    if !guarantee.contains("保障")
+        || !guarantee.ends_with(&format!("{category}供应服务"))
+        || !first.contains("事由不得")
+        || claimed_first.strip_prefix("没有") != Some(first)
+        || requested.is_empty()
+        || additional.contains(['，', '；'])
+        || ["除非", "但", "仅限", "经批准", "除外", "条件", "前提"]
+            .iter()
+            .any(|term| text.contains(term))
+    {
+        return false;
+    }
+    let mut available = additional.split('、');
+    requested
+        .split('、')
+        .all(|item| !item.is_empty() && available.any(|entry| entry == item))
 }
 
 // A submission and the permitted means of delivery may be adjacent sentences.
@@ -354,6 +479,59 @@ mod tests {
             direct_support(&request, excerpt, EvidencePolicy::compiled_default()),
             expected,
             "{question}"
+        );
+    }
+
+    #[test]
+    fn event_and_transfer_direction_stay_bound() {
+        let text = "会员离会后参加新社团的，由原社团将会员档案和余额转入新社团，新社团办理交接手续";
+        let claim = "原社团在会员离会后参加新社团时，把其档案和余额转入新社团";
+        assert!(super::assigned_duty(claim, text));
+        assert!(!super::assigned_duty(
+            &claim.replace("转入新社团", "转入原社团"),
+            text
+        ));
+        assert!(!super::assigned_duty(
+            &claim.replace("离会后", "离会前"),
+            text
+        ));
+    }
+
+    #[test]
+    fn construction_costs_bind_to_the_named_payer_and_facility() {
+        let text = "水库、港口等重大工程的建设单位，应当按照国家有关规定，建设检测站或者监测设施，其建设资金和运行经费由建设单位承担";
+        let claim = "重大工程的建设单位承担检测站或监测设施的建设资金和运行经费";
+        assert!(super::assigned_duty(claim, text));
+        assert!(!super::assigned_duty(
+            claim,
+            &text.replace("由建设单位", "由监管单位")
+        ));
+        assert!(!super::assigned_duty(
+            &claim.replace("检测站", "停车场"),
+            text
+        ));
+    }
+
+    #[test]
+    fn enumerated_subjects_retain_conditions_and_whole_prohibitions() {
+        let text = "承担冷水、热水等用水供应的企业，应当保障辖区用户获得用水供应服务，没有正当事由不得停止供应，不得擅自涨价、违法收费、限制购买数量。";
+        let claim = "承担热水供应的企业没有正当事由不得停止供应，也不得擅自涨价、违法收费";
+        check("用户询问", claim, text, true);
+        for changed in [
+            claim.replace("热水", "饮料"),
+            claim.replace("没有正当事由", ""),
+            claim.replace("没有", "具有"),
+            claim.replace("也不得", "也可以"),
+            claim.replace("违法收费", "收费"),
+            claim.replace("违法收费", "限制购买"),
+        ] {
+            check("用户询问", &changed, text, false);
+        }
+        check(
+            "用户询问",
+            claim,
+            &text.replace("数量。", "数量，经批准的除外。"),
+            false,
         );
     }
 

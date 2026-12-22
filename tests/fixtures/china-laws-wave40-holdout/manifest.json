@@ -1,0 +1,46 @@
+{
+  "schema_version": 1,
+  "kind": "frozen-acceptance",
+  "frozen_on": "2026-12-21",
+  "upstream_repository": "https://github.com/whthomas/china-laws",
+  "upstream_revision": "5c7becc96df4c72597793ea5bbbdefda11626081",
+  "data_bundled": false,
+  "license_note": "Upstream scripts and documentation are MIT; legal-text data is outside that grant and is supplied locally by the operator.",
+  "query_file": "queries.jsonl",
+  "query_file_sha256": "47d23adb01f029f53996553e513cf7faf78079662d674793fafe122007a1bf20",
+  "query_count": 30,
+  "query_split": "acceptance",
+  "selection_note": "Six disjoint effective statutes with three inquiry formats. Paired negatives change actor or scope, action, prerequisite or time limit. Labels by the policy author, pending expert review.",
+  "files": [
+    {
+      "path": "法律/中华人民共和国军人地位和权益保障法.md",
+      "size": 22270,
+      "sha256": "32a2dd40bed72bb482d71693b8124fa7ad93b7f98bef878c8988623131e2bae9"
+    },
+    {
+      "path": "法律/中华人民共和国外国国家豁免法.md",
+      "size": 11461,
+      "sha256": "4f99bc51e4944206391780fd9699009401f7a31a87e0cc7112d3e61358595fe8"
+    },
+    {
+      "path": "法律/中华人民共和国法治宣传教育法.md",
+      "size": 18081,
+      "sha256": "8298d68ac31560ac7a23b0503241ddeb5912194c92bfa15e886d68845a9956a3"
+    },
+    {
+      "path": "法律/中华人民共和国深海海底区域资源勘探开发法.md",
+      "size": 11075,
+      "sha256": "23c462d5e321e6388cea33e635dfa6840587ca563dfbd50657a2e860ee4682dd"
+    },
+    {
+      "path": "法律/中华人民共和国石油天然气管道保护法.md",
+      "size": 25437,
+      "sha256": "08ff29b3c5a751a3c75795844dc8629d43365b7f15b942da9b1822e973ee3b43"
+    },
+    {
+      "path": "法律/中华人民共和国防沙治沙法.md",
+      "size": 21255,
+      "sha256": "26ea9393749feb5199598fbd979f2a4cd7327d67559db442cae965f1729723b7"
+    }
+  ]
+}

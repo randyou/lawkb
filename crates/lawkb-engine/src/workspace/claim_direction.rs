@@ -1,4 +1,4 @@
-//! Veto unsupported presuppositions without promoting any candidate.
+//! Check presuppositions and identify the supporting candidate.
 mod complex_claim;
 
 use super::{EvidencePolicy, SearchHit, distinctive_cjk_bigrams};
@@ -258,14 +258,27 @@ pub(super) enum ClaimRefusal {
     Direction,
 }
 
+/// Preserve fusion scores and the ordering of all other candidates.
+/// Exact lookups and queries without a complex claim keep retrieval order.
+pub(super) fn prioritize_support(query: &str, hits: &mut [SearchHit], policy: &EvidencePolicy) {
+    if hits.len() < 2 || hits.iter().any(|hit| hit.exact_match) {
+        return;
+    }
+    if let Some(complex_claim::Support::Found(index)) =
+        complex_claim::support_index(query, hits, policy)
+    {
+        hits[..=index].rotate_right(1);
+    }
+}
+
 pub(super) fn refusal(
     query: &str,
     hits: &[SearchHit],
     policy: &EvidencePolicy,
 ) -> Option<ClaimRefusal> {
-    match complex_claim::support(query, hits, policy) {
-        Some(false) => Some(ClaimRefusal::ComplexClaim),
-        Some(true) => None,
+    match complex_claim::support_index(query, hits, policy) {
+        Some(complex_claim::Support::Missing) => Some(ClaimRefusal::ComplexClaim),
+        Some(complex_claim::Support::Found(_)) => None,
         None => unsupported(query, hits, policy).then_some(ClaimRefusal::Direction),
     }
 }
