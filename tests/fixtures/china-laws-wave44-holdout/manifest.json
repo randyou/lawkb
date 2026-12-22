@@ -1,0 +1,46 @@
+{
+  "schema_version": 1,
+  "kind": "frozen-acceptance",
+  "frozen_on": "2026-12-21",
+  "upstream_repository": "https://github.com/whthomas/china-laws",
+  "upstream_revision": "5c7becc96df4c72597793ea5bbbdefda11626081",
+  "data_bundled": false,
+  "license_note": "Upstream scripts and documentation are MIT; legal-text data is outside that grant and is supplied locally by the operator.",
+  "query_file": "queries.jsonl",
+  "query_file_sha256": "d008a972f26f58f59b8866f17539ea8869a22564d20ca786ee06ddde4d44040b",
+  "query_count": 30,
+  "query_split": "acceptance",
+  "selection_note": "Six disjoint effective statutes with three inquiry formats. Paired negatives change actor, scope, action, or prerequisite. Labels by the policy author, pending expert review.",
+  "files": [
+    {
+      "path": "法律/中华人民共和国人民武装警察法.md",
+      "size": 16850,
+      "sha256": "0dc2412ff9674a3e8d6b5b74e68e1a50ae49be236a9b22f1e087faf5d615b392"
+    },
+    {
+      "path": "法律/中华人民共和国关税法.md",
+      "size": 32128,
+      "sha256": "3f48982e7c3e5d1ac600946f39ea42bbe5638e415a3f5c235c58c2a095a5ce20"
+    },
+    {
+      "path": "法律/中华人民共和国出口管制法.md",
+      "size": 19227,
+      "sha256": "588c2566c55122e2fc0d624443df76cd38a068205a3d55f36753706870e34d45"
+    },
+    {
+      "path": "法律/中华人民共和国国家安全法.md",
+      "size": 22666,
+      "sha256": "2837dff1393c281bb91fa286e942557959f21369a2147639baed0dc2898f7dc3"
+    },
+    {
+      "path": "法律/中华人民共和国反外国制裁法.md",
+      "size": 4559,
+      "sha256": "1834e445d0eea667826128bed1a879a7fee35301d1271afcbdf09078e5a2d62e"
+    },
+    {
+      "path": "法律/中华人民共和国印花税法.md",
+      "size": 6582,
+      "sha256": "e36285934810f3c24973fe93b33ac0fb52369547cdc9d663ba6b91d22d8a54b6"
+    }
+  ]
+}

@@ -380,6 +380,29 @@ mod tests {
     }
 
     #[test]
+    fn acceptance_requires_success_before_use() {
+        let policy = EvidencePolicy::compiled_default();
+        let text = "设施工程竣工后，应当按照国家有关规定组织竣工验收，经验收合格方可正式投入使用。";
+        let claim = text.trim_end_matches('。');
+        let short = claim.replace("按照", "按");
+        for (body, expected) in [
+            (claim.to_owned(), true),
+            (short.clone(), true),
+            (short.replace("竣工后", "竣工前"), false),
+            (short.replace("合格", "不合格"), false),
+            (short.replace("经验收合格方可", "验收前即可"), false),
+            (short.replace("国家", "地方"), false),
+        ] {
+            let query = format!("想了解{body}的规定，在示例工程法里具体是哪一条？");
+            assert_eq!(
+                direct_support(&source_request(&query).unwrap(), text, policy),
+                expected,
+                "{query}"
+            );
+        }
+    }
+
+    #[test]
     fn application_options_preserve_fee_and_direction() {
         let policy = EvidencePolicy::compiled_default();
         let text = "申请人申请办理许可、登记或者申请办理证件延期、变更的，应当按照规定缴纳申请费、证件费。";

@@ -277,6 +277,45 @@ pub(super) fn prioritize_support(query: &str, hits: &mut [SearchHit], policy: &E
     }
 }
 
+// An open question can ask for the use of funds, the timing of a
+// procedure, or the form of an agreement. Bind the cue to one sentence.
+fn answers_focus(query: &str, excerpt: &str) -> bool {
+    excerpt.split(['。', '！', '？', '\n']).any(|sentence| {
+        if query.contains("用途限制") {
+            return ["捐赠", "经费", "资金", "补助", "收入"].iter().any(|noun| {
+                query.contains(noun)
+                    && sentence.split_once(noun).is_some_and(|(_, rest)| {
+                        ["必须用于", "只能用于", "不得用于", "不得挪用"]
+                            .iter()
+                            .any(|rule| rest.contains(rule))
+                    })
+            });
+        }
+        if let Some((_, action)) = query.trim_end_matches(['？', '?']).split_once("哪个环节") {
+            return action.chars().count() >= 2
+                && sentence.split_once("应当在").is_some_and(|(_, rest)| {
+                    rest.split_once(['前', '后'])
+                        .is_some_and(|(event, duty)| !event.is_empty() && duty.contains(action))
+                });
+        }
+        ["口头", "书面"].iter().any(|form| {
+            query
+                .rsplit(['，', ','])
+                .next()
+                .is_some_and(|part| part.contains(form))
+                && query.contains("协议")
+                && sentence.contains("协议")
+                && ["可以采取", "可以采用", "不得采用", "应当采用"]
+                    .iter()
+                    .any(|modal| {
+                        sentence
+                            .split_once(modal)
+                            .is_some_and(|(_, object)| object.starts_with(form))
+                    })
+        })
+    })
+}
+
 // RRF can favor a related provision even when it misses the queried
 // action. Require independent lexical coverage as well as a top dense rank.
 fn prioritize_open_question(query: &str, hits: &mut [SearchHit], policy: &EvidencePolicy) {
@@ -288,6 +327,22 @@ fn prioritize_open_question(query: &str, hits: &mut [SearchHit], policy: &Eviden
             .count()
     };
     let first = &hits[0];
+    // Only an unnamed instrument may yield to a different document, and
+    // only for a direct use restriction supported by both retrieval arms.
+    if !answers_focus(query, &first.excerpt)
+        && let Some(index) = hits.iter().take(5).position(|hit| {
+            hit.dense_rank == Some(1)
+                && hit.lexical_rank.is_some()
+                && (hit.version_id == first.version_id
+                    || (query.contains("用途限制")
+                        && super::explicit_legal_title_mentions(query, policy).is_empty()))
+                && coverage(hit) >= 2
+                && answers_focus(query, &hit.excerpt)
+        })
+    {
+        hits[..=index].rotate_right(1);
+        return;
+    }
     let baseline = coverage(first);
     let best = hits
         .iter()

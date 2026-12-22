@@ -3159,6 +3159,61 @@ mod tests {
     }
 
     #[test]
+    fn focused_questions_preserve_reference_and_require_operating_rule() {
+        let policy = EvidencePolicy::compiled_default();
+        for (q, lead, alternative, cross, expected) in [
+            (
+                "培训捐赠有哪些用途限制",
+                "鼓励个人向培训机构捐赠。",
+                "培训捐赠只能用于培训。",
+                true,
+                true,
+            ),
+            (
+                "《培训管理法》培训捐赠有哪些用途限制",
+                "鼓励向培训机构捐赠。",
+                "培训捐赠只能用于培训。",
+                true,
+                false,
+            ),
+            (
+                "培训捐赠有哪些用途限制",
+                "鼓励个人向培训机构捐赠。",
+                "培训捐赠应登记。其他经费只能用于建设。",
+                true,
+                false,
+            ),
+            (
+                "教材内容应在哪个环节审核",
+                "教材内容不得含有错误信息。",
+                "教材内容应当在出版前进行审核。",
+                false,
+                true,
+            ),
+            (
+                "维修协议口头约定行吗",
+                "维修协议约定后产生争议可起诉。",
+                "维修协议可以采取口头形式。",
+                false,
+                true,
+            ),
+        ] {
+            let mut first = evidence_hit(false, Some(1), Some(2), Some(0.72));
+            first.document_title = "培训管理法".into();
+            first.excerpt = lead.into();
+            let mut other = evidence_hit(false, Some(4), Some(1), Some(0.79));
+            if cross {
+                other.version_id = LegalVersionId::from_uuid(Uuid::from_u128(6));
+                other.document_title = "教育管理法".into();
+            }
+            other.excerpt = alternative.into();
+            let mut hits = [first, other];
+            claim_direction::prioritize_support(q, &mut hits, policy);
+            assert_eq!(hits[0].excerpt == alternative, expected, "{q}");
+        }
+    }
+
+    #[test]
     fn open_questions_prefer_corroborated_terms_within_one_version() {
         let policy = EvidencePolicy::compiled_default();
         let mut first = evidence_hit(false, Some(1), Some(2), Some(0.71));
