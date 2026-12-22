@@ -84,6 +84,21 @@ pub(super) fn missing_requested_value(query: &str, hits: &[SearchHit]) -> bool {
             .trim_end_matches("第几层")
             .trim_end_matches(['在', '到'])
             .trim_end_matches('要');
+        if let Some(item) = target
+            .strip_suffix("保管")
+            .or_else(|| target.strip_suffix("存放"))
+            && place_subject(item).is_some()
+        {
+            let prefix = format!("{target}在");
+            return !has_value(item, hits, |clause| {
+                let Some(place) = clause.trim().strip_prefix(&prefix) else {
+                    return false;
+                };
+                ["库房", "仓库", "保管室", "档案室", "储藏室"]
+                    .iter()
+                    .any(|room| place.strip_suffix(room).and_then(floor_address).is_some())
+            });
+        }
         let Some(item) = target.strip_prefix("领取") else {
             return true;
         };
@@ -330,6 +345,23 @@ mod tests {
             dense_similarity: None,
             fused_score: None,
         }
+    }
+
+    #[test]
+    fn storage_room_must_belong_to_the_queried_item() {
+        let query = "器材清单存放在几楼？";
+        assert!(!missing_requested_value(
+            query,
+            &[hit("器材清单存放在二楼档案室。")]
+        ));
+        assert!(missing_requested_value(
+            query,
+            &[hit("器材清单存放在档案室。借条存放在二楼库房。")]
+        ));
+        assert!(missing_requested_value(
+            query,
+            &[hit("器材清单不在二楼档案室。")]
+        ));
     }
 
     #[test]
