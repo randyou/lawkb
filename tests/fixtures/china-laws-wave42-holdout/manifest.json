@@ -1,0 +1,46 @@
+{
+  "schema_version": 1,
+  "kind": "frozen-acceptance",
+  "frozen_on": "2026-12-21",
+  "upstream_repository": "https://github.com/whthomas/china-laws",
+  "upstream_revision": "5c7becc96df4c72597793ea5bbbdefda11626081",
+  "data_bundled": false,
+  "license_note": "Upstream scripts and documentation are MIT; legal-text data is outside that grant and is supplied locally by the operator.",
+  "query_file": "queries.jsonl",
+  "query_file_sha256": "b171b4d63cc54172fe16fcf0ba021cf3f7bcf9baa0fe7ba659444c82976b83eb",
+  "query_count": 30,
+  "query_split": "acceptance",
+  "selection_note": "Six disjoint effective statutes with three inquiry formats. Paired negatives change actor, scope, action, or prerequisite. Labels by the policy author, pending expert review.",
+  "files": [
+    {
+      "path": "法律/中华人民共和国海警法.md",
+      "size": 31216,
+      "sha256": "33e8221ffe5c2a53ae4fc7716d75a67454a237fcb80124d9c65686c59b074c5a"
+    },
+    {
+      "path": "法律/中华人民共和国献血法.md",
+      "size": 7277,
+      "sha256": "fb9038267821e7f5d1b9d5f1c11e648bed9f92ba662903473cf7f8f13cded8a9"
+    },
+    {
+      "path": "法律/中华人民共和国社区矫正法.md",
+      "size": 22088,
+      "sha256": "0502a840e76213591db70ea0c683b779df0b865c0d336030f9ea0a05a0d13343"
+    },
+    {
+      "path": "法律/中华人民共和国禁毒法.md",
+      "size": 23958,
+      "sha256": "6ee4a91178f3aaaf6703c0c8330df11f37ac9aae729bca82e43ebda72160c7bc"
+    },
+    {
+      "path": "法律/中华人民共和国红十字会法.md",
+      "size": 11785,
+      "sha256": "35f8f276afd3d777cd0dd0a9541bc56d92fa6dcbdc02a4d8612a7228e6e5e9cb"
+    },
+    {
+      "path": "法律/中华人民共和国资产评估法.md",
+      "size": 20073,
+      "sha256": "059c5cec6667df0cf34407e1ca58a3b2934f52dfea148a4d0db930a89595dfc1"
+    }
+  ]
+}

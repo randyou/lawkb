@@ -165,6 +165,38 @@ fn same_implicit_duty(claim: &str, statement: &str) -> bool {
     })
 }
 
+// A recurring observation assignment can identify a duty role when the
+// record itself names the observed quantity. Never resolve competing roles.
+fn observation_record_matches(actor: &str, action: &str, claim: &str, excerpt: &str) -> bool {
+    let Some((assignment, role)) = actor
+        .strip_prefix("负责")
+        .and_then(|a| a.split_once("观测的"))
+    else {
+        return false;
+    };
+    let Some(place_and_topic) = ["每日", "每周", "每月"]
+        .iter()
+        .find_map(|period| assignment.strip_prefix(period))
+    else {
+        return false;
+    };
+    let Some(topic) = ["东岸", "西岸", "南岸", "北岸"]
+        .iter()
+        .find_map(|place| place_and_topic.strip_prefix(place))
+    else {
+        return false;
+    };
+    role.starts_with("轮值")
+        && role.ends_with("员")
+        && role.chars().count() == 5
+        && excerpt.matches(role).count() == 1
+        && topic.chars().count() == 2
+        && !topic.contains(['不', '未', '仅', '或', '和', '、', '，'])
+        && action.ends_with("单")
+        && action.contains(topic)
+        && claim.strip_prefix(role) == Some(action)
+}
+
 fn direct_support(request: &Request<'_>, excerpt: &str, policy: &EvidencePolicy) -> bool {
     // A capped excerpt may omit a qualification.
     if excerpt.chars().count() >= super::super::SEARCH_EXCERPT_CHAR_LIMIT {
@@ -232,7 +264,19 @@ fn direct_support(request: &Request<'_>, excerpt: &str, policy: &EvidencePolicy)
             if evidence_modals.len() != 1 || evidence_modals[0].0 != direction {
                 continue;
             }
-            let (_, evidence_start, _) = evidence_modals[0];
+            let (_, evidence_start, evidence_end) = evidence_modals[0];
+            if direction == Direction::Permission
+                && request.context.is_empty()
+                && claim_modals.is_empty()
+                && observation_record_matches(
+                    &statement[..evidence_start],
+                    &statement[evidence_end..],
+                    claim,
+                    excerpt,
+                )
+            {
+                return true;
+            }
             let matching_modal_position = match claim_modals.as_slice() {
                 [] => true,
                 &[(_, claim_start, _)] => {
@@ -329,6 +373,53 @@ mod tests {
         ] {
             assert_eq!(
                 direct_support(&source_request(query).unwrap(), excerpt, policy),
+                expected,
+                "{query}"
+            );
+        }
+    }
+
+    #[test]
+    fn application_options_preserve_fee_and_direction() {
+        let policy = EvidencePolicy::compiled_default();
+        let text = "申请人申请办理许可、登记或者申请办理证件延期、变更的，应当按照规定缴纳申请费、证件费。";
+        let claim =
+            "申请人申请办理许可、登记或申请办理证件延期、变更的，应当按规定缴纳申请费、证件费";
+        for (body, expected) in [
+            (claim.replace("按规定", "按照规定"), true),
+            (claim.to_string(), true),
+            (claim.replace("或申请", "且申请"), false),
+            (claim.replace("变更", "注销"), false),
+            (claim.replace("应当", "无需"), false),
+            (claim.replace("证件费", "服务费"), false),
+        ] {
+            let q = format!("想了解{body}的规定，在示例管理法里具体是哪一条？");
+            assert_eq!(
+                direct_support(&source_request(&q).unwrap(), text, policy),
+                expected,
+                "{q}"
+            );
+        }
+    }
+
+    #[test]
+    fn scheduled_observer_needs_unique_role_and_matching_record() {
+        let policy = EvidencePolicy::compiled_default();
+        let text = "负责每日南岸水位观测的轮值记录员可以撤回尚未编号的水位记录单。";
+        let q = "哪条允许轮值记录员撤回尚未编号的水位记录单？";
+        for (query, evidence, expected) in [
+            (q.to_string(), text.to_string(), true),
+            (q.replace("记录员", "审核员"), text.to_string(), false),
+            (q.replace("尚未", "已经"), text.to_string(), false),
+            (q.to_string(), text.replace("水位观测", "流量观测"), false),
+            (
+                q.to_string(),
+                format!("{text}负责每日北岸水位观测的轮值记录员不得撤回尚未编号的水位记录单。"),
+                false,
+            ),
+        ] {
+            assert_eq!(
+                direct_support(&source_request(&query).unwrap(), &evidence, policy),
                 expected,
                 "{query}"
             );
