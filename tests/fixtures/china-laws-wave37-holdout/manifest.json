@@ -1,0 +1,46 @@
+{
+  "schema_version": 1,
+  "kind": "frozen-acceptance",
+  "frozen_on": "2026-12-21",
+  "upstream_repository": "https://github.com/whthomas/china-laws",
+  "upstream_revision": "5c7becc96df4c72597793ea5bbbdefda11626081",
+  "data_bundled": false,
+  "license_note": "Upstream scripts and documentation are MIT; legal-text data is outside that grant and is supplied locally by the operator.",
+  "query_file": "queries.jsonl",
+  "query_file_sha256": "1d7c70eb5a8f69adff3014bfbb8b41aaef54ceb4dd39ada73010f5b03d2bbb43",
+  "query_count": 30,
+  "query_split": "acceptance",
+  "selection_note": "Six effective statutes absent from all previous fixture manifests. Each contributes a long supported paraphrase, two counterfactuals, an open question and an explicit citation. The same operator prepared the policy and fixture.",
+  "files": [
+    {
+      "path": "法律/中华人民共和国爱国主义教育法.md",
+      "size": 14464,
+      "sha256": "bfc6ba83d3b3832e90199b42f5fdc0c0f50d3765d6afb87d1475f26b891ed913"
+    },
+    {
+      "path": "法律/中华人民共和国退役军人保障法.md",
+      "size": 26626,
+      "sha256": "36146d25250ca7369f263a4e7613333e4d05a128e10935d6c1b2dfec5c51939b"
+    },
+    {
+      "path": "法律/中华人民共和国长江保护法.md",
+      "size": 44420,
+      "sha256": "cd4dcc76a3808b16e120018c095703965f8989ad3344009eb8b2f05429ae5402"
+    },
+    {
+      "path": "法律/中华人民共和国青藏高原生态保护法.md",
+      "size": 29964,
+      "sha256": "5f2a70893ab792ddf20eb614cd6faa62d6608c2f9bc853be1c7d4c086047c47b"
+    },
+    {
+      "path": "法律/中华人民共和国黄河保护法.md",
+      "size": 65220,
+      "sha256": "66eb2250b5adc34d4cb0de13bdb11d22579932d976461e8f47f708a435cf5b72"
+    },
+    {
+      "path": "法律/中华人民共和国黑土地保护法.md",
+      "size": 16278,
+      "sha256": "6e40ceac7592181f2175efc60fc1324d440400a208af9f0ab2a9926860e22de3"
+    }
+  ]
+}

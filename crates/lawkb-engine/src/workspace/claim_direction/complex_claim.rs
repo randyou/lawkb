@@ -66,11 +66,20 @@ fn postposed_claim(lead: &str) -> Option<(&str, &str)> {
     let (before, _) = lead.rsplit_once("的规定")?;
     let (context, clause) = before.rsplit_once('。').unwrap_or(("", before));
     let clause = clause.trim();
-    let clause = ["想查一查", "查一查", "要查", "想查", "查询", "查一下"]
-        .iter()
-        .find_map(|word| clause.strip_prefix(word))
-        .unwrap_or(clause)
-        .trim_start_matches(['，', ',', '：', ':', ' ']);
+    let clause = [
+        "想了解",
+        "想核对",
+        "想查一查",
+        "查一查",
+        "要查",
+        "想查",
+        "查询",
+        "查一下",
+    ]
+    .iter()
+    .find_map(|word| clause.strip_prefix(word))
+    .unwrap_or(clause)
+    .trim_start_matches(['，', ',', '：', ':', ' ']);
     Some((clause.strip_prefix("关于").unwrap_or(clause), context))
 }
 
@@ -376,6 +385,37 @@ mod tests {
         }
         let request = source_request("哪一条禁止值守组销毁回执，答案是哪一条").unwrap();
         assert!(matches!(request.direction, Some(Direction::Prohibition)));
+    }
+
+    #[test]
+    fn scenarios_bind_credentials_actions_and_references() {
+        let policy = EvidencePolicy::compiled_default();
+        let evidence = "经考试取得技师资格的高级技师按照国家有关规定，经培训、考核合格后，可以在执业活动中采用与其专业相关的方法。";
+        let question = "小李通过考试拿到了高级技师资格，后来按照国家规定参加了培训并通过考核。想了解这名高级技师可以在执业时使用跟本人专业有关的方法的规定，具体是哪一条？";
+        for (q, expected) in [
+            (question.to_string(), true),
+            (question.replace("通过考核", "未通过考核"), false),
+            (question.replace("这名高级技师", "这名普通技师"), false),
+            (question.replace("使用", "禁止使用"), false),
+        ] {
+            assert_eq!(
+                direct_support(&source_request(&q).unwrap(), evidence, policy),
+                expected,
+                "{q}"
+            );
+        }
+        let evidence = "设备组应当复核每笔记录，鼓励和引导成员保管备份，促进资料共享。";
+        for (claim, expected) in [
+            ("设备组应当复核每笔记录，引导成员保管备份", true),
+            ("设备组应当复核每笔记录，引导成员删除备份", false),
+            ("采购组应当复核每笔记录，引导成员保管备份", false),
+        ] {
+            let query = format!("想了解{claim}的规定，具体是哪一条？");
+            assert_eq!(
+                direct_support(&source_request(&query).unwrap(), evidence, policy),
+                expected
+            );
+        }
     }
 
     #[test]

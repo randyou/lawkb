@@ -1290,6 +1290,7 @@ enum EvidenceReason {
     ImpossibleScenario,
     UnsupportedClaimDirection,
     UnverifiedComplexClaim,
+    MissingRequestedValue,
     DirectFloorEvidence,
     PolarityMismatch,
 }
@@ -1456,6 +1457,15 @@ fn assess_evidence_with_policy(
                     EvidenceReason::UnsupportedClaimDirection
                 }
             },
+            dense_anchor_similarity,
+            threshold,
+            overlap: None,
+        };
+    }
+    if !hits.is_empty() && location_evidence::missing_requested_value(query, hits) {
+        return EvidenceDecision {
+            status: EvidenceStatus::Insufficient,
+            reason: EvidenceReason::MissingRequestedValue,
             dense_anchor_similarity,
             threshold,
             overlap: None,
@@ -2514,6 +2524,10 @@ fn push_evidence_notice(
         EvidenceReason::UnsupportedClaimDirection => {
             "insufficient evidence: retrieved clauses do not support the claimed permission, \
              prohibition, obligation or exemption with matching scope"
+                .into()
+        }
+        EvidenceReason::MissingRequestedValue => {
+            "insufficient evidence: no explicit value for the requested subject and attribute"
                 .into()
         }
         EvidenceReason::UnverifiedComplexClaim => {

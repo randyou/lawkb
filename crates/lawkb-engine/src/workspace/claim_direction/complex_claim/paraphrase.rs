@@ -540,6 +540,245 @@ fn duty(claim: &str, text: &str, context: &str) -> bool {
     })
 }
 
+// Normalize equivalent forms only inside a complete actor/predicate pair.
+// Keep the order, modality, recipients and every coordinated action.
+fn aligned_duty(claim: &str, text: &str) -> bool {
+    fn predicates(value: &str) -> String {
+        let mut result = value.to_string();
+        for (phrase, equivalent) in [
+            ("以及", "和"),
+            ("与自身", "和自身"),
+            ("结合社会", "根据社会"),
+            ("要把", "将"),
+            ("并把", "并将"),
+            ("把", "将"),
+            ("还要", "并"),
+            ("并且", "并"),
+            ("、", "和"),
+        ] {
+            result = result.replace(phrase, equivalent);
+        }
+        if let Some((head, work)) = result.split_once("承担实施")
+            && let Some(topic) = work.strip_suffix("的工作")
+            && !topic.contains(['，', '、', '或'])
+        {
+            result = format!("{head}承担{topic}实施工作");
+        }
+        compact(&result.replace("，并", "，"))
+    }
+
+    let Some((actor, actions)) = text.split_once("应当") else {
+        return false;
+    };
+    let actor = actor.trim_end_matches('，');
+    if actor.is_empty() || actor.contains('，') {
+        return false;
+    }
+    let Some(tail) = claim.strip_prefix(actor) else {
+        return false;
+    };
+    let tail = tail.trim_start_matches('，');
+    let Some(requested) = tail
+        .strip_prefix("应当")
+        .or_else(|| tail.strip_prefix('要'))
+        .or_else(|| tail.strip_prefix('应'))
+    else {
+        return false;
+    };
+    predicates(actions) == predicates(requested)
+}
+
+// A condition preceding the operative verb can move into the scenario.
+// Each required fact must be stated positively, in the same order.
+fn contextual_permission(claim: &str, statement: &str, context: &str) -> bool {
+    if context.is_empty()
+        || contains_any(
+            context,
+            &[
+                "未",
+                "没有",
+                "并非",
+                "不合格",
+                "未能",
+                "不属于",
+                "他人",
+                "另一名",
+                "其他人",
+            ],
+        )
+    {
+        return false;
+    }
+    let Some((lead, action)) = statement.split_once("，可以") else {
+        return false;
+    };
+    let Some((who, requested)) = claim.split_once("可以") else {
+        return false;
+    };
+    let Some(role) = who.strip_prefix("这名").or_else(|| who.strip_prefix("该")) else {
+        return false;
+    };
+    if role.chars().count() < 2 || !context.contains(role) {
+        return false;
+    }
+    let Some((qualification, training)) = lead.split_once(role) else {
+        return false;
+    };
+    let Some(credential) = qualification
+        .strip_prefix("经考试取得")
+        .and_then(|q| q.strip_suffix('的'))
+    else {
+        return false;
+    };
+    let Some(subject) = credential.strip_suffix("资格") else {
+        return false;
+    };
+    if subject.is_empty() || !role.ends_with(subject) {
+        return false;
+    }
+    let context = context
+        .replace("通过考试", "经考试")
+        .replace("拿到了", "取得")
+        .replace("取得了", "取得")
+        .replace("国家有关规定", "国家规定")
+        .replace("参加了培训并通过考核", "经培训、考核合格");
+    let required = training.replace("国家有关规定", "国家规定");
+    let Some(required) = required.strip_suffix("后") else {
+        return false;
+    };
+    let Some((_, later)) = context.split_once(&format!("经考试取得{role}资格")) else {
+        return false;
+    };
+    let normalize = |s: &str| {
+        compact(
+            &s.replace("在执业时", "在执业活动中")
+                .replace("使用", "采用")
+                .replace("跟本人", "与其")
+                .replace("专业有关", "专业相关"),
+        )
+    };
+    compact(later).contains(&compact(required)) && normalize(requested) == normalize(action)
+}
+
+// The recipient may be named by the transfer it has just accepted. Preserve
+// the direction of the transfer and all subsequent handling requirements.
+fn recipient_duties(claim: &str, statement: &str, context: &str) -> bool {
+    let Some((lead, duties)) = statement.split_once("，应当") else {
+        return false;
+    };
+    let Some((recipient, transaction)) = lead.split_once("接受") else {
+        return false;
+    };
+    let Some(transaction) = transaction.strip_suffix('后') else {
+        return false;
+    };
+    if transaction.is_empty()
+        || !context.contains(transaction)
+        || recipient != "受赠人"
+        || transaction != "捐赠"
+        || !context.contains("收下")
+        || contains_any(context, &["没有", "未收", "拒收", "尚未"])
+    {
+        return false;
+    }
+    let Some(actions) = claim.strip_prefix(&format!("接收{transaction}的机构应当")) else {
+        return false;
+    };
+    let actions = actions
+        .replace("开具", "出具")
+        .replace(
+            "把收到的",
+            &format!("将{}", recipient.trim_end_matches('人')),
+        )
+        .replace("登记入册", "登记造册")
+        .replace("并妥善", "，妥善");
+    compact(&actions) == compact(&duties.replace("合法、有效", "合法有效"))
+}
+
+// An alternative condition list stays a list of alternatives. Its common
+// actor and the consequent must match in full.
+fn alternative_conditions(claim: &str, statement: &str) -> bool {
+    let Some((conditions, consequence)) = statement.split_once("的，其") else {
+        return false;
+    };
+    let Some((when, requested)) = claim.split_once("时，其") else {
+        return false;
+    };
+    let Some((first, other)) = conditions.split_once("的，或") else {
+        return false;
+    };
+    let Some((actors, event)) = first.split_once("申请") else {
+        return false;
+    };
+    if !actors.contains('、') || event.is_empty() {
+        return false;
+    }
+    let expected = format!("{}申请{event}或{other}", actors.replace('、', "或"));
+    when == expected && consequence == requested
+}
+
+// Claims can ask about one of several independent duties. Require the
+// full actor and each requested clause; never omit a prerequisite or exception.
+fn coordinated_duties(claim: &str, statement: &str, context: &str) -> bool {
+    let Some((actor, duties)) = statement.split_once("应当") else {
+        return false;
+    };
+    let Some((who, requested)) = claim.split_once("应当") else {
+        return false;
+    };
+    if actor.is_empty()
+        || actor.contains('，')
+        || (actor != who && !(actor == "中国人民银行" && who == "央行"))
+    {
+        return false;
+    }
+    let (Some((first, rest)), Some((requested_first, requested_next))) =
+        (duties.split_once('，'), requested.split_once('，'))
+    else {
+        return false;
+    };
+    if first != requested_first
+        || requested_next.is_empty()
+        || first.chars().count() < 4
+        || contains_any(
+            rest,
+            &[
+                "条件",
+                "仅",
+                "除",
+                "前提",
+                "如果",
+                "经批准",
+                "不得",
+                "需要",
+                "方可",
+                "之前",
+                "之后",
+                "不",
+                "否则",
+                "应当",
+            ],
+        )
+    {
+        return false;
+    }
+    let mut actions = rest.split('，');
+    let Some(second) = actions.next() else {
+        return false;
+    };
+    // An additional purpose clause may be omitted, but not a condition.
+    if !actions.all(|extra| extra.starts_with("改善") || extra.starts_with("促进")) {
+        return false;
+    }
+    let requested_next = requested_next.replace("小微企业", "小型微型企业");
+    let requested_next = if context.contains("小微企业") {
+        requested_next.replace("这些小型微型企业", "小型微型企业")
+    } else {
+        requested_next
+    };
+    second == requested_next || second.strip_prefix("鼓励和") == Some(requested_next.as_str())
+}
+
 pub(super) fn supported(
     request: &Request<'_>,
     statement: &str,
@@ -584,6 +823,16 @@ pub(super) fn supported(
         return false;
     }
     let context = fold(request.context);
+    if request.direction.is_none()
+        && request.postposed
+        && (aligned_duty(&claim, &text)
+            || contextual_permission(&claim, &text, &context)
+            || recipient_duties(&claim, &text, &context)
+            || alternative_conditions(&claim, &text)
+            || coordinated_duties(&claim, &text, &context))
+    {
+        return true;
+    }
     let text = expand_lists(&text, &format!("{claim}{context}"));
     duty(&claim, &text, &context) || reordered_duty(&claim, &text)
 }

@@ -72,6 +72,81 @@ const QUALIFIERS: &[&str] = &[
     "不是",
 ];
 
+// A nearby floor or price on a different item cannot answer a value query.
+pub(super) fn missing_requested_value(query: &str, hits: &[SearchHit]) -> bool {
+    let query = query.trim().trim_end_matches(['?', '？']);
+    if query.ends_with("几楼") || query.ends_with("第几层") {
+        if supports(query, hits) {
+            return false;
+        }
+        let target = query
+            .trim_end_matches("几楼")
+            .trim_end_matches("第几层")
+            .trim_end_matches(['在', '到'])
+            .trim_end_matches('要');
+        let Some(item) = target.strip_prefix("领取") else {
+            return true;
+        };
+        return !has_value(item, hits, |clause| {
+            mentions_numbered_floor(clause) && clause.contains("领取")
+        });
+    }
+    if let Some(topic) = query.strip_suffix("多少钱") {
+        let item = topic.trim_end_matches('要').trim_end_matches("一次");
+        return !has_value(item, hits, |clause| {
+            clause.contains("免费")
+                || clause.contains("免收")
+                || clause
+                    .char_indices()
+                    .any(|(i, c)| c == '元' && clause[..i].ends_with(is_article_numeral_char))
+        });
+    }
+    if let Some(topic) = query.strip_suffix("所在地是哪里") {
+        let item = topic.rsplit('的').next().unwrap_or(topic);
+        return !has_value(item, hits, |clause| {
+            clause.split_once(item).is_some_and(|(_, tail)| {
+                ["所在地是", "所在地为", "位于", "坐落于"]
+                    .iter()
+                    .any(|prefix| {
+                        tail.strip_prefix(prefix).is_some_and(|place| {
+                            place.chars().count() >= 2 && !place.starts_with("哪里")
+                        })
+                    })
+            })
+        });
+    }
+    false
+}
+
+fn has_value(item: &str, hits: &[SearchHit], matches: impl Fn(&str) -> bool) -> bool {
+    item.chars().count() >= 2
+        && hits.iter().any(|hit| {
+            hit.excerpt
+                .lines()
+                .filter(|line| !line.trim_start().starts_with('#'))
+                .flat_map(|line| line.split_inclusive(['，', '。', '；', '？', '?', ',', ';']))
+                .any(|clause| {
+                    clause.contains(item)
+                        && !clause.ends_with(['？', '?'])
+                        && ![
+                            "不标注",
+                            "不记载",
+                            "未标明",
+                            "未说明",
+                            "不在",
+                            "不是",
+                            "并非",
+                            "不详",
+                            "未知",
+                        ]
+                        .iter()
+                        .any(|negative| clause.contains(negative))
+                        && !has_qualifier(clause)
+                        && matches(clause.trim_end_matches(['，', '。', '；', ',', ';']))
+                })
+        })
+}
+
 pub(super) fn supports(query: &str, hits: &[SearchHit]) -> bool {
     let query = query.trim().trim_end_matches(['?', '？']).trim_end();
     let Some(subject) = FLOOR_QUESTIONS
@@ -254,6 +329,30 @@ mod tests {
             dense_rank: None,
             dense_similarity: None,
             fused_score: None,
+        }
+    }
+
+    #[test]
+    fn requested_value_belongs_to_the_same_item() {
+        for (query, yes, no) in [
+            (
+                "领取设备清单要到几楼？",
+                "设备清单在三楼领取。",
+                "设备在三楼。设备清单在大厅领取。",
+            ),
+            (
+                "复制照片一次要多少钱？",
+                "复制照片每次五元。",
+                "复制照片不记载费用。打印资料五元。",
+            ),
+            (
+                "地图标注的星港所在地是哪里？",
+                "星港位于东区。",
+                "地图不标注星港所在地。东站位于东区。",
+            ),
+        ] {
+            assert!(!missing_requested_value(query, &[hit(yes)]), "{query}");
+            assert!(missing_requested_value(query, &[hit(no)]), "{query}");
         }
     }
 
