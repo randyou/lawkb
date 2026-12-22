@@ -93,6 +93,12 @@ fn leading_citation_requires_a_complete_reference_and_open_followup() {
     let exact =
         parse_citation_question("《器材管理办法》第十二条是怎样规定的？保管员需要哪些手续？")
             .unwrap();
+    assert_eq!(
+        normalize_article_key("markdown:2:第一条").as_deref(),
+        Some("1")
+    );
+    assert!(normalize_article_key("markdown:2:第一条的说明").is_none());
+    assert!(normalize_article_key("markdown:7:第一条").is_none());
     assert_eq!(exact.title, "器材管理办法");
     assert!(parse_citation_question("《器材管理办法》第一条对借用手续有什么规定？").is_some());
     assert!(parse_citation_question("《器材管理办法》第一条对第二条有什么规定？").is_none());
@@ -115,6 +121,18 @@ pub(crate) fn normalize_title(value: &str) -> String {
 }
 
 pub(crate) fn normalize_article_key(value: &str) -> Option<String> {
+    // The worker stores Markdown headings as markdown:<level>:<title>.
+    // Only a whole article label is an exact citation, never a heading that
+    // merely mentions an article or carries an unrelated subtitle.
+    let value = if let Some(markdown) = value.strip_prefix("markdown:") {
+        let (level, heading) = markdown.split_once(':')?;
+        if !matches!(level, "1" | "2" | "3" | "4" | "5" | "6") || !heading.starts_with('第') {
+            return None;
+        }
+        heading
+    } else {
+        value
+    };
     let compact = compact_whitespace(value);
     let span = find_article_at(&compact, 0)?;
     if span.end != compact.len() {
