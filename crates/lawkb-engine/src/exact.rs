@@ -38,6 +38,21 @@ pub(crate) fn parse_title_only_query(query: &str) -> Option<String> {
 
 fn open_followup(question: &str) -> bool {
     // Do not let one interrogative clause mask a new assertion.
+    // A leading topic is not itself a question. Only elide a nominal
+    // topic, never a standalone clause or an assertion after the question.
+    let question = question
+        .strip_prefix("关于")
+        .and_then(|rest| rest.split_once(['，', ',']))
+        .filter(|(topic, _)| {
+            !topic.trim().is_empty()
+                && !topic.contains(['；', ';', '？', '?'])
+                && ![
+                    "必须", "应当", "不得", "一律", "无需", "可以", "不必", "禁止", "允许",
+                ]
+                .iter()
+                .any(|word| topic.contains(word))
+        })
+        .map_or(question, |(_, rest)| rest);
     question.split(['，', ',', '；', ';']).all(|part| {
         [
             "什么",
@@ -121,6 +136,7 @@ fn leading_citation_requires_a_complete_reference_and_open_followup() {
     for followup in [
         "保管工作由谁负责，列入哪一级预算？",
         "向谁报告？",
+        "关于保管条件和期限，申请人需要哪些材料？",
         "由哪个机构负责？",
     ] {
         let query = format!("《器材管理办法》第六条是怎么规定的？{followup}");
@@ -131,6 +147,7 @@ fn leading_citation_requires_a_complete_reference_and_open_followup() {
     }
     for followup in [
         "谁都无需登记。",
+        "关于一律无需登记，材料由谁保管？",
         "由谁负责？无需登记。",
         "由谁按第七条办理？",
         "由谁负责，任何人一律免登记。",
