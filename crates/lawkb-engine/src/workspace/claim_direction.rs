@@ -268,6 +268,45 @@ pub(super) fn prioritize_support(query: &str, hits: &mut [SearchHit], policy: &E
         complex_claim::support_index(query, hits, policy)
     {
         hits[..=index].rotate_right(1);
+    } else if super::query_article_key(query).is_none()
+        && ["哪些", "什么", "哪个", "哪一", "如何", "怎样", "吗"]
+            .iter()
+            .any(|term| query.contains(term))
+    {
+        prioritize_open_question(query, hits, policy);
+    }
+}
+
+// RRF can favor a related provision even when it misses the queried
+// action. Require independent lexical coverage as well as a top dense rank.
+fn prioritize_open_question(query: &str, hits: &mut [SearchHit], policy: &EvidencePolicy) {
+    let terms = distinctive_cjk_bigrams(query, policy);
+    let coverage = |hit: &SearchHit| {
+        terms
+            .iter()
+            .filter(|term| hit.excerpt.contains(term.as_str()))
+            .count()
+    };
+    let first = &hits[0];
+    let baseline = coverage(first);
+    let best = hits
+        .iter()
+        .take(5)
+        .enumerate()
+        .skip(1)
+        .filter(|(_, hit)| {
+            hit.version_id == first.version_id
+                && hit.lexical_rank.is_some()
+                && (hit.dense_rank == Some(1)
+                    || (hit.dense_rank == Some(2)
+                        && first.dense_rank == Some(1)
+                        && hit.lexical_rank < first.lexical_rank))
+        })
+        .map(|(i, hit)| (i, coverage(hit)))
+        .filter(|&(_, count)| count >= 2 && count > baseline)
+        .max_by_key(|&(i, count)| (count, std::cmp::Reverse(i)));
+    if let Some((index, _)) = best {
+        hits[..=index].rotate_right(1);
     }
 }
 

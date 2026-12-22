@@ -3159,6 +3159,34 @@ mod tests {
     }
 
     #[test]
+    fn open_questions_prefer_corroborated_terms_within_one_version() {
+        let policy = EvidencePolicy::compiled_default();
+        let mut first = evidence_hit(false, Some(1), Some(2), Some(0.71));
+        first.excerpt = "器材维修协议发生争议后可以起诉。".into();
+        let mut second = evidence_hit(false, Some(3), Some(1), Some(0.78));
+        second.excerpt = "器材维修协议可以采用口头方式。".into();
+        let query = "器材维修协议口头约定行吗";
+        let check = |q: &str, a: SearchHit, b: SearchHit, promote: bool| {
+            let mut hits = [a.clone(), b.clone()];
+            claim_direction::prioritize_support(q, &mut hits, policy);
+            assert_eq!(hits[0].excerpt, if promote { b.excerpt } else { a.excerpt });
+        };
+        check(query, first.clone(), second.clone(), true);
+        check("器材维修协议怎样处理", first.clone(), second.clone(), false);
+        check(
+            "器材维修协议第三条可以口头约定吗",
+            first.clone(),
+            second.clone(),
+            false,
+        );
+        first.exact_match = true;
+        check(query, first.clone(), second.clone(), false);
+        first.exact_match = false;
+        second.version_id = LegalVersionId::from_uuid(Uuid::from_u128(5));
+        check(query, first, second, false);
+    }
+
+    #[test]
     fn evidence_assessment_uses_exact_then_layered_calibrated_signals() {
         let exact = assess_evidence(
             "劳动合同解除",

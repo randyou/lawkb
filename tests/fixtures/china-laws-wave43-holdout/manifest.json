@@ -1,0 +1,46 @@
+{
+  "schema_version": 1,
+  "kind": "frozen-acceptance",
+  "frozen_on": "2026-12-21",
+  "upstream_repository": "https://github.com/whthomas/china-laws",
+  "upstream_revision": "5c7becc96df4c72597793ea5bbbdefda11626081",
+  "data_bundled": false,
+  "license_note": "Upstream scripts and documentation are MIT; legal-text data is outside that grant and is supplied locally by the operator.",
+  "query_file": "queries.jsonl",
+  "query_file_sha256": "29645a8c18c7aa35f13c936aede7083d8b4a2ba009d042cdf574a9d25027c2df",
+  "query_count": 30,
+  "query_split": "acceptance",
+  "selection_note": "Six disjoint effective statutes with three inquiry formats. Paired negatives change actor, scope, action, or prerequisite. Labels by the policy author, pending expert review.",
+  "files": [
+    {
+      "path": "法律/中华人民共和国水法.md",
+      "size": 33908,
+      "sha256": "42ed4fd32c182478665f29e093ada8e7908453ef0ffe52e01353426378d79d98"
+    },
+    {
+      "path": "法律/中华人民共和国海上交通安全法.md",
+      "size": 56211,
+      "sha256": "714bff2f8b6618243ec3a5522b28f814c9c481f9046ea88693ada99c80aa6706"
+    },
+    {
+      "path": "法律/中华人民共和国港口法.md",
+      "size": 22894,
+      "sha256": "b319ad63e78a06811cefe2a13ec8e17b2887aed1c2a67761d4a2b30ebd446abd"
+    },
+    {
+      "path": "法律/中华人民共和国预备役人员法.md",
+      "size": 22777,
+      "sha256": "98adb39b9c8e94bf697ddb8870699323c0fa253a65aad2a7b3e573b90e7587a3"
+    },
+    {
+      "path": "法律/中华人民共和国航道法.md",
+      "size": 20666,
+      "sha256": "b46254c979503bf20a93460c83adf07aa498718e01196e54a4cd144b260d24fc"
+    },
+    {
+      "path": "法律/中华人民共和国英雄烈士保护法.md",
+      "size": 11930,
+      "sha256": "5f2d68387e8fb47d561f7440ea4ffe1d78c91aae3a1a2d6028e877f2720b6d71"
+    }
+  ]
+}

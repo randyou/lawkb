@@ -36,6 +36,26 @@ pub(crate) fn parse_title_only_query(query: &str) -> Option<String> {
     (!title.is_empty()).then_some(title)
 }
 
+fn open_followup(question: &str) -> bool {
+    // Do not let one interrogative clause mask a new assertion.
+    question.split(['，', ',', '；', ';']).all(|part| {
+        [
+            "什么",
+            "哪些",
+            "如何",
+            "怎样",
+            "是否",
+            "能否",
+            "由谁",
+            "向谁",
+            "哪一级",
+            "哪个",
+        ]
+        .iter()
+        .any(|word| part.contains(word))
+    })
+}
+
 /// A full reference followed by a request to read or explain that article.
 /// The caller still checks the complete query for unsupported claims.
 pub(crate) fn parse_citation_question(query: &str) -> Option<ParsedExactQuery> {
@@ -74,9 +94,7 @@ pub(crate) fn parse_citation_question(query: &str) -> Option<ParsedExactQuery> {
         && (rest.next().is_some()
             || question.contains(['《', '》'])
             || find_last_article(question).is_some()
-            || !["什么", "哪些", "如何", "怎样", "是否", "能否"]
-                .iter()
-                .any(|word| question.contains(word)))
+            || !open_followup(question))
     {
         return None;
     }
@@ -100,6 +118,26 @@ fn leading_citation_requires_a_complete_reference_and_open_followup() {
     assert!(normalize_article_key("markdown:2:第一条的说明").is_none());
     assert!(normalize_article_key("markdown:7:第一条").is_none());
     assert_eq!(exact.title, "器材管理办法");
+    for followup in [
+        "保管工作由谁负责，列入哪一级预算？",
+        "向谁报告？",
+        "由哪个机构负责？",
+    ] {
+        let query = format!("《器材管理办法》第六条是怎么规定的？{followup}");
+        assert_eq!(
+            parse_citation_question(&query).unwrap().article.as_deref(),
+            Some("6")
+        );
+    }
+    for followup in [
+        "谁都无需登记。",
+        "由谁负责？无需登记。",
+        "由谁按第七条办理？",
+        "由谁负责，任何人一律免登记。",
+    ] {
+        let query = format!("《器材管理办法》第六条是怎么规定的？{followup}");
+        assert!(parse_citation_question(&query).is_none(), "{query}");
+    }
     assert!(parse_citation_question("《器材管理办法》第一条对借用手续有什么规定？").is_some());
     assert!(parse_citation_question("《器材管理办法》第一条对第二条有什么规定？").is_none());
     assert_eq!(exact.article.as_deref(), Some("12"));
