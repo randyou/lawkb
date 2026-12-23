@@ -65,6 +65,8 @@
 
 ## 发行复核
 
+- 托管作业取消时先看 check-run 注释。若平台未分配 runner，保留原提交和运行 ID，只重试未执行的作业。等待客户端 TLS 超时后，先查询同一运行的状态，避免重复打包。见[社区包验收记录](../reports/acceptance/rc1-readiness.md)。
+
 - 检查 YAML 中含冒号加空格的脚本命令。pip 的 `--only-binary=:all:` 曾导致单行 `run` 被解析成映射，改用 `run: |` 并先解析工作流。
 - 同一版本的本机构建与托管包可能有不同摘要。保留提交、运行 ID、外层下载摘要、内层文件校验值。签名脚本成功后还要下载复验，曾有三份 Linux 分离签名因上传路径遗漏而丢失。见[问题记录](../reports/acceptance/community-release-0.1.0-community.1.md)及[修复验证](../reports/acceptance/community-release-0.1.0-community.2.md)。
 - 先运行 `community-release.yml`，再在同一提交上把成功运行的 ID 传给 `rc-profile.yml`。CLI 每次创建新进程的耗时不能替代常驻 worker 或 GUI 搜索延迟。见[测量范围](../reports/acceptance/rc1-readiness.md)。

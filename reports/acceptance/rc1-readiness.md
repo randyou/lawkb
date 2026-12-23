@@ -1,15 +1,29 @@
 # LawKB v0.1.0-rc.1 发布准备记录
 
-2026-12-21 · **暂缓公开发布**。本轮使用内部测试包，未创建 RC 标签或 GitHub Release。
+2026-12-23 · **暂缓公开发布**。本轮使用内部测试包，未创建 RC 标签或 GitHub Release。
 
 ## 放行前的工作
 
 | 项目 | 已有证据 | 尚需完成 |
 |---|---|---|
-| 证据判断 | [第四十四波](../eval/wave44-refusal.md)在 Windows 本地通过旧题 453/453 与新题 30/30，191 道反例全部拒答，292 道正例全部首位命中 | 使用当前三平台内部包复验。项目自编题目的通过率不能替代独立法律评审 |
-| 专业复核 | [45 题空白表](../eval/rc1-independent-review.csv)和[争议复核单](../eval/rc1-review.md)已备好 | 由法律专业人员核对条文版本、证据方向和标签并签署结论，尚未外发 |
+| 证据判断 | [第四十四波](../eval/wave44-refusal.md)在 Windows 本地通过旧题 453/453 与新题 30/30，191 道反例全部拒答，292 道正例全部首位命中 | 三平台实包只做小样本检查，未重复完整 483 题。项目自编题目的通过率不能替代独立法律评审 |
+| 专业复核 | [483 题盲审表](../eval/rc1-review-483.csv)、[材料清单](../eval/rc1-review-sources.json)和[填写说明](../eval/rc1-review-guide.md)已备好 | 由法律专业人员核对条文版本、证据方向和标签并签署结论，尚未外发 |
 | 资源再分发 | [来源与声明](rc1-resource-licenses.md)已核对，三个便携包均包含完整补充声明 | 确认模型转换、分词器归属和适用第三方条款，记录审批人、范围与结论 |
 | 发布 | [发布说明草案](../../docs/release-notes-v0.1.0-rc.1.md)已备好 | 阻断项解决后再冻结版本、复核最终包和 SBOM。内部测试包不得改名替代 RC |
+
+## 0.1.0-community.6 内部验收
+
+提交 `5a56ce7a18d68fc38515fdf6e10ac0ef2be1bc32` 的[核心 CI](https://github.com/randyou/lawkb/actions/runs/51249196426)、[原生桌面](https://github.com/randyou/lawkb/actions/runs/51249196543)、[打包烟测](https://github.com/randyou/lawkb/actions/runs/51249196521)、[社区构建](https://github.com/randyou/lawkb/actions/runs/51249294055)和[实包验收](https://github.com/randyou/lawkb/actions/runs/51258759418)全部成功。核心 CI 中 macOS 两次未分配到托管机器，原运行重试后通过。
+
+| 环境 | 打开窗口 ms | CLI P50 / P95 ms | 桌面峰值 RSS MiB | 首位检查通过次数 |
+| --- | ---: | ---: | ---: | ---: |
+| Windows x64 | 1884.97 | 381.37 / 456.46 | 50.97 | 51 |
+| macOS arm64 | 1809.23 | 855.76 / 1165.34 | 82.94 | 51 |
+| Linux x86_64 | 553.15 | 344.67 / 371.48 | 213.14 | 51 |
+
+[来源、校验值与实测数据](rc1-community6-profile.json)已按来源 run、提交、BGE/ORT 声明和模型指纹核对。每个平台只索引 5 项、桌面采样约 120 秒。小样本结果不覆盖大库性能、长期运行、全新机器和跨版本恢复。随包声明核验通过不代表再分发审批完成。
+
+首轮盲审只提供上述表格、材料清单及说明，内部保留[编号映射](../eval/rc1-review-key.csv)。原 45 题表继续作为历史记录，勿覆盖独立意见。
 
 ## 第四十四波后的发布检查
 

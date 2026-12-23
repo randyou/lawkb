@@ -1,0 +1,662 @@
+{
+  "five": {
+    "repository": "https://github.com/whthomas/china-laws",
+    "revision": "5c7becc96df4c72597793ea5bbbdefda11626081",
+    "files": [
+      {
+        "path": "法律/中华人民共和国消费者权益保护法.md",
+        "sha256": "9de7e49f3708248eb1ae04c08c93bf279e4b6d395555d855d2f66c963f6cadf0",
+        "size": 25667
+      },
+      {
+        "path": "法律/中华人民共和国电子商务法.md",
+        "sha256": "ba00f72517f06f88744ae8853e3252efccadb7e2c000471d43e5f9e622727e45",
+        "size": 32043
+      },
+      {
+        "path": "法律/中华人民共和国数据安全法.md",
+        "sha256": "478c068d73652807fd285673806b5f6bbd083e22f8dbe617f9825dc2cb6fb195",
+        "size": 17419
+      },
+      {
+        "path": "法律/中华人民共和国著作权法.md",
+        "sha256": "0e65c0c111d8e11e1e22ad4a984801b5751587ecd047386896ca6bdf1a9a2004",
+        "size": 33430
+      },
+      {
+        "path": "法律/中华人民共和国行政处罚法.md",
+        "sha256": "4483021738f4a95d6cebbd660bcafb1ff945c0747ce9ac0085d1eb616200f978",
+        "size": 31507
+      }
+    ]
+  },
+  "rc1": {
+    "repository": "https://github.com/whthomas/china-laws",
+    "revision": "5c7becc96df4c72597793ea5bbbdefda11626081",
+    "files": [
+      {
+        "path": "法律/中华人民共和国公证法.md",
+        "sha256": "9d9d9e6de70bfefe2cefb21105c4d072a0f5de5edc3172fdfc93c1d8eaa66d53",
+        "size": 17610
+      },
+      {
+        "path": "法律/中华人民共和国公路法.md",
+        "sha256": "e5353244e87f97d341e550bf1029742a1c8bc71671f985d24e8fe4c0f9f58b2f",
+        "size": 29430
+      },
+      {
+        "path": "法律/中华人民共和国反食品浪费法.md",
+        "sha256": "2a7a7bcbf808a78cea63f1434e23bfeb2d80f3a0b03ba18fb7567c77a0831a71",
+        "size": 14099
+      },
+      {
+        "path": "法律/中华人民共和国就业促进法.md",
+        "sha256": "53afd5a94cec21d70c74d02582960a326d322051f750b32cdb00d45a33bee6f9",
+        "size": 19951
+      },
+      {
+        "path": "法律/中华人民共和国拍卖法.md",
+        "sha256": "05d6972ff6ef5db349b9f39baaeac3d0df990410d4add3ab3ef11512b5835b1a",
+        "size": 15948
+      },
+      {
+        "path": "法律/中华人民共和国教师法.md",
+        "sha256": "0d7c655defba825a3a2150f301f9e98b2abfe20fdf1b099cb846cbf6de0aab32",
+        "size": 14240
+      },
+      {
+        "path": "法律/中华人民共和国旅游法.md",
+        "sha256": "ae97dc6f3871f13572f0b43ddbad65756de9bcf9a69c03cdf7f675a9cd255d87",
+        "size": 39991
+      },
+      {
+        "path": "法律/中华人民共和国无障碍环境建设法.md",
+        "sha256": "f0441731f0b95e0fd749b0e8fdf55eb44374fab33b0068275225080019f8e2d6",
+        "size": 22227
+      },
+      {
+        "path": "法律/中华人民共和国档案法.md",
+        "sha256": "ba5b36b5745e52056e0ab081890985c084d29c85432adfc9d763eef923b4d192",
+        "size": 19110
+      },
+      {
+        "path": "法律/中华人民共和国气象法.md",
+        "sha256": "32f19017867b7e1fe30eaac9cc6c3208d0557285827757c6cd506031ab7f6983",
+        "size": 19022
+      },
+      {
+        "path": "法律/中华人民共和国法律援助法.md",
+        "sha256": "5fb7bfd00f41afcbac27e4dcf0c64226435044432e2824dcb2fd6153b7c4214e",
+        "size": 21405
+      },
+      {
+        "path": "法律/中华人民共和国测绘法.md",
+        "sha256": "6b9ebe427578ccbaf2f1d332ce3a39c73b57404e5d7a360b8eef8d83186f0b4b",
+        "size": 28502
+      },
+      {
+        "path": "法律/中华人民共和国消防法.md",
+        "sha256": "d158cc736ca9665b57431eb590d2b7b72cb3acb7f0dfec5e2c0ae727b4371cd0",
+        "size": 33797
+      },
+      {
+        "path": "法律/中华人民共和国粮食安全保障法.md",
+        "sha256": "53deca00f7e742bbd85d7f9642c93c5ec76de68f8bf4190f2ddb71a50340aeee",
+        "size": 29467
+      },
+      {
+        "path": "法律/中华人民共和国邮政法.md",
+        "sha256": "5c997ae70ebbcf2fa556b19491a081a3e10e600949832d98543167a6c3b6c8fa",
+        "size": 33910
+      }
+    ]
+  },
+  "wave31": {
+    "repository": "https://github.com/whthomas/china-laws",
+    "revision": "5c7becc96df4c72597793ea5bbbdefda11626081",
+    "files": [
+      {
+        "path": "法律/中华人民共和国义务教育法.md",
+        "sha256": "290abedc23be679c35717a8c46e48c7be7cb471cac9ddc246dc3ce417e973eb1",
+        "size": 20668
+      },
+      {
+        "path": "法律/中华人民共和国人民调解法.md",
+        "sha256": "57ba213d0c1099d7b4dd1fbc4b475ddc78ef7243929d143d75dcd794ed9a57c9",
+        "size": 9908
+      },
+      {
+        "path": "法律/中华人民共和国人民陪审员法.md",
+        "sha256": "0432dfa83cec56775525714fa7087716b810b0a66b73df0beeee9f09c5aef8fe",
+        "size": 10274
+      },
+      {
+        "path": "法律/中华人民共和国价格法.md",
+        "sha256": "4915bcf5209579ffd68ade7641237697872ef116b9ea50b319744b90038d7ba2",
+        "size": 15551
+      },
+      {
+        "path": "法律/中华人民共和国信托法.md",
+        "sha256": "19d75a38c29619ba8b4cacae1965d7ac78d8f57f056910dbca6c590d4ffa29a1",
+        "size": 21143
+      },
+      {
+        "path": "法律/中华人民共和国公共图书馆法.md",
+        "sha256": "32699f46cf112a6ac4e70686b7695aed8d6cdc6df25a857a9c8920d1151e3fb7",
+        "size": 16967
+      },
+      {
+        "path": "法律/中华人民共和国公务员法.md",
+        "sha256": "ddc35474d2b7d13ac802157dd8d1147f72b90541cd42aa8e2195af13b26226d5",
+        "size": 38836
+      },
+      {
+        "path": "法律/中华人民共和国医师法.md",
+        "sha256": "7f0065bc662ee68a482b171cc1927f25851b2ec8091cb95e5570f992e6cc672c",
+        "size": 29333
+      },
+      {
+        "path": "法律/中华人民共和国国旗法.md",
+        "sha256": "15da20f7b88563338ea92151aa076fe4b4a0bb9725031d989114f7e841558bb7",
+        "size": 11409
+      },
+      {
+        "path": "法律/中华人民共和国学位法.md",
+        "sha256": "5f4cbc586f2aba22515c59605e0df278be84e416754eae2e59629c3860102466",
+        "size": 16958
+      },
+      {
+        "path": "法律/中华人民共和国居民身份证法.md",
+        "sha256": "7f41bbe6b5d387b584ced2fae11b417c574cf45b833053887468ed7d89be86d4",
+        "size": 11012
+      },
+      {
+        "path": "法律/中华人民共和国工会法.md",
+        "sha256": "9029aaccc61e291bc65cedac88c39808576c7958a8608195651c90635cd5171a",
+        "size": 20706
+      },
+      {
+        "path": "法律/中华人民共和国广告法.md",
+        "sha256": "7131170fef23d4fb81efa5b29b4f6acb192d8a4f7213146e199e94f9925136bf",
+        "size": 33492
+      },
+      {
+        "path": "法律/中华人民共和国护照法.md",
+        "sha256": "d6f8f94c1fee0912a8553a2b924b02f137e4e8a1af532de3ea608c3121ccdda1",
+        "size": 9534
+      },
+      {
+        "path": "法律/中华人民共和国教育法.md",
+        "sha256": "c8ffba5e41e34efb48512e58514afe6956998154b29aef2a355dba1265e059ec",
+        "size": 27337
+      },
+      {
+        "path": "法律/中华人民共和国法官法.md",
+        "sha256": "e11171a7619e5f2646ecb67e908254e07d747c0fa773550b3aecf0086bb82ef0",
+        "size": 20600
+      }
+    ]
+  },
+  "wave33": {
+    "repository": "https://github.com/whthomas/china-laws",
+    "revision": "5c7becc96df4c72597793ea5bbbdefda11626081",
+    "files": [
+      {
+        "path": "法律/中华人民共和国畜牧法.md",
+        "sha256": "69815a9716f04fb0f82087d276c373b338a5edcb604e82c2645a4594790b0507",
+        "size": 35950
+      },
+      {
+        "path": "法律/中华人民共和国电影产业促进法.md",
+        "sha256": "c892aa58d1c9ae86ab11280fa510e1541267b74448dc1092af9b9aff1e4d6d5c",
+        "size": 25901
+      },
+      {
+        "path": "法律/中华人民共和国防震减灾法.md",
+        "sha256": "ff173653e08bdcb74650b9c5b4497fb405e2fd4e8f34a8de9dc9f6b31c14dfa5",
+        "size": 39812
+      },
+      {
+        "path": "法律/中华人民共和国计量法.md",
+        "sha256": "03614e4cfba5476775402707ce68f8bb96b716e5f9afe6f608cbfa98b3080c38",
+        "size": 9308
+      },
+      {
+        "path": "法律/中华人民共和国军人保险法.md",
+        "sha256": "67b87bee8ab45601cabd5d47812b53c6f850bdcaf7d3793bc8eab844cf9a7f58",
+        "size": 14040
+      },
+      {
+        "path": "法律/中华人民共和国体育法.md",
+        "sha256": "6cc722ea788e79dd38ac6a1b1cdd1f281b910d2b22f310cc3978a18f219ba61d",
+        "size": 33371
+      },
+      {
+        "path": "法律/中华人民共和国种子法.md",
+        "sha256": "4c11ad9938fff939ce50f7c927ecfc145c35a678adf98d50cb8a64f3faca36fa",
+        "size": 44632
+      },
+      {
+        "path": "法律/中华人民共和国注册会计师法.md",
+        "sha256": "2aede8841f3016d7d76e1d8860d9dedba99c59e1ffa88639a00c4d5a3570c012",
+        "size": 15203
+      }
+    ]
+  },
+  "wave34": {
+    "repository": "https://github.com/whthomas/china-laws",
+    "revision": "5c7becc96df4c72597793ea5bbbdefda11626081",
+    "files": [
+      {
+        "path": "法律/中华人民共和国农民专业合作社法.md",
+        "sha256": "ea959cfd73a802620cd961caa6f02301b75ff8af2318050fc9f54a7c0336f250",
+        "size": 26195
+      },
+      {
+        "path": "法律/中华人民共和国水土保持法.md",
+        "sha256": "26fa69fcb83f3bf1000a07c0c81adc47a963c283642950fefa1545dfecf9629f",
+        "size": 23248
+      },
+      {
+        "path": "法律/中华人民共和国海关法.md",
+        "sha256": "6b4d99b1ae963818b5e3af4502988f547a93d6c7328682ae9ae2537647bd4b09",
+        "size": 38602
+      },
+      {
+        "path": "法律/中华人民共和国海岛保护法.md",
+        "sha256": "619794a3084c7dedec4681fb0c0c3c411e6e2eb9dccc5d69440ad986673f58a8",
+        "size": 20722
+      },
+      {
+        "path": "法律/中华人民共和国湿地保护法.md",
+        "sha256": "a1eb5b3c52e5226de984d49376f7c89b45d36ce9a84ce7b0fb759986ebb9de85",
+        "size": 26941
+      },
+      {
+        "path": "法律/中华人民共和国特种设备安全法.md",
+        "sha256": "a4e084659941c44814df3bf3c299cbe0956785466ff3022763e166ed23712fe9",
+        "size": 43786
+      },
+      {
+        "path": "法律/中华人民共和国防洪法.md",
+        "sha256": "ce5f01b231bfc23235911dd13e38188359c899dea0bfbcb2b3bb6122dc4ff2b6",
+        "size": 31945
+      },
+      {
+        "path": "法律/中华人民共和国陆地国界法.md",
+        "sha256": "168dcb0594ec95115483d471e9e5ef595227166c7f9ec1f2f8c94d8f719c5232",
+        "size": 19280
+      }
+    ]
+  },
+  "wave35": {
+    "repository": "https://github.com/whthomas/china-laws",
+    "revision": "5c7becc96df4c72597793ea5bbbdefda11626081",
+    "files": [
+      {
+        "path": "法律/中华人民共和国个人独资企业法.md",
+        "sha256": "d3e4de70481b7b0ddc8b05e1ddc5e18a9c3785ee5a388f6ea1633d5351182e11",
+        "size": 12721
+      },
+      {
+        "path": "法律/中华人民共和国中医药法.md",
+        "sha256": "818761cc48f1b8d8d94440e90cf237d3952e81e48c85968950713b3e8280ce30",
+        "size": 22865
+      },
+      {
+        "path": "法律/中华人民共和国中小企业促进法.md",
+        "sha256": "0c11c9828c1063d98db6474da81b9d841407b4cf607b933765610ba1b4182b60",
+        "size": 19661
+      },
+      {
+        "path": "法律/中华人民共和国乡村振兴促进法.md",
+        "sha256": "ae445fc97fc0f2d2dc105114e51e059939a67e041e00c64f952eb81b73d267cc",
+        "size": 31941
+      },
+      {
+        "path": "法律/中华人民共和国公共文化服务保障法.md",
+        "sha256": "52ebd9a5355bfe0ac119fb3ba5597f68b765f21891d7079628eda967baf892bc",
+        "size": 20243
+      },
+      {
+        "path": "法律/中华人民共和国公益事业捐赠法.md",
+        "sha256": "ec023f6ca4f2bb4a47244e549d77cc0e89a5cf5a6362c31dd6db5413ce5427ad",
+        "size": 9983
+      },
+      {
+        "path": "法律/中华人民共和国农业机械化促进法.md",
+        "sha256": "bde9c15b51680fe9d357e97cff4ef5c6f94ab4779fbb26e37a636e7a11df81bb",
+        "size": 13686
+      },
+      {
+        "path": "法律/中华人民共和国动物防疫法.md",
+        "sha256": "4b7d52105bc8815c76acc0c96330d4746eb6a14b7ea1a408b83782d80d3c50e8",
+        "size": 49679
+      }
+    ]
+  },
+  "wave36": {
+    "repository": "https://github.com/whthomas/china-laws",
+    "revision": "5c7becc96df4c72597793ea5bbbdefda11626081",
+    "files": [
+      {
+        "path": "法律/中华人民共和国归侨侨眷权益保护法.md",
+        "sha256": "eed910036fdbe5b480d86370e666e498d37786d85ca106ba37c8430a6bb53a8e",
+        "size": 7592
+      },
+      {
+        "path": "法律/中华人民共和国循环经济促进法.md",
+        "sha256": "34340d4338f3ba319d4bf2f5b29a4d90b2bb7d035de9f7f811df1ece9d388a88",
+        "size": 25660
+      },
+      {
+        "path": "法律/中华人民共和国海域使用管理法.md",
+        "sha256": "31852fbd1d85ebe40817e6505651db33f040180044e8a6b0cddd1180084a3cb4",
+        "size": 17727
+      },
+      {
+        "path": "法律/中华人民共和国老年人权益保障法.md",
+        "sha256": "1ae01b9d8cfd99f28edb355f9eee0bdc28ba6b579fcb3e1a2b5617c80c2ceec3",
+        "size": 25549
+      },
+      {
+        "path": "法律/中华人民共和国野生动物保护法.md",
+        "sha256": "1e5b9b1d29760ce2a0d81fd937dd468ddc11a77a588aa38b41c9ab061800e178",
+        "size": 39655
+      },
+      {
+        "path": "法律/中华人民共和国高等教育法.md",
+        "sha256": "b246d16cfc16c673002272605dded08f9d38ce138489102f4952ecab663e3035",
+        "size": 23114
+      }
+    ]
+  },
+  "wave37": {
+    "repository": "https://github.com/whthomas/china-laws",
+    "revision": "5c7becc96df4c72597793ea5bbbdefda11626081",
+    "files": [
+      {
+        "path": "法律/中华人民共和国爱国主义教育法.md",
+        "sha256": "bfc6ba83d3b3832e90199b42f5fdc0c0f50d3765d6afb87d1475f26b891ed913",
+        "size": 14464
+      },
+      {
+        "path": "法律/中华人民共和国退役军人保障法.md",
+        "sha256": "36146d25250ca7369f263a4e7613333e4d05a128e10935d6c1b2dfec5c51939b",
+        "size": 26626
+      },
+      {
+        "path": "法律/中华人民共和国长江保护法.md",
+        "sha256": "cd4dcc76a3808b16e120018c095703965f8989ad3344009eb8b2f05429ae5402",
+        "size": 44420
+      },
+      {
+        "path": "法律/中华人民共和国青藏高原生态保护法.md",
+        "sha256": "5f2a70893ab792ddf20eb614cd6faa62d6608c2f9bc853be1c7d4c086047c47b",
+        "size": 29964
+      },
+      {
+        "path": "法律/中华人民共和国黄河保护法.md",
+        "sha256": "66eb2250b5adc34d4cb0de13bdb11d22579932d976461e8f47f708a435cf5b72",
+        "size": 65220
+      },
+      {
+        "path": "法律/中华人民共和国黑土地保护法.md",
+        "sha256": "6e40ceac7592181f2175efc60fc1324d440400a208af9f0ab2a9926860e22de3",
+        "size": 16278
+      }
+    ]
+  },
+  "wave38": {
+    "repository": "https://github.com/whthomas/china-laws",
+    "revision": "5c7becc96df4c72597793ea5bbbdefda11626081",
+    "files": [
+      {
+        "path": "法律/中华人民共和国农村土地承包经营纠纷调解仲裁法.md",
+        "sha256": "a92f92975ddd4062807e6d76fd26ae7d52e01a44d86bab3f644d373c80343c4f",
+        "size": 18394
+      },
+      {
+        "path": "法律/中华人民共和国可再生能源法.md",
+        "sha256": "2fa36b9ceb40595252417d2b8061979b6875e45b535ddbed7ff78539de807a11",
+        "size": 15475
+      },
+      {
+        "path": "法律/中华人民共和国外商投资法.md",
+        "sha256": "56e2ba66d0ef3e9c7b567bf3f710ef5a4d765775aabbe0eb9e9e1b092dfc6b2b",
+        "size": 13196
+      },
+      {
+        "path": "法律/中华人民共和国电子签名法.md",
+        "sha256": "79d34ccd1901e2e2744d9ed8d18abf4bb898a544b68c456b636106c2d33e74da",
+        "size": 13041
+      },
+      {
+        "path": "法律/中华人民共和国矿山安全法.md",
+        "sha256": "d40bf4ed56129d30d8567fb800f0666b2a626170a2bb6577addc30dd00762a42",
+        "size": 14509
+      },
+      {
+        "path": "法律/中华人民共和国对外关系法.md",
+        "sha256": "15d7865e024d4d377d133154514810035e8499c9461288309079f995a2ce7791",
+        "size": 12998
+      }
+    ]
+  },
+  "wave39": {
+    "repository": "https://github.com/whthomas/china-laws",
+    "revision": "5c7becc96df4c72597793ea5bbbdefda11626081",
+    "files": [
+      {
+        "path": "法律/中华人民共和国农村集体经济组织法.md",
+        "sha256": "feac3746414798949d3b91cfbf9cd1394b350b359ab6eca8e007e4dd062bf9d3",
+        "size": 32545
+      },
+      {
+        "path": "法律/中华人民共和国妇女权益保障法.md",
+        "sha256": "5a53c371ffa58394a9956dd3d75fed4986ccfecc89cd0f641b1919349080016f",
+        "size": 28112
+      },
+      {
+        "path": "法律/中华人民共和国民营经济促进法.md",
+        "sha256": "9ef7765f0fd85c48ea8ef162cc35f34f43a7711a7bd68b8b010115c6e5491418",
+        "size": 30215
+      },
+      {
+        "path": "法律/中华人民共和国海南自由贸易港法.md",
+        "sha256": "01ad7a3bd2fcafbf626a487a4624dc67f832e865bf956a74599a6d36162f700d",
+        "size": 20617
+      },
+      {
+        "path": "法律/中华人民共和国能源法.md",
+        "sha256": "82025727fdaeb67f7080e1b99e797c7e8ee4b3db59d64795c1db8dbddac7d20b",
+        "size": 28090
+      },
+      {
+        "path": "法律/中华人民共和国非物质文化遗产法.md",
+        "sha256": "70b1bfdef7135067614a5f00c765e49a439f7a7525e681d9bb67eb7f66dbc4c5",
+        "size": 15701
+      }
+    ]
+  },
+  "wave40": {
+    "repository": "https://github.com/whthomas/china-laws",
+    "revision": "5c7becc96df4c72597793ea5bbbdefda11626081",
+    "files": [
+      {
+        "path": "法律/中华人民共和国军人地位和权益保障法.md",
+        "sha256": "32a2dd40bed72bb482d71693b8124fa7ad93b7f98bef878c8988623131e2bae9",
+        "size": 22270
+      },
+      {
+        "path": "法律/中华人民共和国外国国家豁免法.md",
+        "sha256": "4f99bc51e4944206391780fd9699009401f7a31a87e0cc7112d3e61358595fe8",
+        "size": 11461
+      },
+      {
+        "path": "法律/中华人民共和国法治宣传教育法.md",
+        "sha256": "8298d68ac31560ac7a23b0503241ddeb5912194c92bfa15e886d68845a9956a3",
+        "size": 18081
+      },
+      {
+        "path": "法律/中华人民共和国深海海底区域资源勘探开发法.md",
+        "sha256": "23c462d5e321e6388cea33e635dfa6840587ca563dfbd50657a2e860ee4682dd",
+        "size": 11075
+      },
+      {
+        "path": "法律/中华人民共和国石油天然气管道保护法.md",
+        "sha256": "08ff29b3c5a751a3c75795844dc8629d43365b7f15b942da9b1822e973ee3b43",
+        "size": 25437
+      },
+      {
+        "path": "法律/中华人民共和国防沙治沙法.md",
+        "sha256": "26ea9393749feb5199598fbd979f2a4cd7327d67559db442cae965f1729723b7",
+        "size": 21255
+      }
+    ]
+  },
+  "wave41": {
+    "repository": "https://github.com/whthomas/china-laws",
+    "revision": "5c7becc96df4c72597793ea5bbbdefda11626081",
+    "files": [
+      {
+        "path": "法律/中华人民共和国公职人员政务处分法.md",
+        "sha256": "ecab72dcc56ca9c92997ca0538f664d907f1e51fb0657b661d1d727343b2f5a0",
+        "size": 27937
+      },
+      {
+        "path": "法律/中华人民共和国出境入境管理法.md",
+        "sha256": "84e04f046bce0933c2c62bd5ec0ea2f76cb7b8f4621f9b726f353f331b0f65c3",
+        "size": 39337
+      },
+      {
+        "path": "法律/中华人民共和国反有组织犯罪法.md",
+        "sha256": "bd33bb4ae7acc8b70e8cf85f22fe7706d642a7b4b9ac28830bd14a1c3e6ff981",
+        "size": 28864
+      },
+      {
+        "path": "法律/中华人民共和国反电信网络诈骗法.md",
+        "sha256": "35c4b5a5decfd7d5f7c01297c5c4ae125387f2cf0dd5da3e04942c733fbc2929",
+        "size": 26118
+      },
+      {
+        "path": "法律/中华人民共和国国家公园法.md",
+        "sha256": "c5f5fba9907908a5145edea56b67730de532d0fd9497eee5c7743b0812cea975",
+        "size": 23644
+      },
+      {
+        "path": "法律/中华人民共和国监察官法.md",
+        "sha256": "179628aa395ad1030786f52b8a49d4cabfd90077ca40e26006ac22f638dc40ec",
+        "size": 20505
+      }
+    ]
+  },
+  "wave42": {
+    "repository": "https://github.com/whthomas/china-laws",
+    "revision": "5c7becc96df4c72597793ea5bbbdefda11626081",
+    "files": [
+      {
+        "path": "法律/中华人民共和国海警法.md",
+        "sha256": "33e8221ffe5c2a53ae4fc7716d75a67454a237fcb80124d9c65686c59b074c5a",
+        "size": 31216
+      },
+      {
+        "path": "法律/中华人民共和国献血法.md",
+        "sha256": "fb9038267821e7f5d1b9d5f1c11e648bed9f92ba662903473cf7f8f13cded8a9",
+        "size": 7277
+      },
+      {
+        "path": "法律/中华人民共和国社区矫正法.md",
+        "sha256": "0502a840e76213591db70ea0c683b779df0b865c0d336030f9ea0a05a0d13343",
+        "size": 22088
+      },
+      {
+        "path": "法律/中华人民共和国禁毒法.md",
+        "sha256": "6ee4a91178f3aaaf6703c0c8330df11f37ac9aae729bca82e43ebda72160c7bc",
+        "size": 23958
+      },
+      {
+        "path": "法律/中华人民共和国红十字会法.md",
+        "sha256": "35f8f276afd3d777cd0dd0a9541bc56d92fa6dcbdc02a4d8612a7228e6e5e9cb",
+        "size": 11785
+      },
+      {
+        "path": "法律/中华人民共和国资产评估法.md",
+        "sha256": "059c5cec6667df0cf34407e1ca58a3b2934f52dfea148a4d0db930a89595dfc1",
+        "size": 20073
+      }
+    ]
+  },
+  "wave43": {
+    "repository": "https://github.com/whthomas/china-laws",
+    "revision": "5c7becc96df4c72597793ea5bbbdefda11626081",
+    "files": [
+      {
+        "path": "法律/中华人民共和国水法.md",
+        "sha256": "42ed4fd32c182478665f29e093ada8e7908453ef0ffe52e01353426378d79d98",
+        "size": 33908
+      },
+      {
+        "path": "法律/中华人民共和国海上交通安全法.md",
+        "sha256": "714bff2f8b6618243ec3a5522b28f814c9c481f9046ea88693ada99c80aa6706",
+        "size": 56211
+      },
+      {
+        "path": "法律/中华人民共和国港口法.md",
+        "sha256": "b319ad63e78a06811cefe2a13ec8e17b2887aed1c2a67761d4a2b30ebd446abd",
+        "size": 22894
+      },
+      {
+        "path": "法律/中华人民共和国预备役人员法.md",
+        "sha256": "98adb39b9c8e94bf697ddb8870699323c0fa253a65aad2a7b3e573b90e7587a3",
+        "size": 22777
+      },
+      {
+        "path": "法律/中华人民共和国航道法.md",
+        "sha256": "b46254c979503bf20a93460c83adf07aa498718e01196e54a4cd144b260d24fc",
+        "size": 20666
+      },
+      {
+        "path": "法律/中华人民共和国英雄烈士保护法.md",
+        "sha256": "5f2d68387e8fb47d561f7440ea4ffe1d78c91aae3a1a2d6028e877f2720b6d71",
+        "size": 11930
+      }
+    ]
+  },
+  "wave44": {
+    "repository": "https://github.com/whthomas/china-laws",
+    "revision": "5c7becc96df4c72597793ea5bbbdefda11626081",
+    "files": [
+      {
+        "path": "法律/中华人民共和国人民武装警察法.md",
+        "sha256": "0dc2412ff9674a3e8d6b5b74e68e1a50ae49be236a9b22f1e087faf5d615b392",
+        "size": 16850
+      },
+      {
+        "path": "法律/中华人民共和国关税法.md",
+        "sha256": "3f48982e7c3e5d1ac600946f39ea42bbe5638e415a3f5c235c58c2a095a5ce20",
+        "size": 32128
+      },
+      {
+        "path": "法律/中华人民共和国出口管制法.md",
+        "sha256": "588c2566c55122e2fc0d624443df76cd38a068205a3d55f36753706870e34d45",
+        "size": 19227
+      },
+      {
+        "path": "法律/中华人民共和国国家安全法.md",
+        "sha256": "2837dff1393c281bb91fa286e942557959f21369a2147639baed0dc2898f7dc3",
+        "size": 22666
+      },
+      {
+        "path": "法律/中华人民共和国反外国制裁法.md",
+        "sha256": "1834e445d0eea667826128bed1a879a7fee35301d1271afcbdf09078e5a2d62e",
+        "size": 4559
+      },
+      {
+        "path": "法律/中华人民共和国印花税法.md",
+        "sha256": "e36285934810f3c24973fe93b33ac0fb52369547cdc9d663ba6b91d22d8a54b6",
+        "size": 6582
+      }
+    ]
+  }
+}
