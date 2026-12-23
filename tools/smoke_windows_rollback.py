@@ -41,6 +41,12 @@ def drill(root, previous, candidate):
         (root / name).mkdir()
         env[name] = str(root / name)
 
+    return {"previous_zip": OLD, "candidate_zip": NEW,
+            **exercise(root, old, new, env, HASH)}
+
+
+def exercise(root, old, new, env, previous_fingerprint, *, recover=False):
+    """Exercise a side-by-side upgrade without changing the original workspace."""
     def run(cli, workspace, *args, reject=None):
         result = subprocess.run(
             [cli, "--workspace", root / workspace, *args], cwd=root, env=env,
@@ -85,7 +91,7 @@ def drill(root, previous, candidate):
             "evidence": result["evidence_status"], "records": len(records),
         }
 
-    before = probe(old, "original", HASH)
+    before = probe(old, "original", previous_fingerprint)
     backup = root / "before"
     manifest = json.loads(run(old, "original", "backup", "create", backup))["manifest"]
     check("index" in manifest["excluded"] and manifest["objects"], "invalid backup manifest")
@@ -104,12 +110,23 @@ def drill(root, previous, candidate):
     run(old, "upgraded", "backup", "restore", backup, reject="restore destination already exists")
     check(probe(new, "upgraded", BGE) == upgraded, "failed restore changed upgraded data")
 
+    recovery = {}
+    if recover:
+        run(new, "recovered", "backup", "restore", root / "after")
+        run(new, "recovered", "index", "rebuild")
+        check(probe(new, "recovered", BGE) == upgraded, "candidate recovery mismatch")
+        run(new, "invalid-new", "backup", "restore", damaged,
+            reject="backup database checksum or size mismatch")
+        check(not (root / "invalid-new").exists(), "damaged backup was restored")
+        run(new, "original", "backup", "restore", root / "after",
+            reject="restore destination already exists")
+        recovery = {"candidate_recovery": True, "candidate_rejections": True}
     run(old, "rolled-back", "backup", "restore", backup)
     run(old, "rolled-back", "index", "rebuild")
-    restored = probe(old, "rolled-back", HASH)
-    check(before == restored == probe(old, "original", HASH), "rollback changed original results")
-    check({**upgraded, "fingerprint": HASH} == before, "upgrade changed authoritative results")
-    return {"previous_zip": OLD, "candidate_zip": NEW, "before": before,
+    restored = probe(old, "rolled-back", previous_fingerprint)
+    check(before == restored == probe(old, "original", previous_fingerprint), "rollback changed original results")
+    check({**upgraded, "fingerprint": previous_fingerprint} == before, "upgrade changed authoritative results")
+    return {**recovery, "before": before,
             "upgraded": upgraded, "restored": restored, "objects": manifest["objects"],
             "schemas": [manifest["schema_version"], after["schema_version"]],
             "corrupt_backup_rejected": True, "overwrite_rejected": True}

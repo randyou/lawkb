@@ -1,0 +1,100 @@
+name: rc-offline
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  replay:
+    if: github.ref == 'refs/heads/main'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Fetch both pinned artifacts before isolation
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python tools/rc_offline.py fetch
+      - name: Windows portable offline lifecycle
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $group = "LawKB-$env:GITHUB_RUN_ID-$env:GITHUB_RUN_ATTEMPT"
+          try {
+            foreach ($profile in @("rc1-hosted-profile","rc1-community6-profile")) {
+              foreach ($tool in @("lawkb-cli","lawkb-worker","lawkb-desktop")) {
+                $program = Join-Path $PWD ".tmp\rc-offline\$profile\package\bin\$tool.exe"
+                New-NetFirewallRule -DisplayName "$group-$profile-$tool" -Group $group -Direction Outbound -Action Block -Program $program -Profile Any | Out-Null
+              }
+            }
+            if ((Get-NetFirewallRule -Group $group -PolicyStore ActiveStore).Count -ne 6) { throw "Missing isolation rules" }
+            Get-NetFirewallProfile | Select-Object Name,Enabled | ConvertTo-Json | Set-Content .tmp/rc-offline/profiles.json
+            python tools/rc_offline.py install
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+            python tools/rc_offline.py replay
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+            Copy-Item .tmp/rc-offline/profiles.json .tmp/rc-offline/evidence/
+          } finally {
+            Get-NetFirewallRule -Group $group -ErrorAction SilentlyContinue | Remove-NetFirewallRule
+          }
+      - name: Linux portable and Debian lifecycle in a network namespace
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Prepare the stock OS dependencies before entering the offline phase.
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends libvulkan1 libxkbcommon-x11-0 libxcb-randr0 libxcb-shape0 libxcb-shm0 libxcb-xfixes0 libxcb-xkb1 libx11-xcb1 libfontconfig1 libfreetype6 libasound2t64
+          py=$(command -v python)
+          offline=(sudo unshare --net -- sudo -u "$(id -un)" env "LD_LIBRARY_PATH=${LD_LIBRARY_PATH:-}" "GITHUB_SHA=$GITHUB_SHA" "GITHUB_RUN_ID=$GITHUB_RUN_ID" "$py")
+          for stage in install replay native; do
+            "${offline[@]}" tools/rc_offline.py "$stage"
+          done
+          if dpkg-query -W -f='${Status}' lawkb 2>/dev/null | grep -q 'install ok installed'; then exit 1; fi
+          for name in rc1-hosted-profile rc1-community6-profile rc1-hosted-profile; do
+            deb=".tmp/rc-offline/$name/native.deb"
+            sudo unshare --net -- dpkg -i "$deb"
+            test "$(dpkg-query -W -f='${Version}' lawkb)" = "$(dpkg-deb -f "$deb" Version)"
+            "${offline[@]}" -c 'import sys,tempfile;sys.path.insert(0,"tools");import verify_linux_community_release as v;from pathlib import Path;v.verify_installed_tree();d=tempfile.TemporaryDirectory();v.installed_cli_smoke(Path(d.name))'
+          done
+          sudo unshare --net -- dpkg -r lawkb
+          test ! -e /usr/lib/lawkb/bin/lawkb-cli
+          echo 'deb install upgrade downgrade smoke remove' > .tmp/rc-offline/evidence/native.txt
+      - name: macOS portable lifecycle and disposable DMG install
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          set -euo pipefail
+          offline=(sandbox-exec -p '(version 1)(allow default)(deny network-outbound (remote ip "*:*"))')
+          for stage in install replay native; do
+            "${offline[@]}" python tools/rc_offline.py "$stage"
+          done
+          base="$(mktemp -d)"
+          mkdir "$base/mount"
+          for name in rc1-hosted-profile rc1-community6-profile rc1-hosted-profile; do
+            hdiutil attach -readonly -nobrowse -mountpoint "$base/mount" ".tmp/rc-offline/$name/native.dmg"
+            if test -d "$base/LawKB.app"; then mv "$base/LawKB.app" "$(mktemp -d)/"; fi
+            ditto "$base/mount/LawKB.app" "$base/LawKB.app"
+            hdiutil detach "$base/mount"
+            codesign --verify --deep --strict "$base/LawKB.app"
+            "${offline[@]}" "$base/LawKB.app/Contents/MacOS/lawkb-cli" --help >/dev/null
+          done
+          echo 'dmg install replace rollback codesign cli-help' > .tmp/rc-offline/evidence/native.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: offline-${{ runner.os }}-${{ github.sha }}
+          path: .tmp/rc-offline/evidence/
+          if-no-files-found: warn
