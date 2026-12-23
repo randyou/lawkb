@@ -15,6 +15,8 @@ Spec: [最小个人法律知识库架构设计 v0.2](../docs/architecture/minima
 
 - **[第四十四波验收条件与开放问题排序](../reports/eval/wave44-refusal.md)** 43-013 恢复作答，31-004、023、046 均升至首位。旧题 453/453，反例 179/179。新集首轮 30/30，反例 12/12。合计正例首位 292/292。开发集 104/104，Rust 库测试 130 项、Clippy 和 Windows Release 构建通过。见[逐题证据](../reports/eval/wave44-evidence.json)。
 
+- [~] [RC1 发布准备](../reports/acceptance/rc1-readiness.md) 已同步第四十四波结果与[说明草案](../docs/release-notes-v0.1.0-rc.1.md)。`45c2bcf` 本地格式、依赖方向、开发清单和 SBOM 通过。严格清单仍有 10 项错误。待同提交三平台构建、包验证、专业复核、再分发审批及回滚验收，未打标签。
+
 - [ ] 第四十五波优先验证跨法规用途限制、审查时点和协议形式的泛化，加入同主题不同主体、例外和否定条件的对照题。回归 483 道旧题，保持 191 道反例拒答及 292 道正例首位，另建冻结集。推进独立标签复核，RC 继续暂缓。
 
 - **[第四十三波明确引用与候选排序](../reports/eval/wave43-refusal.md)** 42-002、RC1-13-1、31-006 升至首位。[首轮](../reports/eval/wave43-evidence.json)旧题 422/423，新集 29/30。[修复 35-023 后复验](../reports/eval/wave43-recheck.json)旧题 423/423，正例首位 253/256，反例 167/167，新集反例 12/12。开发集 104/104。Rust 库测试 128 项、Clippy 和 Windows Release 构建通过。
