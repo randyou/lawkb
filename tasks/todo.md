@@ -17,6 +17,8 @@ Spec: [最小个人法律知识库架构设计 v0.2](../docs/architecture/minima
 
 - [x] [community.6 三平台离线演练](../reports/acceptance/rc1-offline.md) `ba4d26f` 复用 .5 / .6 原包，运行 `51264797507` 与核心 CI、桌面端、打包烟测均通过。schema 4 升级、恢复、回滚、损坏备份与覆盖拒绝均通过，另测 Linux deb 升降级、macOS DMG 替换。已归档[按平台生成的清单与证据](../release/community.6/)。本地工具测试 107 通过、3 跳过。
 
+- [~] BGE / ORT 专项已复核[33 项上游输入](../reports/acceptance/rc1-license-inputs.json)，新增[随包说明](../docs/licenses/bge-provenance.md)和[资源核验脚本](../tools/check_resource_notices.py)。三平台本地样包核验通过，工具测试 110 通过、3 跳过。待新版内部包交付验证与人工审批。
+
 - [~] [RC1 发布准备](../reports/acceptance/rc1-readiness.md) `5a56ce7` 内部包通过[三平台实测](../reports/acceptance/rc1-community6-profile.json)。各候选清单严格结构校验仅余相同的模型包再分发审批。待资源审批、483 题独立法律评审、最终 RC 实包验证和附件复核。跨 schema、断电和物理机未验，未创建公开标签。
 
 - [ ] 第四十五波优先验证跨法规用途限制、审查时点和协议形式的泛化，加入同主题不同主体、例外和否定条件的对照题。回归 483 道旧题，保持 191 道反例拒答及 292 道正例首位，另建冻结集。推进独立标签复核，RC 继续暂缓。

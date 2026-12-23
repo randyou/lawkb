@@ -790,6 +790,8 @@ def main() -> int:
             supplement = repo / "docs/licenses/bge-onnxruntime-1.31.0.md"
             with (package_dir / "THIRD_PARTY_NOTICES.md").open("a", encoding="utf-8") as notices:
                 notices.write("\n\n" + supplement.read_text(encoding="utf-8"))
+                extra = repo / "docs/licenses/bge-provenance.md"
+                notices.write("\n\n" + extra.read_text(encoding="utf-8"))
         verifier_source = repo / "tools" / "verify_release_package.py"
         shutil.copy2(verifier_source, package_dir / "verify-package.py")
         archive_name = f"{package_name}{config['archive_suffix']}"

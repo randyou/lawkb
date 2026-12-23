@@ -35,6 +35,8 @@ jobs:
         run: python tools/fetch_rc_profile_package.py
       - name: Check community package
         run: python tools/verify_release_package.py .tmp/rc-profile/package --mode community
+      - name: Verify distributed notices and pinned model and runtime bytes
+        run: python tools/check_resource_notices.py --package .tmp/rc-profile/package
       - name: Prepare software display
         if: runner.os == 'Linux'
         run: |

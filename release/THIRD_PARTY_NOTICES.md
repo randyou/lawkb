@@ -28,7 +28,9 @@ metadata supplied during packaging.
 
 - ONNX Runtime, when present: MIT, Microsoft Corporation.
 - BGE embedding pack, when present: the base/ONNX conversion licenses recorded
-  in its `embedding-pack.json` (the verified baseline is MIT).
+  in its `embedding-pack.json` identify MIT for the pinned release. See the
+  accompanying provenance and license texts for tokenizer attribution, the
+  matching Chinese BERT vocabulary and Eigen source availability.
 - GGUF model, when present: the license recorded in its sidecar model manifest.
 
 The `china-laws` adapter is optional and never bundles upstream legal texts.

@@ -315,6 +315,7 @@ if ($hasEmbedding) {
     $embeddingManifest = Read-JsonFile $embeddingManifestSource "embedding-pack.json"
     if ($embeddingManifest.id -eq "BAAI/bge-small-zh-v1.5" -and $embeddingManifest.version -eq "1.0.0-qdrant-46fbe35f") {
         $supplement = [IO.File]::ReadAllText((Join-Path $repo "docs/licenses/bge-onnxruntime-1.31.0.md"))
+        $supplement += "`n`n" + [IO.File]::ReadAllText((Join-Path $repo "docs/licenses/bge-provenance.md"))
         [IO.File]::AppendAllText((Join-Path $packageDir "THIRD_PARTY_NOTICES.md"), "`n`n$supplement", [Text.UTF8Encoding]::new($false))
     }
     if ($embeddingManifest.format_version -ne 1) {
