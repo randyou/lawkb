@@ -1,0 +1,41 @@
+import copy
+import unittest
+from pathlib import Path
+
+import rc_inventory as rc
+
+
+class OfflineEvidenceTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.folder = Path(__file__).resolve().parents[1] / "release/community.6"
+
+    def test_inventory_matches_drill_and_keeps_model_gate(self):
+        for platform in rc.PLATFORMS.values():
+            with self.subTest(platform=platform):
+                manifest = rc.read(self.folder / f"manifest.{platform}.json")
+                record = rc.read(self.folder / f"drill.{platform}.json")
+                rc.verify_drill(record)
+                self.assertEqual(manifest["acceptance"]["source"], record["sources"][1])
+                self.assertEqual(manifest["acceptance"]["run_id"], record["run_id"])
+                self.assertEqual(manifest["platforms"][0]["id"], platform)
+                self.assertEqual(rc.PLATFORMS[record["platform"]], platform)
+                packaged = {x["id"] for x in manifest["components"]
+                            if x["artifact"] and x["status"] == "verified"}
+                self.assertTrue(rc.PACKAGED <= packaged)
+                errors, _ = rc.validate_manifest(manifest, mode="release")
+                self.assertEqual(errors, ["unresolved input production-embedding-model-pack: pending"])
+
+    def test_reject_partial_recovery_and_changed_records(self):
+        original = rc.read(self.folder / "drill.windows-x86_64.json")
+        for key in ("candidate_recovery", "candidate_rejections",
+                    "overwrite_rejected", "corrupt_backup_rejected"):
+            with self.subTest(key=key), self.assertRaises(ValueError):
+                rc.verify_drill({**original, key: False})
+        for key in ("authority_sha256", "revision", "first_block", "fingerprint"):
+            record = copy.deepcopy(original)
+            record["restored"][key] = "changed"
+            with self.subTest(key=key), self.assertRaises(ValueError):
+                rc.verify_drill(record)
+        with self.assertRaises(ValueError):
+            rc.verify_drill({**original, "schemas": [4, 5]})

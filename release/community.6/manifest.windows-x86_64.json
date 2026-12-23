@@ -1,0 +1,229 @@
+{
+  "schema_version": 1,
+  "release": "0.1.0-community.6-windows-x64-release-unsigned",
+  "generated_at": "2026-12-23T04:48:08Z",
+  "package": {
+    "name": "lawkb-v0.1.0-community.6-windows-x64",
+    "version": "0.1.0-community.6",
+    "profile": "release",
+    "platform": "windows-x86_64",
+    "architecture": "x86_64",
+    "distribution_policy": "community-self-signed-v1",
+    "distribution_channel": "community",
+    "release_artifact": "portable-zip",
+    "signed": false,
+    "signature_status": "unsigned",
+    "notarized": false,
+    "notarization_status": "not-applicable",
+    "optional_resources": {
+      "semantic_embedding_pack": true,
+      "onnx_runtime": true,
+      "embedded_generation_model": false
+    }
+  },
+  "platforms": [
+    {
+      "id": "windows-x86_64",
+      "status": "verified",
+      "evidence": "rc-offline 51264797507, Windows, schema 4, portable CLI"
+    }
+  ],
+  "components": [
+    {
+      "id": "lawkb-cli",
+      "kind": "binary",
+      "required": true,
+      "builtin": false,
+      "status": "verified",
+      "platforms": [
+        "windows-x86_64"
+      ],
+      "artifact": "bin/lawkb-cli.exe",
+      "sha256": "2acb963eec38c1814c469bb27e0931054976fafc2332584589ba992da19420a3",
+      "size": 301467136,
+      "license": "MIT",
+      "notes": "Offline CLI; uses the adjacent managed worker."
+    },
+    {
+      "id": "lawkb-worker",
+      "kind": "binary",
+      "required": true,
+      "builtin": false,
+      "status": "verified",
+      "platforms": [
+        "windows-x86_64"
+      ],
+      "artifact": "bin/lawkb-worker.exe",
+      "sha256": "fa11828180303f396825840d13d711889e77e575222f5fc66653d1d355b0e7af",
+      "size": 5410304,
+      "license": "MIT",
+      "notes": "Isolated parser and optional model worker."
+    },
+    {
+      "id": "lawkb-desktop",
+      "kind": "binary",
+      "required": true,
+      "builtin": false,
+      "status": "verified",
+      "platforms": [
+        "windows-x86_64"
+      ],
+      "artifact": "bin/lawkb-desktop.exe",
+      "sha256": "e93424c93048a38c5435bda451454eadbfea0a9d30b2ab9053255e4e3857e69e",
+      "size": 326133248,
+      "license": "MIT",
+      "notes": "GPUI desktop build; platform signing pending."
+    },
+    {
+      "id": "evidence-policy",
+      "kind": "configuration",
+      "required": true,
+      "builtin": false,
+      "status": "verified",
+      "platforms": [
+        "windows-x86_64"
+      ],
+      "artifact": "config/evidence-policy.json",
+      "sha256": "437904e427319dc286c6acfe304d2fedbad4c7d5d41bac4deedfdbd0e1ba0e21",
+      "size": 8573,
+      "license": "MIT",
+      "notes": "Versioned app-owned evidence-policy tuning resource; replaced when the package is updated."
+    },
+    {
+      "id": "local-hash-char-ngram-v1",
+      "kind": "builtin-model",
+      "required": true,
+      "builtin": true,
+      "status": "verified",
+      "platforms": [
+        "*"
+      ],
+      "artifact": null,
+      "sha256": null,
+      "size": null,
+      "license": "MIT",
+      "notes": "Deterministic offline hash embedding fallback."
+    },
+    {
+      "id": "lance-ngram-tokenizer",
+      "kind": "tokenizer",
+      "required": true,
+      "builtin": true,
+      "status": "verified",
+      "platforms": [
+        "*"
+      ],
+      "artifact": null,
+      "sha256": null,
+      "size": null,
+      "license": "MIT",
+      "notes": "Built-in LanceDB ngram tokenizer; no dictionary download."
+    },
+    {
+      "id": "semantic-embedding-pack",
+      "kind": "model-pack",
+      "required": false,
+      "builtin": false,
+      "status": "verified",
+      "platforms": [
+        "windows-x86_64"
+      ],
+      "artifact": "models/embedding/embedding-pack.json",
+      "sha256": "cdd062b84db707215f0cf7a819580efb00cef1a8129881119e92b03470ef61d7",
+      "size": 1101,
+      "license": "MIT",
+      "notes": "Explicitly enabled local semantic embedding pack; no runtime download.",
+      "version": "1.0.0-qdrant-46fbe35f",
+      "model_id": "BAAI/bge-small-zh-v1.5",
+      "files": [
+        {
+          "path": "models/embedding/model.onnx",
+          "sha256": "1294ea4b6331115a353d81f96b85e8c8d7fdcc284453d5b2fab5b016230aad38",
+          "size": 94781076
+        },
+        {
+          "path": "models/embedding/config.json",
+          "sha256": "9088751d39abbf86ec3d19ffca92ad62ad19075f7e59712e6c71217fa125d1d3",
+          "size": 739
+        },
+        {
+          "path": "models/embedding/special_tokens_map.json",
+          "sha256": "b6d346be366a7d1d48332dbc9fdf3bf8960b5d879522b7799ddba59e76237ee3",
+          "size": 125
+        },
+        {
+          "path": "models/embedding/tokenizer.json",
+          "sha256": "48cea5d44424912a6fd1ea647bf4fe50b55ab8b1e5879c3275f80e339e8fae26",
+          "size": 439125
+        },
+        {
+          "path": "models/embedding/tokenizer_config.json",
+          "sha256": "e6f3b96db926a37d4039995fbf5ad17de158dfb8f6343d607e4dbaad18d75f5a",
+          "size": 367
+        }
+      ]
+    },
+    {
+      "id": "onnxruntime-cpu",
+      "kind": "runtime",
+      "required": false,
+      "builtin": false,
+      "status": "verified",
+      "platforms": [
+        "windows-x86_64"
+      ],
+      "artifact": "bin/onnxruntime.dll",
+      "sha256": "0c42dc4e278f0968fdf9ebf1b1e54a74c657a9942e70803e453c91993451cf4c",
+      "size": 17253176,
+      "license": "MIT",
+      "notes": "Dynamically loaded ONNX Runtime CPU runtime.",
+      "version": "1.31.0.20261008.6.402979a"
+    }
+  ],
+  "unresolved_release_inputs": [
+    {
+      "id": "windows-code-signing",
+      "status": "excluded",
+      "blocking_release": false,
+      "reason": "Community release policy publishes Windows portable ZIP only; Authenticode and the NSIS installer are not public release inputs."
+    },
+    {
+      "id": "linux-macos-release-validation",
+      "status": "resolved",
+      "blocking_release": false,
+      "reason": "Hosted offline install, 5 to 6 to 5 rollback and recovery, run 51264797507. Limited to community portable packages and schema 4."
+    },
+    {
+      "id": "production-embedding-model-pack",
+      "status": "pending",
+      "blocking_release": true,
+      "reason": "The pack may be included for explicit local use, but final acceptance, redistribution notices, and release approval remain pending."
+    },
+    {
+      "id": "embedded-llama-native-validation",
+      "status": "excluded",
+      "blocking_release": false,
+      "reason": "Optional embedded generation is included only with an embedded-enabled worker and verified runtime/model files."
+    },
+    {
+      "id": "pdf-ocr-pipeline",
+      "status": "excluded",
+      "blocking_release": false,
+      "reason": "PDF support is text-layer only; scanned/image OCR is not included."
+    }
+  ],
+  "acceptance": {
+    "scope": "internal community.6 only",
+    "run_id": "51264797507",
+    "source": {
+      "bge_ort_notices_verified": true,
+      "commit": "5a56ce7a18d68fc38515fdf6e10ac0ef2be1bc32",
+      "source_run": "51249294055",
+      "artifact_id": 17628350900,
+      "artifact_digest": "sha256:745b7aaa73477f04d6af6f3b0756c786b90065611c2ce3d91c07317463463acf",
+      "package": "lawkb-v0.1.0-community.6-windows-x64.zip",
+      "sha256": "a3adb00b3ed1f0e637fa0e761c69c558db9efe29c605e049e7f7b33f92ce3fe3"
+    },
+    "original_manifest_sha256": "ebd32868193b30d217f17cdd039e70943b3792ec61d40e679ac52ba742d3b5a7"
+  }
+}

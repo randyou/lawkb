@@ -14,7 +14,7 @@
 2. 在新目录用新版恢复备份并重建索引。旧版哈希索引与 BGE 索引不能互换。
 3. 对照原始材料检查条文内容、来源和检索结果。回滚时另存升级后的工作区，用旧版将升级前的备份恢复到空目录并重建索引。升级后的新增数据需要单独核对。
 
-已完成的 [Windows 回滚演练](../reports/acceptance/windows-rollback-community.2-to-community.3.md)使用相同的数据库结构版本 4。尚未验证跨数据库结构降级。
+[三平台内部包演练](../reports/acceptance/rc1-offline.md)已验证 community.5 升至 community.6 并从升级前备份回滚，两个版本均使用数据库结构版本 4。跨结构降级和升级后增量合并尚未验证。
 
 ## 已知限制
 

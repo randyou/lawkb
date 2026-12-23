@@ -15,9 +15,9 @@ Spec: [最小个人法律知识库架构设计 v0.2](../docs/architecture/minima
 
 - **[第四十四波验收条件与开放问题排序](../reports/eval/wave44-refusal.md)** 43-013 恢复作答，31-004、023、046 均升至首位。旧题 453/453，反例 179/179。新集首轮 30/30，反例 12/12。合计正例首位 292/292。开发集 104/104，Rust 库测试 130 项、Clippy 和 Windows Release 构建通过。见[逐题证据](../reports/eval/wave44-evidence.json)。
 
-- [~] RC 离线验收复用 community.5 / .6 原始构建 `50749678757`、`51249294055`，新增[离线工作流](../.github/workflows/rc-offline.yml)。Windows 旧样包同版预演通过，尚待实包跨版本结果和候选清单核验。
+- [x] [community.6 三平台离线演练](../reports/acceptance/rc1-offline.md) `ba4d26f` 复用 .5 / .6 原包，运行 `51264797507` 与核心 CI、桌面端、打包烟测均通过。schema 4 升级、恢复、回滚、损坏备份与覆盖拒绝均通过，另测 Linux deb 升降级、macOS DMG 替换。已归档[按平台生成的清单与证据](../release/community.6/)。本地工具测试 107 通过、3 跳过。
 
-- [~] [RC1 发布准备](../reports/acceptance/rc1-readiness.md) `5a56ce7` 的核心 CI、原生桌面、打包烟测、社区构建与实包验收均通过。[三平台指标](../reports/acceptance/rc1-community6-profile.json)已归档，483 题盲审材料已准备，未外发。严格开发清单仍有 10 项错误。待专业复核、资源再分发审批、离线安装与回滚验收及最终包清单复核，未打标签。
+- [~] [RC1 发布准备](../reports/acceptance/rc1-readiness.md) `5a56ce7` 内部包通过[三平台实测](../reports/acceptance/rc1-community6-profile.json)。各候选清单严格结构校验仅余相同的模型包再分发审批。待资源审批、483 题独立法律评审、最终 RC 实包验证和附件复核。跨 schema、断电和物理机未验，未创建公开标签。
 
 - [ ] 第四十五波优先验证跨法规用途限制、审查时点和协议形式的泛化，加入同主题不同主体、例外和否定条件的对照题。回归 483 道旧题，保持 191 道反例拒答及 292 道正例首位，另建冻结集。推进独立标签复核，RC 继续暂缓。
 
@@ -147,9 +147,9 @@ Spec: [最小个人法律知识库架构设计 v0.2](../docs/architecture/minima
 | ING-02 | plain text/Markdown 层级解析；worker 内 DOCX/HTML/PDF 文本层提取、表格文本、原字节保留与解压安全边界已验证 | OCR/复杂 PDF 布局、完整父子结构、桌面文件选择、人工修正 UI |
 | ING-03 | 256 维 hashing fallback；真实 BGE worker 批量嵌入、模型指纹、取消/失败处理、不匹配降级、多套真实 holdout；debug warm P95 `366ms`，Windows release 三次中位 P50/P95/P99 `116/314/441ms` 已验证 | 代表性验收规模、三平台 release 热态 P50/P95/P99、完整 GPUI 端到端与运行时模型包验收 |
 | EMB-01 | 默认关闭的 feature、generate 协议/manifest、取消与 16 个 worker 测试；Windows GNU 特性编译/clippy/真实 GGUF 流式烟测已通过 | MSVC/macOS/Linux 原生验证、通用 chat template、发布包体与取消/崩溃跨平台矩阵；默认发行仍不启用 |
-| REL-01 | 社区三平台策略闭合并真实 runner 验证：Windows hosted portable ZIP 完成 CLI/备份/GPUI/第二实例/无 console smoke；macOS hosted 真实 release 完成 BGE/ORT 自动发现、hybrid/备份恢复、自签 app/DMG 与 GPUI 窗口；Linux 完成四签名新 keyring 验证、root 安装、安装后 BGE smoke、卸载清理与 sentinel 保留；artifact 复核发现并修复 Linux `.asc` 上传遗漏 | 修复版重新生成的社区 tag artifact；Linux 物理 GPU/窗口置顶与跨版本 `.deb` 升级/降级；macOS focus restore 与物理 GPU；完整 clean-machine/故障/回滚矩阵、自动更新与最终模型/运行库再分发审批（公共 CA/公证不再要求） |
+| REL-01 | 社区三平台策略闭合并真实 runner 验证：Windows hosted portable ZIP 完成 CLI/备份/GPUI/第二实例/无 console smoke；macOS hosted 真实 release 完成 BGE/ORT 自动发现、hybrid/备份恢复、自签 app/DMG 与 GPUI 窗口；Linux 完成四签名新 keyring 验证、root 安装、安装后 BGE smoke、卸载清理与 sentinel 保留；artifact 复核发现并修复 Linux `.asc` 上传遗漏 | 修复版重新生成的社区 tag artifact；Linux 物理 GPU/窗口置顶；macOS focus restore 与物理 GPU；完整 clean-machine/故障/回滚矩阵、自动更新与最终模型/运行库再分发审批（公共 CA/公证不再要求） |
 | REL-02 | 单元/协议/备份/隐私/故障测试通过；拒答 v2 新独立冻结集 BGE/Hash 均 answerable `24/24`、safe refusal `12/12`；Windows release 三次中位 warm P50/P95 `116/314ms` 且 fingerprint/结果计数一致；RC1 三平台 CLI 冷启动与 GPUI 短时采样通过，v4 回归拒答 15/15、独立冻结拒答 16/16 | 复核误拒与独立法律专家评审、完整 GPUI 与三平台 release P95/RAM、断电/文件系统与 clean-machine 故障矩阵、最终归档；strict empty 为 `0/12`（safe refusal 才阻断生成） |
-| REL-03 | 用户指南、限制/回退、发行检查、社区签名政策和三平台运行验收报告已落地；SBOM 650 Cargo 组件及三平台 CI 防漂移通过；三平台包、运行记录和 Linux 四份分离签名已复核；Windows 便携包跨版本同 schema 回滚、RC1 说明草案和三平台随包声明已归档 | 模型/运行库再分发审批、最终发行说明、跨 schema 及其他平台回滚，打 tag 后复核实际发布附件 |
+| REL-03 | 用户指南、限制/回退、发行检查、社区签名政策和三平台运行验收报告已落地；SBOM 650 Cargo 组件及三平台 CI 防漂移通过；三平台包、运行记录和 Linux 四份分离签名已复核；三平台便携包跨版本同 schema 回滚、RC1 说明草案和三平台随包声明已归档 | 模型/运行库再分发审批、最终发行说明、跨 schema 回滚，打 tag 后复核实际发布附件 |
 
 ### 尚未开始：0 / 38
 

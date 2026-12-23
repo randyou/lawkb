@@ -59,6 +59,29 @@ non-signing release blockers visible as warnings.
 Model weights, dictionaries, native libraries, and binaries are not stored in
 Git. They must be versioned and checksummed as release inputs.
 
+### Pinned community.6 inventories
+
+The [per-platform acceptance inventories](../release/community.6/) reference the
+immutable manifest hashes in the [hosted profile](../reports/acceptance/rc1-community6-profile.json).
+They are specific to community.6 and schema 4. The source inventory stays
+unchanged. Never replace a manifest inside a distributed or signed archive.
+
+After checking that [run 51264797507](https://github.com/randyou/lawkb/actions/runs/51264797507)
+succeeded, use a fresh output directory to reproduce the inventory. GitHub
+retains the input artifacts for a limited period.
+
+```powershell
+gh run download 51264797507 --repo randyou/lawkb --pattern "offline-*" --dir .tmp/offline-evidence
+python tools/rc_inventory.py .tmp/offline-evidence --commit ba4d26ff525a007b96f35ea0458c1e6c6d9e8f0a --run 51264797507 --output .tmp/offline-inventory
+python tools/check_release_manifest.py .tmp/offline-inventory/manifest.windows-x86_64.json --mode release --root .tmp/extracted-windows-package
+```
+
+Use the corresponding extracted root for each platform. The workflow checks
+component bytes before exporting evidence. The generator validates those
+records and manifest structure without accessing binaries. Strict validation
+is expected to reject the pending model redistribution decision. Repeat the
+full verification against the actual RC archives before distribution.
+
 ## 3. Build and Package
 
 - CLI: build `lawkb-cli` and `lawkb-worker` for the target.
