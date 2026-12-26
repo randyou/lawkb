@@ -5,9 +5,9 @@ Spec: [最小个人法律知识库架构设计 v0.2](../docs/architecture/minima
 
 > 约定：路径是实施时的建议位置，不是已存在代码。每个任务由一个 owner 在独立 worktree 完成；共享清单、公共枚举和 migration registry 由 Integrator 合并。任务关闭前必须勾选验收与验证项。
 
-## Audit Snapshot — 2026-12-23
+## Audit Snapshot — 2026-12-26
 
-审计基线：`5a56ce7`（community.6 三平台内部包通过，第四十四波评测 483/483，暂缓公开发行）。
+审计基线：`f3c7f06`（community.7 三平台许可材料复验通过，第四十四波评测 483/483，暂缓公开发行）。
 状态图例：`[x]` 当前 v0.1 基线完成；`[~]` 部分完成；`[ ]` 尚未开始。  
 此矩阵是任务总体状态；下面卡片中原始验收复选框用于记录完整验收细节，不替代本审计结论。
 
@@ -17,7 +17,8 @@ Spec: [最小个人法律知识库架构设计 v0.2](../docs/architecture/minima
 
 - [x] [community.6 三平台离线演练](../reports/acceptance/rc1-offline.md) `ba4d26f` 复用 .5 / .6 原包，运行 `51264797507` 与核心 CI、桌面端、打包烟测均通过。schema 4 升级、恢复、回滚、损坏备份与覆盖拒绝均通过，另测 Linux deb 升降级、macOS DMG 替换。已归档[按平台生成的清单与证据](../release/community.6/)。本地工具测试 107 通过、3 跳过。
 
-- [~] BGE / ORT 专项已复核[33 项上游输入](../reports/acceptance/rc1-license-inputs.json)，新增[随包说明](../docs/licenses/bge-provenance.md)和[资源核验脚本](../tools/check_resource_notices.py)。三平台本地样包核验通过，工具测试 110 通过、3 跳过。待新版内部包交付验证与人工审批。
+- [x] [模型及运行库工程核验](../reports/acceptance/rc1-license-audit.md) 已核对 33 项上游输入，补充 FlagEmbedding 许可、词表来源和 Apache 2.0 全文、Eigen 源码与补丁。提交 `f3c7f06` 构建 `51278470983` 和[下载后实包复验](../reports/acceptance/rc1-community7-profile.json) `51955654410` 三平台通过。工具测试 110 通过、3 跳过。
+- [ ] 完成[六项审批记录](../reports/acceptance/rc1-license-decisions.csv)，保留模型包再分发阻塞项。独立桌面 CI `51278418247` 的 macOS 作业未获 runner，已达到本轮重试上限，仍待补验。
 
 - [~] [RC1 发布准备](../reports/acceptance/rc1-readiness.md) `5a56ce7` 内部包通过[三平台实测](../reports/acceptance/rc1-community6-profile.json)。各候选清单严格结构校验仅余相同的模型包再分发审批。待资源审批、483 题独立法律评审、最终 RC 实包验证和附件复核。跨 schema、断电和物理机未验，未创建公开标签。
 

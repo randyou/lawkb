@@ -1,0 +1,53 @@
+# 模型和原生运行库再分发审查
+
+**状态为待人工审批，未授权公开发行。** 本轮覆盖 Windows x64、macOS arm64、Linux x86_64 的固定 BGE-small-zh-v1.5 与 ONNX Runtime 1.31.0 CPU。未对整个 Cargo 依赖图、法律数据、用户导入文件或其他模型作许可结论。
+
+## 四项复核
+
+| 对象 | 已核实的事实与本轮交付 | 人工决定 |
+| --- | --- | --- |
+| BAAI 基础模型 | [固定模型卡](https://huggingface.co/BAAI/bge-small-zh-v1.5/blob/7999e1d3359715c523056ef9478215996d62a620/README.md)标记 MIT，说明发布模型可商用，并引用 [FlagEmbedding LICENSE](https://github.com/FlagOpen/FlagEmbedding/blob/897baa67c0ffddbfccf4e6776ff55310d67809d4/LICENSE)。保留引用及原许可全文。 | 基础权重没有单独打包。确认基础模型许可对衍生导出的覆盖范围及署名充分性。代码许可中的署名只按来源展示。 |
+| Qdrant ONNX 导出 | [固定仓库](https://huggingface.co/Qdrant/bge-small-zh-v1.5/tree/46fbe35fd4374a00fee7de77dfddaeb6dd6a2c59)的 README 仅标 MIT。核对 LFS SHA-256 与 94,781,076 字节大小。仅将 model_optimized.onnx 改名为 model.onnx，未重新转换。配置与对照 BAAI 版本仅模型路径、Transformers 版本两字段不同。 | 仓库没有单独授权文本或导出者版权行。确认署名、再分发权与转换链证据是否充分，缺失时向上游索取确认。对照版本不证明是转换时使用的确切基线。 |
+| 分词器 | Qdrant 的 tokenizer.json、tokenizer_config.json、special_tokens_map.json 与 BAAI 对照文件逐字节相同。按 ID 从三组 tokenizer 重建的词表与各自 vocab.txt 一致，共 21,128 项。与 [Google 中文 BERT](https://huggingface.co/google-bert/bert-base-chinese/tree/8f23c25b06e129b6c986331a13d8d025a92cf0ea)词表相同。随包附来源和 Apache 2.0 全文。 | 相同映射不能独立证明衍生关系。确认 Apache 2.0 的适用范围、必要署名、是否需进一步标明上游修改及另附 NOTICE。 |
+| ORT CPU | [Microsoft 发布档](https://github.com/microsoft/onnxruntime/releases/tag/v1.31.0)的三份归档摘要均与官方 release API 和资源脚本一致。实际主库分别匹配 community.6 清单。随包保留 Microsoft MIT、完整第三方声明和 Eigen 源码定位。 | 确认第三方条款对选定二进制的实际适用范围、源码提供方式和持续可用性。签名、重新打包及最终附件应在审批范围内。 |
+
+### 随包条件与证据边界
+
+- [MIT](https://opensource.org/license/mit)要求保留版权与许可通知。三份模型仓库快照均未找到独立 LICENSE、NOTICE 或 COPYING 文件。保留明确已知的文本，不虚构导出或分词器权利人。
+- [Apache 2.0 第 4 条](https://www.apache.org/licenses/LICENSE-2.0#redistribution)涉及提供许可副本、标注修改、保留适用声明和传递上游 NOTICE。当前只交付固定的 JSON，未额外交付 vocab.txt。词表按 ID 排序并以 LF 结尾的 SHA-256 为 `45bbac6b341c319adc98a532532882e91a9cefc0329aa57bac9ae761c27b291c`。
+- [Microsoft 第三方通知](https://github.com/microsoft/onnxruntime/blob/402979ac1bef89dcd55add41eaa7277c407599eb/ThirdPartyNotices.txt)是汇总清单。不得从出现名称推断 CPU 库链接了所有列举组件。逐项关注 MIT、BSD、ISC 的声明保留，Apache 的 NOTICE 和修改说明，以及 Intel MKL 的未修改分发、禁止背书与逆向限制。需要确认这些条款对所选构建是否生效。
+- 对可能受 [MPL 2.0 §3.2](https://www.mozilla.org/en-US/MPL/2.0/#distribution-of-executable-form) 约束的 Eigen，已按 [ORT 依赖表](https://github.com/microsoft/onnxruntime/blob/402979ac1bef89dcd55add41eaa7277c407599eb/cmake/deps.txt)核对源码归档，并按 [CMake 配方](https://github.com/microsoft/onnxruntime/blob/402979ac1bef89dcd55add41eaa7277c407599eb/cmake/external/eigen.cmake)在临时目录依次应用两个补丁，均成功。首个补丁还涉及 RandomImpl.h，不能仅凭文件名判断无需关注。已提供源码、补丁链接和获取步骤。仍须确认对应源码是否完整、是否需自行托管以及后续链接失效时的处理办法。
+
+## 2026-12-26 实包核验
+
+[构建 51278470983](https://github.com/randyou/lawkb/actions/runs/51278470983)和[下载后复验 51955654410](https://github.com/randyou/lawkb/actions/runs/51955654410)均对应 `f3c7f06966f3db5cb4afc144f73d7f7dcef238a0`。下表仅用于识别内部验证对象。不得把内部包的审批或摘要移用到最终 RC。
+
+| 便携包 | SHA-256 |
+| --- | --- |
+| lawkb-v0.1.0-community.7-linux-x86_64.tar.gz | `7e11333cc4059b09480a56070e5db003c5143edc901380b8fa8efe6628bcf3d1` |
+| lawkb-v0.1.0-community.7-macos-arm64.tar.gz | `6ef3c8aee0abbaae6477ea43b94607d6a395f853bc0ec0f3351f7c8ea5eed057` |
+| lawkb-v0.1.0-community.7-windows-x64.zip | `ff57c73287bf9a373436cbb57f6a6238630af2b9d1447c59d8becbea1a1d78e9` |
+
+- 三个平台均验证了实际下载附件的来源、外层及内层摘要、解包后两份完整声明、模型清单和五个资源文件、对应 CPU 运行库与 community.6 固定值的一致性。[实测记录](rc1-community7-profile.json)含原始附件 ID、清单摘要、统一模型指纹和各 51 次首位检查。
+- 新构建另查 macOS app 的 Resources 目录和 Linux 解开的 deb 树。下载后独立核对仅覆盖三个便携包，未重新下载并复验 DMG 和 deb。community.6 的离线回滚记录不视为 .7 的回滚验收。
+- [核心 CI](https://github.com/randyou/lawkb/actions/runs/51278418213)、[打包烟测](https://github.com/randyou/lawkb/actions/runs/51278418230)、[macOS 自签名烟测](https://github.com/randyou/lawkb/actions/runs/51278418183)通过。[原生桌面矩阵](https://github.com/randyou/lawkb/actions/runs/51278418247)未通过，Windows 和 Linux 成功，macOS 作业 `158792421843` 未获托管机器而取消。公开发布步骤跳过。
+
+## 工程复核
+
+[33 项输入](rc1-license-inputs.json)逐项记录固定来源。四份 API 响应会更新计数，仅校验身份、版本和相关字段。其余 29 项核对原始 SHA-256。Microsoft 两份文本另按 LF 比对。归档内 macOS 主库按 lib/ 路径选择，避免把 dSYM 调试文件当成发布库。模型与 ORT 的固定摘要见[原始清单](rc1-resource-licenses.md)。
+
+使用 Python 3.13，从项目根目录按清单键名将各 URL 下载至同一临时目录，不要把下载内容提交到仓库。验证命令如下。
+
+```powershell
+python tools/check_resource_notices.py --sources .tmp/rc-license
+python tools/check_resource_notices.py --package .tmp/extracted-package
+python -m unittest discover -s tools -p "test_resource_notices.py"
+```
+
+[检查器](../../tools/check_resource_notices.py)逐文件核对选定模型包、实际运行库和两份声明，发现版本漂移、缺失或重复文本时中止。许可文本允许 CRLF 与 LF 的差异，模型和原生库按原始字节比对。使用历史样包二进制和本地资源进行三平台临时组包，三份 THIRD_PARTY_NOTICES.md 按 LF 比对一致，摘要 `0cea46dd976020f19d6a4d40b0d9e08ee17016c044775086d8ebd4fbdd8a5904`。本地工具测试通过 110 项，跳过 3 项。
+
+[原随包声明](../../docs/licenses/bge-onnxruntime-1.31.0.md)保留原文。[新增说明](../../docs/licenses/bge-provenance.md)适用于本轮后新构建的指定资源包，不追溯改变 community.6。所列权利人和条款以原始文本为准。
+
+## 人工审批记录
+
+请按[待审表](rc1-license-decisions.csv)分别登记范围、证据、审批人、日期和处置意见。结论可为同意、附条件同意、退回补证或不同意。附条件时必须先落实条件并复查。最终审批要绑定版本、平台、文件摘要和分发方式。未获明确批准时，保留 `production-embedding-model-pack` 阻塞项。新资源或上游条款变化时重新评估。

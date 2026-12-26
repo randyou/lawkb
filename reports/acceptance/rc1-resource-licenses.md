@@ -8,6 +8,8 @@ contains model attribution, MIT terms, and the complete Microsoft license
 and third-party notices. This review covers the selected model and native
 runtime. It does not certify the full Rust dependency graph or legal datasets.
 
+See the [community.7 resource audit](rc1-license-audit.md) for updated attribution, source availability and approval records. This community.3 report is historical.
+
 ## Model
 
 The [BAAI base model card](https://huggingface.co/BAAI/bge-small-zh-v1.5)

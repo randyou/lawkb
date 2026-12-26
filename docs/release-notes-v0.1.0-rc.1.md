@@ -24,4 +24,4 @@
 
 ## 发布材料
 
-发行流程生成带版本号的 CycloneDX 清单及 SHA-256。该清单覆盖 Cargo 锁定依赖，模型和原生运行库另见包内 `THIRD_PARTY_NOTICES.md` 及[许可核对记录](../reports/acceptance/rc1-resource-licenses.md)。内部测试包的摘要不可用于校验未来的 RC 附件。
+发行流程生成带版本号的 CycloneDX 清单及 SHA-256。该清单覆盖 Cargo 锁定依赖，模型和原生运行库另见包内 `THIRD_PARTY_NOTICES.md` 及[许可核对记录](../reports/acceptance/rc1-license-audit.md)。内部测试包的摘要不可用于校验未来的 RC 附件。
