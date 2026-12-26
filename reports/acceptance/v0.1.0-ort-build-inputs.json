@@ -1,0 +1,58 @@
+{
+  "tools/ci_build/build.py": {
+    "url": "https://raw.githubusercontent.com/microsoft/onnxruntime/402979ac1bef89dcd55add41eaa7277c407599eb/tools/ci_build/build.py",
+    "sha256": "ec804029ce363dda11ccd4d78a5498f9047f695edc73509abf7cb42b0b9ad224"
+  },
+  "tools/ci_build/github/azure-pipelines/templates/c-api-cpu.yml": {
+    "url": "https://raw.githubusercontent.com/microsoft/onnxruntime/402979ac1bef89dcd55add41eaa7277c407599eb/tools/ci_build/github/azure-pipelines/templates/c-api-cpu.yml",
+    "sha256": "fbcc9eafe16bd5167c0d4723eadb4f25a52509a6b3ea771a008ad379cfe13bb1"
+  },
+  "tools/ci_build/github/azure-pipelines/stages/c-api-linux-cpu-stage.yml": {
+    "url": "https://raw.githubusercontent.com/microsoft/onnxruntime/402979ac1bef89dcd55add41eaa7277c407599eb/tools/ci_build/github/azure-pipelines/stages/c-api-linux-cpu-stage.yml",
+    "sha256": "0a3850d95097770e5ab07af17dd63ececc5ab6fddc0abda74d233d7a23a1ba88"
+  },
+  "tools/ci_build/github/azure-pipelines/templates/c-api-linux-cpu.yml": {
+    "url": "https://raw.githubusercontent.com/microsoft/onnxruntime/402979ac1bef89dcd55add41eaa7277c407599eb/tools/ci_build/github/azure-pipelines/templates/c-api-linux-cpu.yml",
+    "sha256": "186cc1d2ee4d53293cb3c99198186248454aae2590c7e33cd2ea1dfc508753d7"
+  },
+  "tools/ci_build/github/azure-pipelines/c-api-noopenmp-packaging-pipelines.yml": {
+    "url": "https://raw.githubusercontent.com/microsoft/onnxruntime/402979ac1bef89dcd55add41eaa7277c407599eb/tools/ci_build/github/azure-pipelines/c-api-noopenmp-packaging-pipelines.yml",
+    "sha256": "e3e624d3e7de6d903432ec9d3989d8a72a0a6ca57b4e638ee192b8de79f15ba8"
+  },
+  "cmake/CMakeLists.txt": {
+    "url": "https://raw.githubusercontent.com/microsoft/onnxruntime/402979ac1bef89dcd55add41eaa7277c407599eb/cmake/CMakeLists.txt",
+    "sha256": "44a31f6811b24135f57cdc4628f9fe37b579fbe9e46aeb401ef7c800b104c694"
+  },
+  "tools/ci_build/github/azure-pipelines/templates/linux-cpu-packaging-pipeline.yml": {
+    "url": "https://raw.githubusercontent.com/microsoft/onnxruntime/402979ac1bef89dcd55add41eaa7277c407599eb/tools/ci_build/github/azure-pipelines/templates/linux-cpu-packaging-pipeline.yml",
+    "sha256": "1158d3f1416816f9d4b4663e26b139f3188fb0cd28217d9bce97a57cc4f7c216"
+  },
+  "tools/ci_build/github/azure-pipelines/templates/mac-cpu-packaging-pipeline.yml": {
+    "url": "https://raw.githubusercontent.com/microsoft/onnxruntime/402979ac1bef89dcd55add41eaa7277c407599eb/tools/ci_build/github/azure-pipelines/templates/mac-cpu-packaging-pipeline.yml",
+    "sha256": "0cd8f5801b260461ed67cde255202bdf9aa31a4692e961b715a93c77ce580fe2"
+  },
+  "tools/ci_build/github/azure-pipelines/templates/mac-cpu-packaging-steps.yml": {
+    "url": "https://raw.githubusercontent.com/microsoft/onnxruntime/402979ac1bef89dcd55add41eaa7277c407599eb/tools/ci_build/github/azure-pipelines/templates/mac-cpu-packaging-steps.yml",
+    "sha256": "fab82f383a0dfaa63b32bbcb544858afd25148a8bf082017e630d9914fc1db10"
+  },
+  "tools/ci_build/github/azure-pipelines/templates/mac-cpu-packing-jobs.yml": {
+    "url": "https://raw.githubusercontent.com/microsoft/onnxruntime/402979ac1bef89dcd55add41eaa7277c407599eb/tools/ci_build/github/azure-pipelines/templates/mac-cpu-packing-jobs.yml",
+    "sha256": "ab1ea737ade755443b5095e922ba9585930bd542146888d65379f32a05c8e2b4"
+  },
+  "cmake/external/onnxruntime_external_deps.cmake": {
+    "url": "https://raw.githubusercontent.com/microsoft/onnxruntime/402979ac1bef89dcd55add41eaa7277c407599eb/cmake/external/onnxruntime_external_deps.cmake",
+    "sha256": "26d989b2a30d4de6010dc3aa89e080d6365fc65ba1577c325e85d96a863bebb5"
+  },
+  "cmake/onnxruntime_mlas.cmake": {
+    "url": "https://raw.githubusercontent.com/microsoft/onnxruntime/402979ac1bef89dcd55add41eaa7277c407599eb/cmake/onnxruntime_mlas.cmake",
+    "sha256": "b2ce89ea2b950e9f302e72d06c8e19c6522071c3d9a9a70631a60253d13dfb11"
+  },
+  "cmake/onnxruntime_providers_cpu.cmake": {
+    "url": "https://raw.githubusercontent.com/microsoft/onnxruntime/402979ac1bef89dcd55add41eaa7277c407599eb/cmake/onnxruntime_providers_cpu.cmake",
+    "sha256": "c66e890c7e2c35f0854d418bcd6934a0fa02c3b4a80dc1999bfba0e13ad18feb"
+  },
+  "tools/ci_build/github/azure-pipelines/templates/win-ci.yml": {
+    "url": "https://raw.githubusercontent.com/microsoft/onnxruntime/402979ac1bef89dcd55add41eaa7277c407599eb/tools/ci_build/github/azure-pipelines/templates/win-ci.yml",
+    "sha256": "5afbb1c669a82933a49300468f580c5ea1533fd9c6f13651c79fc7d41b8ac65c"
+  }
+}
