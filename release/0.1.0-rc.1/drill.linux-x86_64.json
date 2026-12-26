@@ -1,0 +1,62 @@
+{
+  "candidate_recovery": true,
+  "candidate_rejections": true,
+  "before": {
+    "fingerprint": "BAAI/bge-small-zh-v1.5@1.0.0-qdrant-46fbe35f:fastembed-8.0.0-ort-dynamic-cpu:aa8a96c766c6:512",
+    "revision": 1,
+    "authority_sha256": "8b40445576774d745a35586fc3cceb9c4caa6eadf26bc52e886920e3b4836e29",
+    "first_block": "3f91dfda-c437-56ca-ae99-5cc1b9ccf507",
+    "mode": "hybrid",
+    "evidence": "sufficient",
+    "records": 5
+  },
+  "upgraded": {
+    "fingerprint": "BAAI/bge-small-zh-v1.5@1.0.0-qdrant-46fbe35f:fastembed-8.0.0-ort-dynamic-cpu:aa8a96c766c6:512",
+    "revision": 1,
+    "authority_sha256": "8b40445576774d745a35586fc3cceb9c4caa6eadf26bc52e886920e3b4836e29",
+    "first_block": "3f91dfda-c437-56ca-ae99-5cc1b9ccf507",
+    "mode": "hybrid",
+    "evidence": "sufficient",
+    "records": 5
+  },
+  "restored": {
+    "fingerprint": "BAAI/bge-small-zh-v1.5@1.0.0-qdrant-46fbe35f:fastembed-8.0.0-ort-dynamic-cpu:aa8a96c766c6:512",
+    "revision": 1,
+    "authority_sha256": "8b40445576774d745a35586fc3cceb9c4caa6eadf26bc52e886920e3b4836e29",
+    "first_block": "3f91dfda-c437-56ca-ae99-5cc1b9ccf507",
+    "mode": "hybrid",
+    "evidence": "sufficient",
+    "records": 5
+  },
+  "schemas": [
+    4,
+    4
+  ],
+  "corrupt_backup_rejected": true,
+  "overwrite_rejected": true,
+  "objects_verified": 1,
+  "platform": "Linux",
+  "sources": [
+    {
+      "bge_ort_notices_verified": true,
+      "commit": "f3c7f06966f3db5cb4afc144f73d7f7dcef238a0",
+      "source_run": "51278470983",
+      "artifact_id": 17639507787,
+      "artifact_digest": "sha256:6c16b360c0b01b162ecae9ab3481bb12222f8efbabc753c0a9a84acd0fc6d690",
+      "package": "lawkb-v0.1.0-community.7-linux-x86_64.tar.gz",
+      "sha256": "7e11333cc4059b09480a56070e5db003c5143edc901380b8fa8efe6628bcf3d1"
+    },
+    {
+      "bge_ort_notices_verified": true,
+      "commit": "08984c99561f784854bc521b9ac7913712ae11e1",
+      "source_run": "51959391918",
+      "artifact_id": 17918124992,
+      "artifact_digest": "sha256:04a47220de1f9b7f9d2be0081de42cb9561e52df12da441a3681702d71b3ec36",
+      "package": "lawkb-v0.1.0-rc.1-linux-x86_64.tar.gz",
+      "sha256": "7a19acb51f0a8ea72835ebafa9f42deeba12ccced0e8e17547e774a778739ae7"
+    }
+  ],
+  "commit": "df1deb594ce7dbe3bc0226a523dd8090b8f97ebf",
+  "run_id": "51987105544",
+  "native": "deb install upgrade downgrade smoke remove"
+}

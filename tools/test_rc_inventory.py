@@ -11,20 +11,26 @@ class OfflineEvidenceTests(unittest.TestCase):
         cls.folder = Path(__file__).resolve().parents[1] / "release/community.6"
 
     def test_inventory_matches_drill_and_keeps_model_gate(self):
-        for platform in rc.PLATFORMS.values():
-            with self.subTest(platform=platform):
-                manifest = rc.read(self.folder / f"manifest.{platform}.json")
-                record = rc.read(self.folder / f"drill.{platform}.json")
-                rc.verify_drill(record)
-                self.assertEqual(manifest["acceptance"]["source"], record["sources"][1])
-                self.assertEqual(manifest["acceptance"]["run_id"], record["run_id"])
-                self.assertEqual(manifest["platforms"][0]["id"], platform)
-                self.assertEqual(rc.PLATFORMS[record["platform"]], platform)
-                packaged = {x["id"] for x in manifest["components"]
-                            if x["artifact"] and x["status"] == "verified"}
-                self.assertTrue(rc.PACKAGED <= packaged)
-                errors, _ = rc.validate_manifest(manifest, mode="release")
-                self.assertEqual(errors, ["unresolved input production-embedding-model-pack: pending"])
+        for series, (names, versions) in rc.SERIES.items():
+            folder = self.folder.parent / ("0.1.0-rc.1" if series == "rc.1" else series)
+            for platform in rc.PLATFORMS.values():
+                with self.subTest(series=series, platform=platform):
+                    manifest = rc.read(folder / f"manifest.{platform}.json")
+                    record = rc.read(folder / f"drill.{platform}.json")
+                    rc.verify_drill(record)
+                    self.assertEqual(manifest["package"]["version"], versions[1])
+                    for ref, name in zip(record["sources"], names, strict=True):
+                        profile = folder.parents[1] / "reports/acceptance" / (name + ".json")
+                        self.assertEqual(ref, rc.read(profile)[record["platform"]]["source"])
+                    self.assertEqual(manifest["acceptance"]["source"], record["sources"][1])
+                    self.assertEqual(manifest["acceptance"]["run_id"], record["run_id"])
+                    self.assertEqual(manifest["platforms"][0]["id"], platform)
+                    self.assertEqual(rc.PLATFORMS[record["platform"]], platform)
+                    packaged = {x["id"] for x in manifest["components"]
+                                if x["artifact"] and x["status"] == "verified"}
+                    self.assertTrue(rc.PACKAGED <= packaged)
+                    errors, _ = rc.validate_manifest(manifest, mode="release")
+                    self.assertEqual(errors, ["unresolved input production-embedding-model-pack: pending"])
 
     def test_reject_partial_recovery_and_changed_records(self):
         original = rc.read(self.folder / "drill.windows-x86_64.json")

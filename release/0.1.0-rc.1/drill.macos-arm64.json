@@ -1,0 +1,62 @@
+{
+  "candidate_recovery": true,
+  "candidate_rejections": true,
+  "before": {
+    "fingerprint": "BAAI/bge-small-zh-v1.5@1.0.0-qdrant-46fbe35f:fastembed-8.0.0-ort-dynamic-cpu:aa8a96c766c6:512",
+    "revision": 1,
+    "authority_sha256": "8b40445576774d745a35586fc3cceb9c4caa6eadf26bc52e886920e3b4836e29",
+    "first_block": "3f91dfda-c437-56ca-ae99-5cc1b9ccf507",
+    "mode": "hybrid",
+    "evidence": "sufficient",
+    "records": 5
+  },
+  "upgraded": {
+    "fingerprint": "BAAI/bge-small-zh-v1.5@1.0.0-qdrant-46fbe35f:fastembed-8.0.0-ort-dynamic-cpu:aa8a96c766c6:512",
+    "revision": 1,
+    "authority_sha256": "8b40445576774d745a35586fc3cceb9c4caa6eadf26bc52e886920e3b4836e29",
+    "first_block": "3f91dfda-c437-56ca-ae99-5cc1b9ccf507",
+    "mode": "hybrid",
+    "evidence": "sufficient",
+    "records": 5
+  },
+  "restored": {
+    "fingerprint": "BAAI/bge-small-zh-v1.5@1.0.0-qdrant-46fbe35f:fastembed-8.0.0-ort-dynamic-cpu:aa8a96c766c6:512",
+    "revision": 1,
+    "authority_sha256": "8b40445576774d745a35586fc3cceb9c4caa6eadf26bc52e886920e3b4836e29",
+    "first_block": "3f91dfda-c437-56ca-ae99-5cc1b9ccf507",
+    "mode": "hybrid",
+    "evidence": "sufficient",
+    "records": 5
+  },
+  "schemas": [
+    4,
+    4
+  ],
+  "corrupt_backup_rejected": true,
+  "overwrite_rejected": true,
+  "objects_verified": 1,
+  "platform": "macOS",
+  "sources": [
+    {
+      "bge_ort_notices_verified": true,
+      "commit": "f3c7f06966f3db5cb4afc144f73d7f7dcef238a0",
+      "source_run": "51278470983",
+      "artifact_id": 17695659029,
+      "artifact_digest": "sha256:d5b892fa1c6e0e6df7f739960f7d3104fe7bb880de548fbdd4e65f15b7877244",
+      "package": "lawkb-v0.1.0-community.7-macos-arm64.tar.gz",
+      "sha256": "6ef3c8aee0abbaae6477ea43b94607d6a395f853bc0ec0f3351f7c8ea5eed057"
+    },
+    {
+      "bge_ort_notices_verified": true,
+      "commit": "08984c99561f784854bc521b9ac7913712ae11e1",
+      "source_run": "51959391918",
+      "artifact_id": 17926436666,
+      "artifact_digest": "sha256:3ea5a2330bda86a7567cca9d6fcfe1402f57613f774f585343fe9031cedb6fbe",
+      "package": "lawkb-v0.1.0-rc.1-macos-arm64.tar.gz",
+      "sha256": "175c90e75a7f96332e407052c3754e0607a46d74f4d73c0cf82210f1da75a6bc"
+    }
+  ],
+  "commit": "df1deb594ce7dbe3bc0226a523dd8090b8f97ebf",
+  "run_id": "51987105544",
+  "native": "dmg install replace rollback codesign cli-help"
+}

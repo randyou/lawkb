@@ -1,0 +1,75 @@
+{
+  "candidate_recovery": true,
+  "candidate_rejections": true,
+  "before": {
+    "fingerprint": "BAAI/bge-small-zh-v1.5@1.0.0-qdrant-46fbe35f:fastembed-8.0.0-ort-dynamic-cpu:aa8a96c766c6:512",
+    "revision": 1,
+    "authority_sha256": "8b40445576774d745a35586fc3cceb9c4caa6eadf26bc52e886920e3b4836e29",
+    "first_block": "3f91dfda-c437-56ca-ae99-5cc1b9ccf507",
+    "mode": "hybrid",
+    "evidence": "sufficient",
+    "records": 5
+  },
+  "upgraded": {
+    "fingerprint": "BAAI/bge-small-zh-v1.5@1.0.0-qdrant-46fbe35f:fastembed-8.0.0-ort-dynamic-cpu:aa8a96c766c6:512",
+    "revision": 1,
+    "authority_sha256": "8b40445576774d745a35586fc3cceb9c4caa6eadf26bc52e886920e3b4836e29",
+    "first_block": "3f91dfda-c437-56ca-ae99-5cc1b9ccf507",
+    "mode": "hybrid",
+    "evidence": "sufficient",
+    "records": 5
+  },
+  "restored": {
+    "fingerprint": "BAAI/bge-small-zh-v1.5@1.0.0-qdrant-46fbe35f:fastembed-8.0.0-ort-dynamic-cpu:aa8a96c766c6:512",
+    "revision": 1,
+    "authority_sha256": "8b40445576774d745a35586fc3cceb9c4caa6eadf26bc52e886920e3b4836e29",
+    "first_block": "3f91dfda-c437-56ca-ae99-5cc1b9ccf507",
+    "mode": "hybrid",
+    "evidence": "sufficient",
+    "records": 5
+  },
+  "schemas": [
+    4,
+    4
+  ],
+  "corrupt_backup_rejected": true,
+  "overwrite_rejected": true,
+  "objects_verified": 1,
+  "platform": "Windows",
+  "sources": [
+    {
+      "bge_ort_notices_verified": true,
+      "commit": "08984c99561f784854bc521b9ac7913712ae11e1",
+      "source_run": "51959391918",
+      "artifact_id": 17920226868,
+      "artifact_digest": "sha256:924fcbb2545fcbd1a6c11d1614619c9ce6ebb69fdeb1113b021ddc1f20b3d88f",
+      "package": "lawkb-v0.1.0-rc.1-windows-x64.zip",
+      "sha256": "a1b9a1f34777188d4e67332696e39ec73bda7df0c46a0affcc17f29dab863d13"
+    },
+    {
+      "bge_ort_notices_verified": true,
+      "commit": "df1deb594ce7dbe3bc0226a523dd8090b8f97ebf",
+      "source_run": "51987091399",
+      "artifact_id": 17927182251,
+      "artifact_digest": "sha256:c9842bf4e1bfbdb8cbabc83d8b6c4b6f9ffa3924b8b4bc84e33fc26625d15ecd",
+      "package": "lawkb-v0.1.0-windows-x64.zip",
+      "sha256": "58cdfbe359293c6074498a2f134049e3167ca19775ac364101edc5df48bf061e"
+    }
+  ],
+  "commit": "df1deb594ce7dbe3bc0226a523dd8090b8f97ebf",
+  "run_id": "52001887439",
+  "firewall_profiles": [
+    {
+      "Name": "Domain",
+      "Enabled": 1
+    },
+    {
+      "Name": "Private",
+      "Enabled": 1
+    },
+    {
+      "Name": "Public",
+      "Enabled": 1
+    }
+  ]
+}

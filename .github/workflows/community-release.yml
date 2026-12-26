@@ -344,6 +344,6 @@ jobs:
             -name '*.deb' -o -name '*.sha256' -o -name '*.asc' -o \
             -name '*-app-dmg-evidence.json' -o \
             -name 'linux-release-evidence.json' -o \
-            -name 'linux-deb-lifecycle.json' -o \
+            -name 'SHA256SUMS' -o \
             -name 'linux-self-signed-release.json' \
           \) -print0 | xargs -0 -r gh release upload "$TAG" --clobber

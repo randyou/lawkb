@@ -1,0 +1,271 @@
+{
+  "schema_version": 1,
+  "release": "0.1.0-macos-arm64-release-signed",
+  "generated_at": "2026-12-26T19:54:29Z",
+  "package": {
+    "name": "lawkb-v0.1.0-macos-arm64",
+    "version": "0.1.0",
+    "profile": "release",
+    "platform": "macos-arm64",
+    "architecture": "arm64",
+    "distribution_policy": "community-self-signed-v1",
+    "distribution_channel": "community",
+    "release_artifact": "portable-tar.gz+app+dmg",
+    "signed": true,
+    "signature_status": "self-signed-community-release",
+    "artifact_signing": "self-signed-codesign",
+    "notarized": false,
+    "notarization_status": "not-run",
+    "optional_resources": {
+      "semantic_embedding_pack": true,
+      "onnx_runtime": true,
+      "embedded_generation_model": false
+    },
+    "signature_subject": "CN=LawKB Community Release",
+    "signature_identity_hash": "716b3750f1e8f3af77d8274fc747865c04930476",
+    "signature_certificate_sha256": "d0d06ff08f75426646a044524533a6bbdc6a2bde4ee1693cb193958afe8d48bd",
+    "signature_timestamped": false,
+    "signature_full_chain_trusted": false,
+    "code_signature_verified": true
+  },
+  "platforms": [
+    {
+      "id": "macos-arm64",
+      "status": "verified",
+      "evidence": "rc-offline 52001887439, macOS, schema 4, portable CLI"
+    }
+  ],
+  "components": [
+    {
+      "id": "lawkb-cli",
+      "kind": "binary",
+      "required": true,
+      "builtin": false,
+      "status": "verified",
+      "platforms": [
+        "macos-arm64"
+      ],
+      "artifact": "bin/lawkb-cli",
+      "sha256": "ce304cd047d8d0abb056a6185be406e4c0dc3b6739752999d0e6773e6164fc3f",
+      "size": 286738368,
+      "license": "MIT",
+      "notes": "Offline CLI; uses the adjacent managed worker."
+    },
+    {
+      "id": "lawkb-worker",
+      "kind": "binary",
+      "required": true,
+      "builtin": false,
+      "status": "verified",
+      "platforms": [
+        "macos-arm64"
+      ],
+      "artifact": "bin/lawkb-worker",
+      "sha256": "44d3d10805af4bcb7aee213dd3279fc60b624ce7ad8caded55562ce97977a08a",
+      "size": 5792384,
+      "license": "MIT",
+      "notes": "Isolated parser and optional model worker."
+    },
+    {
+      "id": "lawkb-desktop",
+      "kind": "binary",
+      "required": true,
+      "builtin": false,
+      "status": "verified",
+      "platforms": [
+        "macos-arm64"
+      ],
+      "artifact": "bin/lawkb-desktop",
+      "sha256": "103479689b20a43df267321c8df5843ca2d919287fa58a6b2c65f74839643f49",
+      "size": 312433168,
+      "license": "MIT",
+      "notes": "GPUI desktop build; platform signing and release acceptance pending."
+    },
+    {
+      "id": "evidence-policy",
+      "kind": "configuration",
+      "required": true,
+      "builtin": false,
+      "status": "verified",
+      "platforms": [
+        "macos-arm64"
+      ],
+      "artifact": "config/evidence-policy.json",
+      "sha256": "185873089d1fff876fda1f04ba38572c01522698b4582bb8ee689ff919455b93",
+      "size": 8168,
+      "license": "MIT",
+      "notes": "Versioned app-owned evidence-policy tuning resource; replaced when the package is updated."
+    },
+    {
+      "id": "local-hash-char-ngram-v1",
+      "kind": "builtin-model",
+      "required": true,
+      "builtin": true,
+      "status": "verified",
+      "platforms": [
+        "*"
+      ],
+      "artifact": null,
+      "sha256": null,
+      "size": null,
+      "license": "MIT",
+      "notes": "Deterministic offline hash embedding fallback."
+    },
+    {
+      "id": "lance-ngram-tokenizer",
+      "kind": "tokenizer",
+      "required": true,
+      "builtin": true,
+      "status": "verified",
+      "platforms": [
+        "*"
+      ],
+      "artifact": null,
+      "sha256": null,
+      "size": null,
+      "license": "MIT",
+      "notes": "Built-in LanceDB ngram tokenizer; no dictionary download."
+    },
+    {
+      "id": "macos-self-signed-certificate",
+      "kind": "configuration",
+      "required": true,
+      "builtin": false,
+      "status": "verified",
+      "platforms": [
+        "macos-arm64"
+      ],
+      "artifact": "trust/lawkb-self-signed.cer",
+      "sha256": "d0d06ff08f75426646a044524533a6bbdc6a2bde4ee1693cb193958afe8d48bd",
+      "size": 1058,
+      "license": "Public certificate (self-signed)",
+      "notes": "Public DER certificate for local macOS acceptance signature verification."
+    },
+    {
+      "id": "macos-self-signed-signing-evidence",
+      "kind": "configuration",
+      "required": true,
+      "builtin": false,
+      "status": "verified",
+      "platforms": [
+        "macos-arm64"
+      ],
+      "artifact": "trust/lawkb-self-signed-evidence.json",
+      "sha256": "0fb7bba8576f3689f80e1d0d37fbca34b7c8956dd7ed49c23883c18cfc140719",
+      "size": 1219,
+      "license": "MIT",
+      "notes": "Sanitized macOS codesign evidence; no private key, keychain, or password."
+    },
+    {
+      "id": "semantic-embedding-pack",
+      "kind": "model-pack",
+      "required": false,
+      "builtin": false,
+      "status": "verified",
+      "platforms": [
+        "macos-arm64"
+      ],
+      "artifact": "models/embedding/embedding-pack.json",
+      "sha256": "cdd062b84db707215f0cf7a819580efb00cef1a8129881119e92b03470ef61d7",
+      "size": 1101,
+      "license": "MIT",
+      "notes": "Explicitly enabled local semantic embedding pack; no runtime download.",
+      "files": [
+        {
+          "path": "models/embedding/model.onnx",
+          "sha256": "1294ea4b6331115a353d81f96b85e8c8d7fdcc284453d5b2fab5b016230aad38",
+          "size": 94781076
+        },
+        {
+          "path": "models/embedding/config.json",
+          "sha256": "9088751d39abbf86ec3d19ffca92ad62ad19075f7e59712e6c71217fa125d1d3",
+          "size": 739
+        },
+        {
+          "path": "models/embedding/special_tokens_map.json",
+          "sha256": "b6d346be366a7d1d48332dbc9fdf3bf8960b5d879522b7799ddba59e76237ee3",
+          "size": 125
+        },
+        {
+          "path": "models/embedding/tokenizer.json",
+          "sha256": "48cea5d44424912a6fd1ea647bf4fe50b55ab8b1e5879c3275f80e339e8fae26",
+          "size": 439125
+        },
+        {
+          "path": "models/embedding/tokenizer_config.json",
+          "sha256": "e6f3b96db926a37d4039995fbf5ad17de158dfb8f6343d607e4dbaad18d75f5a",
+          "size": 367
+        }
+      ],
+      "version": "1.0.0-qdrant-46fbe35f",
+      "model_id": "BAAI/bge-small-zh-v1.5"
+    },
+    {
+      "id": "onnxruntime-cpu",
+      "kind": "runtime",
+      "required": false,
+      "builtin": false,
+      "status": "verified",
+      "platforms": [
+        "macos-arm64"
+      ],
+      "artifact": "bin/libonnxruntime.dylib",
+      "sha256": "2a50a63e7f41f8d4d551d3ee47248df3864f6540109fce8ad520ca3b51af4b70",
+      "size": 44830288,
+      "license": "MIT",
+      "notes": "Dynamically loaded ONNX Runtime CPU runtime."
+    }
+  ],
+  "unresolved_release_inputs": [
+    {
+      "id": "macos-code-signing",
+      "status": "resolved",
+      "blocking_release": false,
+      "reason": "Community release policy accepts macOS self-signed codesign evidence; Apple notarization is not required."
+    },
+    {
+      "id": "macos-notarization",
+      "status": "resolved",
+      "blocking_release": false,
+      "reason": "Community release policy resolves this gate by publishing un-notarized self-signed macOS artifacts."
+    },
+    {
+      "id": "offline-release-acceptance",
+      "status": "resolved",
+      "blocking_release": false,
+      "reason": "Hosted offline install, 0.1.0-rc.1 to 0.1.0 to 0.1.0-rc.1 rollback and recovery, run 52001887439. Limited to community portable packages and schema 4."
+    },
+    {
+      "id": "production-embedding-model-pack",
+      "status": "pending",
+      "blocking_release": true,
+      "reason": "Optional packs may be packaged explicitly, but final redistribution notices and release approval remain pending."
+    },
+    {
+      "id": "embedded-llama-native-validation",
+      "status": "excluded",
+      "blocking_release": false,
+      "reason": "Optional embedded generation is included only with an embedded-enabled worker and verified runtime/model files."
+    },
+    {
+      "id": "pdf-ocr-pipeline",
+      "status": "excluded",
+      "blocking_release": false,
+      "reason": "PDF support is text-layer only; scanned/image OCR is not included."
+    }
+  ],
+  "acceptance": {
+    "scope": "internal 0.1.0 only",
+    "run_id": "52001887439",
+    "source": {
+      "bge_ort_notices_verified": true,
+      "commit": "df1deb594ce7dbe3bc0226a523dd8090b8f97ebf",
+      "source_run": "51987091399",
+      "artifact_id": 17932667151,
+      "artifact_digest": "sha256:af82f01ff1d3c3a00bf38265bfd7972a22560c37c2f15525208cf3828cb94731",
+      "package": "lawkb-v0.1.0-macos-arm64.tar.gz",
+      "sha256": "daf2c971e91e6dc028d32277233d720335aba03fa6cda74fc5edf91fcdf6ba11"
+    },
+    "original_manifest_sha256": "cf1a7d5322e126e76a48056c93d3a0839817f046af4a9d6ee055390bf87d329d"
+  }
+}

@@ -61,6 +61,14 @@ class ReleaseWorkflowTests(unittest.TestCase):
         self.assertNotIn("secrets.", text.replace("secrets.GITHUB_TOKEN", ""))
         self.assertNotIn("NSIS", text)
 
+    def test_public_files_include_signed_sums_but_exclude_internal_paths(self):
+        workflow = WORKFLOW.read_text(encoding="utf-8")
+        publish = workflow.split("find dist -type f", 1)[1].split("gh release upload", 1)[0]
+        self.assertIn("-name 'SHA256SUMS'", publish)
+        self.assertIn("-name '*.asc'", publish)
+        self.assertNotIn("linux-deb-lifecycle.json", publish)
+        self.assertIn("dist/linux-deb-lifecycle.json", workflow)
+
     def test_legacy_unsigned_workflow_is_not_tag_publishable(self) -> None:
         text = LEGACY_WORKFLOW.read_text(encoding="utf-8")
         self.assertIn("workflow_dispatch:", text)
