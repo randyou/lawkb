@@ -1,6 +1,16 @@
-# LawKB v0.1.0 社区版发布说明草案
+# LawKB v0.1.0 社区版发布说明
 
-**内部候选，尚未公开发布。** 本版提供本地法律材料检索和引用核对工具。材料由使用者导入，结果需要人工核实。
+本版提供本地法律材料检索和引用核对工具。材料由使用者导入，结果需要人工核实。
+
+## 选择下载文件
+
+| 平台 | 下载文件 |
+|---|---|
+| Windows x64 | [便携 ZIP](https://github.com/randyou/lawkb/releases/download/v0.1.0/lawkb-v0.1.0-windows-x64.zip) |
+| macOS Apple 芯片 | [DMG](https://github.com/randyou/lawkb/releases/download/v0.1.0/lawkb-v0.1.0-macos-arm64.dmg) 或 [便携包](https://github.com/randyou/lawkb/releases/download/v0.1.0/lawkb-v0.1.0-macos-arm64.tar.gz) |
+| Linux x86_64 | [Debian 安装包](https://github.com/randyou/lawkb/releases/download/v0.1.0/lawkb_0.1.0_amd64.deb) 或 [便携包](https://github.com/randyou/lawkb/releases/download/v0.1.0/lawkb-v0.1.0-linux-x86_64.tar.gz) |
+
+下载后，请用同名 `.sha256` 文件核对摘要。Linux 社区签名公钥指纹为 `9848 F44B 4845 6D3B F883 4163 F87C BA27 B6DC 741F`。系统可能对未签名、自签名或未公证的文件显示安全提示。
 
 ## 本次变化
 
@@ -19,9 +29,9 @@
 ## 已知限制
 
 - [第四十四波本地评测](../reports/eval/wave44-refusal.md)中，Windows 测试环境的 292 道正例均将目标条文排在首位，191 道反例均触发拒答。拒答时仍可能展示相关候选。使用时请核对条文版本、适用时间、主体、条件及例外。
-- 上述评测使用项目自编标签，衡量检索和证据判断，未验证生成建议的法律准确性。请勿仅凭相似度或“证据充分”作出法律决定。
+- [自动复核](../reports/eval/v0.1.0-auto-review.md)发现一道题存在歧义，另有一道题需要限定搜索结果场景。上述评测使用项目自编标签，衡量检索和证据判断，未验证生成建议的法律准确性。请勿仅凭相似度或“证据充分”作出法律决定。
 - 短时运行测试未覆盖长期内存增长、所有物理显卡和全新系统。复杂扫描件 OCR、自动更新和内置本地大模型不属于本轮验收范围。
 
 ## 发布材料
 
-发行流程生成带版本号的 CycloneDX 清单及 SHA-256。该清单覆盖 Cargo 锁定依赖，模型和原生运行库另见包内 `THIRD_PARTY_NOTICES.md` 及[许可核对记录](../reports/acceptance/rc1-conditions.md)。下载后请按同一发行版本的校验文件核对 SHA-256。自签名无法独立确认发布者身份。
+发行流程生成带版本号的 CycloneDX 清单及 SHA-256。该清单覆盖 Cargo 锁定依赖，模型和原生运行库另见包内 `THIRD_PARTY_NOTICES.md` 及[许可核对记录](../reports/acceptance/rc1-conditions.md)。自签名无法独立确认发布者身份。

@@ -224,7 +224,7 @@ See:
 - [Evaluation fixtures](tests/fixtures/legal-kb-v1/README.md)
 - [SBOM and third-party license inventory](docs/sbom-and-licenses.md)
 - [Community release and self-signed distribution policy](docs/community-release-policy.md)
-- [0.1.0 community release draft](docs/release-notes-v0.1.0.md) · [Verification and pending approvals](reports/acceptance/v0.1.0-readiness.md)
+- [0.1.0 community release notes](docs/release-notes-v0.1.0.md) · [Release verification](reports/acceptance/v0.1.0-readiness.md)
 - [0.1.0-acceptance.1 release notes](docs/release-notes-v0.1.0-acceptance.1.md)
 
 ## License

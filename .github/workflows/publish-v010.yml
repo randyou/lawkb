@@ -1,0 +1,34 @@
+name: Publish accepted v0.1.0
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: lawkb-publish-v010
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: github.repository == 'randyou/lawkb' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Download and verify accepted build
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python tools/publish_v010.py fetch
+      - name: Check draft assets, publish, and download for verification
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python tools/publish_v010.py publish
