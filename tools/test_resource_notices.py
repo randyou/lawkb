@@ -2,12 +2,36 @@ import json
 from pathlib import Path
 import tempfile
 import unittest
+import zipfile
 from unittest.mock import patch
 
 import check_resource_notices as checks
 
 
 class ResourceNoticeTests(unittest.TestCase):
+    def test_source_bundle_is_pinned_and_excludes_unrelated_assets(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.object(checks, "ROOT", Path(tmp)):
+            root = Path(tmp)
+            inputs = root / "reports/acceptance/rc1-license-inputs.json"
+            inputs.parent.mkdir(parents=True)
+            names = ("eigen.zip", "s390x-build.patch", "s390x-build-werror.patch",
+                     "ort-deps.txt", "ort-eigen.cmake", "ort-LICENSE", "ort-ThirdPartyNotices.txt")
+            for name in (*names, "model.onnx"):
+                (root / name).write_bytes(name.encode())
+            inputs.write_text(json.dumps({n: {"sha256": checks.sha(n.encode())}
+                                          for n in names}), encoding="utf8")
+            output = root / "bundle.zip"
+            checks.bundle_eigen_sources(root, output)
+            with zipfile.ZipFile(output) as bundle:
+                self.assertEqual(set(bundle.namelist()), {*names, "sources.json", "README.txt"})
+                self.assertEqual(json.loads(bundle.read("sources.json")), json.loads(inputs.read_bytes()))
+            with self.assertRaises(FileExistsError):
+                checks.bundle_eigen_sources(root, output)
+            (root / "s390x-build.patch").write_bytes(b"changed")
+            with self.assertRaisesRegex(ValueError, "source mismatch"):
+                checks.bundle_eigen_sources(root, root / "invalid.zip")
+            self.assertFalse((root / "invalid.zip").exists())
+
     def test_notices_reject_missing_truncated_and_repeated_text(self):
         original, extra = checks.reviewed_texts()
         with tempfile.TemporaryDirectory() as folder:

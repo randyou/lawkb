@@ -175,12 +175,44 @@ def audit_sources(directory):
         require(patch in data("ort-eigen.cmake").decode(), "missing patch reference")
 
 
+def bundle_eigen_sources(directory, output):
+    """Preserve the exact, reviewed Eigen inputs without including model assets."""
+    inputs = json.loads((ROOT / "reports/acceptance/rc1-license-inputs.json").read_bytes())
+    names = ("eigen.zip", "s390x-build.patch", "s390x-build-werror.patch",
+             "ort-deps.txt", "ort-eigen.cmake", "ort-LICENSE", "ort-ThirdPartyNotices.txt")
+    files = {name: (directory / name).read_bytes() for name in names}
+    for name, data in files.items():
+        require(sha(data) == inputs[name]["sha256"], f"source mismatch: {name}")
+    files["sources.json"] = (json.dumps({n: inputs[n] for n in names}, indent=2) + "\n").encode()
+    files["README.txt"] = b"""Eigen source inputs for ONNX Runtime 1.31.0 CPU
+Check SHA-256 values in sources.json. Extract eigen.zip, preserve its COPYING
+files and apply the Microsoft patches from the extracted Eigen source root.
+Replace /path/to with the directory containing this README.
+
+patch --binary --ignore-whitespace -p1 < /path/to/s390x-build.patch
+patch --binary --ignore-whitespace -p1 < /path/to/s390x-build-werror.patch
+
+See ort-eigen.cmake and ort-deps.txt for the original dependency recipe.
+This archive covers Eigen only. It is not an ONNX Runtime source distribution.
+"""
+    with zipfile.ZipFile(output, "x") as archive:
+        for name, data in files.items():
+            entry = zipfile.ZipInfo(name)
+            entry.create_system = 3
+            entry.external_attr = 0o100644 << 16
+            archive.writestr(entry, data)
+    print(f"{sha(output.read_bytes())}  {output.name}")
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--package", type=Path)
     parser.add_argument("--notices", type=Path)
     parser.add_argument("--sources", type=Path)
+    parser.add_argument("--eigen-bundle", type=Path, help="save verified sources to a new ZIP")
     args = parser.parse_args()
+    if args.eigen_bundle and not args.sources:
+        parser.error("--eigen-bundle requires --sources")
     if not any(vars(args).values()):
         parser.error("supply --package, --notices or --sources")
     if args.sources:
@@ -190,4 +222,6 @@ if __name__ == "__main__":
         verify_package_inputs(args.package)
     if args.notices:
         verify_notices(args.notices)
+    if args.eigen_bundle:
+        bundle_eigen_sources(args.sources, args.eigen_bundle)
     print("Selected resource checks passed. Redistribution approval remains separate.")

@@ -20,7 +20,8 @@ Spec: [最小个人法律知识库架构设计 v0.2](../docs/architecture/minima
 - [x] [模型及运行库工程核验](../reports/acceptance/rc1-license-audit.md) 已核对 33 项上游输入，补充 FlagEmbedding 许可、词表来源和 Apache 2.0 全文、Eigen 源码与补丁。提交 `f3c7f06` 构建 `51278470983` 和[下载后实包复验](../reports/acceptance/rc1-community7-profile.json) `51955654410` 三平台通过。工具测试 110 通过、3 跳过。
 - [x] [公开许可核对](../reports/acceptance/rc1-license-audit.md) 已复核 MIT 的商用与分发范围、Apache 2.0 及 MPL 2.0 条件，重验上游输入、ORT 归档和三个本地验证包，补齐六项审批的证据链接。未代签或放行。
 
-- [ ] 完成[六项审批记录](../reports/acceptance/rc1-license-decisions.csv)，保留模型包再分发阻塞项。独立桌面 CI `51278418247` 的 macOS 作业未获 runner，已达到本轮重试上限，仍待补验。
+- [x] [六项项目决定](../reports/acceptance/rc1-license-decisions.csv) 已登记，BGE 同意、四项附条件同意、总放行暂缓。已绑定 community.7 范围与摘要，[Eigen 离线备份与补丁重放](../reports/acceptance/rc1-license-audit.md)通过，未代签或发布。新增备份功能后工具测试 111 通过、3 跳过。
+- [ ] 复核 ONNX 转换授权与署名、分词器 NOTICE、ORT 各架构第三方条款及 Eigen 源码持续提供安排。保留模型包再分发阻塞项。桌面 CI `51278418247` 的 macOS 作业未分配到机器，仍待补验。
 
 - [~] [RC1 发布准备](../reports/acceptance/rc1-readiness.md) `5a56ce7` 内部包通过[三平台实测](../reports/acceptance/rc1-community6-profile.json)。各候选清单严格结构校验仅余相同的模型包再分发审批。待资源审批、483 题独立法律评审、最终 RC 实包验证和附件复核。跨 schema、断电和物理机未验，未创建公开标签。
 
