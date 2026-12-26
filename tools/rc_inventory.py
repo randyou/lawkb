@@ -11,7 +11,12 @@ from pathlib import Path
 from check_release_manifest import validate_manifest
 
 PLATFORMS = {"Windows": "windows-x86_64", "Linux": "linux-x86_64", "macOS": "macos-arm64"}
-PROFILES = ("rc1-hosted-profile", "rc1-community6-profile")
+SERIES = {
+    "community.6": (("rc1-hosted-profile", "rc1-community6-profile"),
+                    ("0.1.0-community.5", "0.1.0-community.6")),
+    "rc.1": (("rc1-community7-profile", "rc1-profile"), ("0.1.0-community.7", "0.1.0-rc.1")),
+    "0.1.0": (("rc1-profile", "v0.1.0-profile"), ("0.1.0-rc.1", "0.1.0")),
+}
 MODEL_GATE = "production-embedding-model-pack"
 OFFLINE_GATES = {"offline-release-acceptance", "linux-macos-release-validation"}
 PACKAGED = {"lawkb-cli", "lawkb-worker", "lawkb-desktop", "evidence-policy",
@@ -38,24 +43,26 @@ def verify_drill(record):
         require(record[key] is True, f"missing {key}")
 
 
-def assemble(folder, host, run, commit):
+def assemble(folder, host, run, commit, series="community.6"):
+    profiles, versions = SERIES[series]
     record = read(folder / "drill.json")
     require(record["platform"] == host and record["run_id"] == run and record["commit"] == commit,
             "unexpected workflow evidence")
     verify_drill(record)
-    require(len(record["sources"]) == len(PROFILES), "unexpected archive count")
-    for i, name in enumerate(PROFILES):
+    require(len(record["sources"]) == len(profiles), "unexpected archive count")
+    for i, name in enumerate(profiles):
         ref = read(Path("reports/acceptance") / (name + ".json"))[host]
         source = record["sources"][i]
         require(source == ref["source"] and source["bge_ort_notices_verified"] is True,
                 "wrong build or missing notices")
         metrics = ref["metrics"]
-        path = folder / (name + ".json")
+        slot = name if series == "community.6" else ("previous", "candidate")[i]
+        path = folder / (slot + ".json")
         require(hashlib.sha256(path.read_bytes()).hexdigest() == metrics["manifest_sha256"]
                 and record["before"]["fingerprint"] == metrics["embedding_fingerprint"],
                 "wrong package manifest or model")
         manifest = read(path)
-        require(manifest["package"]["version"] == f"0.1.0-community.{5+i}", "wrong version")
+        require(manifest["package"]["version"] == versions[i], "wrong version")
     if host == "Windows":
         profiles = read(folder / "profiles.json")
         require({p["Name"] for p in profiles if p["Enabled"] == 1} == {"Domain", "Private", "Public"},
@@ -78,9 +85,9 @@ def assemble(folder, host, run, commit):
             "redistribution still requires an independent decision")
     gate, = OFFLINE_GATES.intersection(gates)
     gates[gate].update(status="resolved", blocking_release=False,
-                       reason=f"Hosted offline install, 5 to 6 to 5 rollback and recovery, run {run}. "
+                       reason=f"Hosted offline install, {versions[0]} to {versions[1]} to {versions[0]} rollback and recovery, run {run}. "
                               "Limited to community portable packages and schema 4.")
-    manifest["acceptance"] = {"scope": "internal community.6 only", "run_id": run,
+    manifest["acceptance"] = {"scope": f"internal {series} only", "run_id": run,
                               "source": source, "original_manifest_sha256": metrics["manifest_sha256"]}
     errors, _ = validate_manifest(manifest, mode="release")
     require(errors == [f"unresolved input {MODEL_GATE}: pending"], str(errors))
@@ -93,11 +100,12 @@ def main():
     parser.add_argument("--commit", required=True)
     parser.add_argument("--run", required=True)
     parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--series", choices=SERIES, default="community.6")
     args = parser.parse_args()
     results = {}
     for host, target in PLATFORMS.items():
         folder = args.artifacts / f"offline-{host}-{args.commit}"
-        results[target] = assemble(folder, host, args.run, args.commit)
+        results[target] = assemble(folder, host, args.run, args.commit, args.series)
     require(len({r["before"]["fingerprint"] for _, r in results.values()}) == 1,
             "model drift between platforms")
     args.output.mkdir(parents=True, exist_ok=False)

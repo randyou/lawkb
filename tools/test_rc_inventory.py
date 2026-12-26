@@ -39,3 +39,17 @@ class OfflineEvidenceTests(unittest.TestCase):
                 rc.verify_drill(record)
         with self.assertRaises(ValueError):
             rc.verify_drill({**original, "schemas": [4, 5]})
+
+    def test_stable_profile_requires_matching_main_dispatch(self):
+        from rc_offline import checked_profile
+        repo = {"full_name": "owner/project"}
+        run = dict(id=123, head_sha="abc", repository=repo, head_repository=repo,
+                   path=".github/workflows/rc-profile.yml", head_branch="main",
+                   event="workflow_dispatch", status="completed", conclusion="success")
+        checked_profile(run, "owner/project", "abc", "123")
+        for key, value in dict(id=124, head_sha="other", head_branch="other",
+                               head_repository={"full_name": "fork/project"},
+                               path="other", event="push", status="waiting",
+                               conclusion="failure").items():
+            with self.subTest(key=key), self.assertRaises(ValueError):
+                checked_profile({**run, key: value}, "owner/project", "abc", "123")

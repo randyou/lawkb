@@ -2,6 +2,11 @@ name: rc-offline
 
 on:
   workflow_dispatch:
+    inputs:
+      stable_profile_run:
+        description: "Successful same-commit 0.1.0 rc-profile run ID (empty for community.7 to RC.1)"
+        type: string
+        required: false
 
 permissions:
   contents: read
@@ -25,6 +30,7 @@ jobs:
           python-version: "3.13"
       - name: Fetch both pinned artifacts before isolation
         env:
+          STABLE_PROFILE_RUN: ${{ inputs.stable_profile_run }}
           GH_TOKEN: ${{ github.token }}
         run: python tools/rc_offline.py fetch
       - name: Windows portable offline lifecycle
@@ -33,7 +39,7 @@ jobs:
         run: |
           $group = "LawKB-$env:GITHUB_RUN_ID-$env:GITHUB_RUN_ATTEMPT"
           try {
-            foreach ($profile in @("rc1-hosted-profile","rc1-community6-profile")) {
+            foreach ($profile in @("previous","candidate")) {
               foreach ($tool in @("lawkb-cli","lawkb-worker","lawkb-desktop")) {
                 $program = Join-Path $PWD ".tmp\rc-offline\$profile\package\bin\$tool.exe"
                 New-NetFirewallRule -DisplayName "$group-$profile-$tool" -Group $group -Direction Outbound -Action Block -Program $program -Profile Any | Out-Null
@@ -63,7 +69,7 @@ jobs:
             "${offline[@]}" tools/rc_offline.py "$stage"
           done
           if dpkg-query -W -f='${Status}' lawkb 2>/dev/null | grep -q 'install ok installed'; then exit 1; fi
-          for name in rc1-hosted-profile rc1-community6-profile rc1-hosted-profile; do
+          for name in previous candidate previous; do
             deb=".tmp/rc-offline/$name/native.deb"
             sudo unshare --net -- dpkg -i "$deb"
             test "$(dpkg-query -W -f='${Version}' lawkb)" = "$(dpkg-deb -f "$deb" Version)"
@@ -83,7 +89,7 @@ jobs:
           done
           base="$(mktemp -d)"
           mkdir "$base/mount"
-          for name in rc1-hosted-profile rc1-community6-profile rc1-hosted-profile; do
+          for name in previous candidate previous; do
             hdiutil attach -readonly -nobrowse -mountpoint "$base/mount" ".tmp/rc-offline/$name/native.dmg"
             if test -d "$base/LawKB.app"; then mv "$base/LawKB.app" "$(mktemp -d)/"; fi
             ditto "$base/mount/LawKB.app" "$base/LawKB.app"
