@@ -5,9 +5,9 @@ Spec: [最小个人法律知识库架构设计 v0.2](../docs/architecture/minima
 
 > 约定：路径是实施时的建议位置，不是已存在代码。每个任务由一个 owner 在独立 worktree 完成；共享清单、公共枚举和 migration registry 由 Integrator 合并。任务关闭前必须勾选验收与验证项。
 
-## Audit Snapshot — 2026-12-26
+## Audit Snapshot — 2026-12-27
 
-审计基线：`f3c7f06`（community.7 三平台许可材料复验通过，第四十四波评测 483/483，暂缓公开发行）。
+审计基线：`08984c9`（RC 三平台内部附件复验通过，第四十四波评测 483/483，暂缓公开发行）。
 状态图例：`[x]` 当前 v0.1 基线完成；`[~]` 部分完成；`[ ]` 尚未开始。  
 此矩阵是任务总体状态；下面卡片中原始验收复选框用于记录完整验收细节，不替代本审计结论。
 
@@ -21,9 +21,9 @@ Spec: [最小个人法律知识库架构设计 v0.2](../docs/architecture/minima
 - [x] [公开许可核对](../reports/acceptance/rc1-license-audit.md) 已复核 MIT 的商用与分发范围、Apache 2.0 及 MPL 2.0 条件，重验上游输入、ORT 归档和三个本地验证包，补齐六项审批的证据链接。未代签或放行。
 
 - [x] [六项项目决定](../reports/acceptance/rc1-license-decisions.csv) 已登记，BGE 同意、四项附条件同意、总放行暂缓。已绑定 community.7 范围与摘要，[Eigen 离线备份与补丁重放](../reports/acceptance/rc1-license-audit.md)通过，未代签或发布。新增备份功能后工具测试 111 通过、3 跳过。
-- [~] 已增加随包[源码下载说明](../docs/licenses/bge-provenance.md)和版本化 Eigen 备份，待匿名下载验收和 RC 附件复验。复核 ONNX 转换授权与署名、分词器 NOTICE、ORT 各架构第三方条款及 Eigen 源码持续提供安排。保留模型包再分发阻塞项。桌面 CI `51278418247` 的 macOS 作业未分配到机器，仍待补验。
-
-- [~] [RC1 发布准备](../reports/acceptance/rc1-readiness.md) `5a56ce7` 内部包通过[三平台实测](../reports/acceptance/rc1-community6-profile.json)。各候选清单严格结构校验仅余相同的模型包再分发审批。待资源审批、483 题独立法律评审、最终 RC 实包验证和附件复核。跨 schema、断电和物理机未验，未创建公开标签。
+- [x] [四项授权条件复核](../reports/acceptance/rc1-conditions.md)已完成公开许可和工程证据核查。Eigen 主分支和固定提交入口均匿名下载通过。签署保持独立。
+- [x] `08984c9` 的原生桌面 `51959306475` 含 macOS、核心 CI、打包烟测通过。[RC 附件复核](../reports/acceptance/rc1-attachment-review.md)覆盖构建 `51959391918` 的三个便携包、DMG、DEB 及 SBOM，实测 `51985432989` 每平台 51 次首位检查通过。
+- [~] [RC1 发布准备](../reports/acceptance/rc1-readiness.md)待裁定 ONNX 转换来源与 ORT 静态组件适用条款，完成资源签署和 483 题独立法律评审。保留模型包和离线验收阻塞项。新 RC 升级回滚、跨 schema、断电和物理机未验。未创建公开标签，发布或重建后需复核实际下载字节。
 
 - [ ] 第四十五波优先验证跨法规用途限制、审查时点和协议形式的泛化，加入同主题不同主体、例外和否定条件的对照题。回归 483 道旧题，保持 191 道反例拒答及 292 道正例首位，另建冻结集。推进独立标签复核，RC 继续暂缓。
 

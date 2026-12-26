@@ -2,6 +2,8 @@
 
 **项目决定为基础模型同意、四项附条件同意、总放行暂缓。** 本轮覆盖 Windows x64、macOS arm64、Linux x86_64 的固定 BGE-small-zh-v1.5 与 ONNX Runtime 1.31.0 CPU。未对整个 Cargo 依赖图、法律数据、用户导入文件或其他模型作许可结论。
 
+2026-12-27 更新见[四项条件复核](rc1-conditions.md)与[RC 附件核对](rc1-attachment-review.md)。下文保留 community.7 审查基线。
+
 ## 公开许可核对结论（2026-12-26）
 
 **有条件再分发有公开许可依据。LawKB 尚未完成内部放行。** 本结论仅针对下列固定版本及随包方式。没有代替任何人签署，也没有取得上游单独授权函。
@@ -61,7 +63,7 @@ python -m unittest discover -s tools -p "test_resource_notices.py"
 
 2026-12-26 根据项目用户明确采纳上一轮建议的指示，继续采用内置 BGE 与 ORT 的离线包方案。[决定表](rc1-license-decisions.csv)逐项列出范围、摘要、条件和落实情况。项目决定日期与审核签署日期分开。未代签，未取得额外的上游授权函，未对最终 RC 放行。
 
-| 项目 | 项目决定 | 目前仍需处理 |
+| 项目 | 项目决定 | 原决定时的条件 |
 | --- | --- | --- |
 | BGE 基础模型 | 同意 | 保留当前署名和 MIT 文本，版本或交付范围变化时重审 |
 | Qdrant 导出 | 附条件同意 | 审核转换权与署名证据。若现有声明不足，向上游请求针对性补证 |
@@ -72,7 +74,7 @@ python -m unittest discover -s tools -p "test_resource_notices.py"
 
 ### Eigen 离线备份
 
-使用上文同一输入目录，指定尚不存在的输出文件。工具先核验来源，之后仅打包固定的七项输入及来源、说明。未提交或发布第三方源码。
+使用上文同一输入目录，指定尚不存在的输出文件。工具先核验来源，之后仅打包固定的七项输入及来源、说明。初次演练仅限本地。现已提供[公开下载和维护说明](rc1-conditions.md)。
 
 ```powershell
 python tools/check_resource_notices.py --sources .tmp/rc-license --eigen-bundle .tmp/rc-license/lawkb-ort-1.31.0-eigen-source.zip

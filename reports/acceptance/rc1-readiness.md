@@ -1,6 +1,6 @@
 # LawKB v0.1.0-rc.1 发布准备记录
 
-2026-12-26 · **暂缓公开发布**。本轮使用内部测试包，未创建 RC 标签或 GitHub Release。
+2026-12-27 · **暂缓公开发布**。本轮使用内部测试包，未创建 RC 标签或 GitHub Release。
 
 ## 放行前的工作
 
@@ -8,12 +8,16 @@
 |---|---|---|
 | 证据判断 | [第四十四波](../eval/wave44-refusal.md)在 Windows 本地通过旧题 453/453 与新题 30/30，191 道反例全部拒答，292 道正例全部首位命中 | 三平台实包只做小样本检查，未重复完整 483 题。项目自编题目的通过率不能替代独立法律评审 |
 | 专业复核 | [483 题盲审表](../eval/rc1-review-483.csv)、[材料清单](../eval/rc1-review-sources.json)和[填写说明](../eval/rc1-review-guide.md)已备好 | 由法律专业人员核对条文版本、证据方向和标签并签署结论，尚未外发 |
-| 资源再分发 | [community.7 专项核验](rc1-license-audit.md)已通过三平台便携包下载复验 | [项目决定](rc1-license-decisions.csv)为 BGE 同意、四项附条件同意。落实条件并按最终 RC 复核后再决定放行 |
-| 发布 | [发布说明草案](../../docs/release-notes-v0.1.0-rc.1.md)已备好 | 阻断项解决后再冻结版本、复核最终包和 SBOM。内部测试包不得改名替代 RC |
+| 资源再分发 | [community.7 专项核验](rc1-license-audit.md)已通过三平台便携包下载复验 | [项目决定](rc1-license-decisions.csv)为 BGE 同意、四项附条件同意。[条件复核](rc1-conditions.md)后仍需裁定 ONNX 来源证据和 ORT 静态组件范围 |
+| 发布 | [发布说明草案](../../docs/release-notes-v0.1.0-rc.1.md)已备好 | [内部 RC 和 SBOM](rc1-attachment-review.md)已验。若重建或发布须复核实际分发字节 |
+
+## 0.1.0-rc.1 内部候选
+
+提交 `08984c9` 的三平台原生桌面、核心 CI、打包烟测、候选构建和下载实测均通过。[附件复核](rc1-attachment-review.md)记录完整摘要和警告。资源签署、独立法律评审和公开放行仍待完成。
 
 ## 0.1.0-community.7 许可材料验收
 
-提交 `f3c7f06` 的[三平台包](rc1-community7-profile.json)已验证模型、运行库和完整许可文本。决定范围和未闭合条件见[专项报告](rc1-license-audit.md)。独立桌面 CI 的 macOS 作业未获机器，需补验。旧版安装和回滚记录仅覆盖下述原版本。
+提交 `f3c7f06` 的[三平台包](rc1-community7-profile.json)已验证模型、运行库和完整许可文本。决定范围和未闭合条件见[专项报告](rc1-license-audit.md)。独立桌面 CI 的 macOS 作业未获机器，已在上述 RC 提交补验。旧版安装和回滚记录仅覆盖下述原版本。
 
 ## 0.1.0-community.6 内部验收
 

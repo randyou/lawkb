@@ -1,0 +1,112 @@
+{
+  "commit": "08984c99561f784854bc521b9ac7913712ae11e1",
+  "run": 51959391918,
+  "attempt": 4,
+  "version": "0.1.0-rc.1",
+  "profile_run": 51985432989,
+  "artifacts": {
+    "inventory": {
+      "id": 17916630678,
+      "digest": "sha256:1f7b37de9d331b4e4893f530fe15f9d09f734b96e8f134043eb93701c2b7b8fe",
+      "files": {
+        "lawkb-sbom.cdx.json": "154bda6f3e5fe5c2b6bd6d71d622355a8fa22dc5a140648294c4822bd4cb688d",
+        "lawkb-sbom.cdx.json.sha256": "07bac704fd945ad7174014f14f71c5e5f7bde654ff7022abd0e6c6ed61c16296"
+      },
+      "components": 650
+    },
+    "linux-self-signed": {
+      "id": 17918124992,
+      "digest": "sha256:04a47220de1f9b7f9d2be0081de42cb9561e52df12da441a3681702d71b3ec36",
+      "files": {
+        "lawkb-v0.1.0-rc.1-linux-x86_64.tar.gz": "7a19acb51f0a8ea72835ebafa9f42deeba12ccced0e8e17547e774a778739ae7",
+        "lawkb-v0.1.0-rc.1-linux-x86_64.tar.gz.sha256": "8f1fe168b0f24ec6db28de9b559c610501d708a1e7fc9b85cd02c069d7be2153",
+        "lawkb_0.1.0~rc.1_amd64.deb": "041b35fb43f99c3353f50acab34f1a58dc1b2eaca6d0c396affc570321edf423",
+        "lawkb_0.1.0~rc.1_amd64.deb.sha256": "52fcbd20fce7d559983bc9b3f1b1106cb5507bb629bc010043f0bca7f646e146",
+        "linux-deb-lifecycle.json": "bab4c37903e0f6d427845235d9970477015446cb5f98534fde9a1e9af235f99f",
+        "linux-release-evidence.json": "a01a41b52571f4539082469d0b26fb8c08d40e0f29ceb0049e01c1a3ba118055",
+        "signing/lawkb-linux-release-public-key.asc": "c90df56b7f81e680c9362a6056239c08dce6c5e221acc89ab78f734e185722b7",
+        "signing/lawkb-v0.1.0-rc.1-linux-x86_64.tar.gz.asc": "c6c961d6447687f665f440607faadd3cefc32351af09c2a052c2a9dc4c46dcad",
+        "signing/lawkb_0.1.0~rc.1_amd64.deb.asc": "4ecb9e03196e594af95e9d883aa861be899ce8b4d02078544b84713d7125c22e",
+        "signing/linux-release-evidence.json.asc": "c9c9d6c05cc5e398b0d162fb3f81835c8ade3260975f71713089f88d3ab6bbf6",
+        "signing/linux-self-signed-release.json": "a7415ee733a4e5ee71059ad57cee5514f4b86013c9711cce533bf7b97fdae9dc",
+        "signing/SHA256SUMS": "f5464f36f8ab15d1cc2046ecc596ebd1723050102891c248a8b4dbb692bcc356",
+        "signing/SHA256SUMS.asc": "429efa118c013a1c277dd48799369d9c130ff1a41cd4c5a34fa89e4a8ea9fb73"
+      },
+      "warnings": [
+        "platform linux-x86_64 is pending verification",
+        "unresolved input embedded-llama-native-validation: excluded",
+        "unresolved input offline-release-acceptance: pending",
+        "unresolved input pdf-ocr-pipeline: excluded",
+        "unresolved input production-embedding-model-pack: pending"
+      ],
+      "manifest_sha256": "3b9a81c1c6b854eac5b629c8bf350aab3e6b5ba6492c31efc81804f31f031ee4",
+      "notices_sha256": "f3a1f9bad3b733a2e16f4f052d248d29efa78d77caa3fe0936c07609a1420fd2"
+    },
+    "windows-portable": {
+      "id": 17920226868,
+      "digest": "sha256:924fcbb2545fcbd1a6c11d1614619c9ce6ebb69fdeb1113b021ddc1f20b3d88f",
+      "files": {
+        "lawkb-v0.1.0-rc.1-windows-x64.zip": "a1b9a1f34777188d4e67332696e39ec73bda7df0c46a0affcc17f29dab863d13",
+        "lawkb-v0.1.0-rc.1-windows-x64.zip.sha256": "6b0a5e43430955333b9ee00ca7f0d97c225b871fbe022b338aa95cbc94dc2179"
+      },
+      "warnings": [
+        "platform windows-x86_64 is pending verification",
+        "unresolved input embedded-llama-native-validation: excluded",
+        "unresolved input linux-macos-release-validation: pending",
+        "unresolved input pdf-ocr-pipeline: excluded",
+        "unresolved input production-embedding-model-pack: pending",
+        "unresolved input windows-code-signing: excluded"
+      ],
+      "manifest_sha256": "4c7181a4d3745e9705f35454f2a74b0f0d3a164139da117f22afe038000e4a9a",
+      "notices_sha256": "4912a0a440b4ba15a9129756b5ce8885ad2cfb1919ea05fd8504f829f8a08195"
+    },
+    "macos-self-signed": {
+      "id": 17926436666,
+      "digest": "sha256:3ea5a2330bda86a7567cca9d6fcfe1402f57613f774f585343fe9031cedb6fbe",
+      "files": {
+        "lawkb-v0.1.0-rc.1-macos-arm64-app-dmg-evidence.json": "38abab08b6a385cec3a2e2532a004dd34346d6ee2bf1c1e9377011c984d591b1",
+        "lawkb-v0.1.0-rc.1-macos-arm64.dmg": "e617b4c3f66b80238b21eab4c120f621f33c24a013436410baaabf24adfbee36",
+        "lawkb-v0.1.0-rc.1-macos-arm64.dmg.sha256": "ac3ccac89c352ea159c3c844edc09e2614ed5cd09f5f00c7cd96ba4303e5f599",
+        "lawkb-v0.1.0-rc.1-macos-arm64.tar.gz": "175c90e75a7f96332e407052c3754e0607a46d74f4d73c0cf82210f1da75a6bc",
+        "lawkb-v0.1.0-rc.1-macos-arm64.tar.gz.sha256": "ff274f4bbde5fdd528831c5d577e451c50b97272d011e907ded48effdc62a4d8"
+      },
+      "warnings": [
+        "platform macos-arm64 is pending verification",
+        "unresolved input embedded-llama-native-validation: excluded",
+        "unresolved input offline-release-acceptance: pending",
+        "unresolved input pdf-ocr-pipeline: excluded",
+        "unresolved input production-embedding-model-pack: pending"
+      ],
+      "manifest_sha256": "d22009261588ad335bedd6c8996a5496650d00204d36484e265f197fa0c3f874",
+      "notices_sha256": "f3a1f9bad3b733a2e16f4f052d248d29efa78d77caa3fe0936c07609a1420fd2"
+    }
+  },
+  "macos_dmg": {
+    "file": "lawkb-v0.1.0-rc.1-macos-arm64.dmg",
+    "size": 287827303,
+    "sha256": "e617b4c3f66b80238b21eab4c120f621f33c24a013436410baaabf24adfbee36",
+    "format": "UDZO",
+    "hdiutil_verified": true,
+    "mounted_bundle_tree_sha256": "becd73d0665dc11bb9bc4fec822036281853c48166d1129ef5485f9264e9ac77",
+    "mounted_codesign_verified": true
+  },
+  "macos_ort": {
+    "original_sha256": "2a50a63e7f41f8d4d551d3ee47248df3864f6540109fce8ad520ca3b51af4b70",
+    "signed_sha256": "a0678222c33cb2902b8841412ce84e6e39653057832dd53ef9c8593380bb3f52",
+    "signature_offset": 44449824,
+    "original_signature_size": 380464,
+    "signed_signature_size": 105152,
+    "changed_offsets_before_signature": [
+      2761,
+      2762,
+      2776,
+      2777,
+      2778,
+      4500,
+      4501,
+      4502
+    ],
+    "unchanged_range_4504_to_44449824_exclusive_sha256": "c0de3b4a2317359d8bc97b7263e872875709a359429182b517c5c7302cb27e54"
+  },
+  "linux_self_signed_fingerprint": "FD1FE88A929D452587F4EB8CBE88679D1E9C3EDC"
+}
