@@ -9,6 +9,12 @@ import check_resource_notices as checks
 
 
 class ResourceNoticeTests(unittest.TestCase):
+    def test_distributed_source_link_matches_repository_copy(self):
+        relative = "third-party/sources/lawkb-ort-1.31.0-eigen-source.zip"
+        notice = "\n".join(checks.reviewed_texts())
+        self.assertIn("https://raw.githubusercontent.com/randyou/lawkb/main/" + relative, notice)
+        self.assertIn(checks.sha((checks.ROOT / relative).read_bytes()), notice)
+
     def test_source_bundle_is_pinned_and_excludes_unrelated_assets(self):
         with tempfile.TemporaryDirectory() as tmp, patch.object(checks, "ROOT", Path(tmp)):
             root = Path(tmp)

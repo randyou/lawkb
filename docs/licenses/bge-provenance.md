@@ -50,6 +50,13 @@ included for the matching vocabulary.
 
 ### Obtaining Eigen source for ONNX Runtime
 
+Download the [LawKB Eigen source bundle](https://raw.githubusercontent.com/randyou/lawkb/main/third-party/sources/lawkb-ort-1.31.0-eigen-source.zip)
+free of charge. SHA-256 is `39bb61e748c5d59b50a1567bfb97c263c20b259c0b6751e99bcc70c1fdd9c6d2`.
+It includes the unmodified upstream archive with its original licenses,
+both Microsoft patches, their build recipe and instructions in README.txt.
+The MPL-covered source remains available under MPL 2.0. If the download
+fails, use the upstream links below or [report a broken link](https://github.com/randyou/lawkb/issues).
+
 The Microsoft third-party notices include Eigen and the Mozilla Public
 License 2.0. The following source and patch links correspond to
 [ONNX Runtime's dependency list](https://github.com/microsoft/onnxruntime/blob/402979ac1bef89dcd55add41eaa7277c407599eb/cmake/deps.txt)

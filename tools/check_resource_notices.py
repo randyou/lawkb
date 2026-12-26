@@ -12,7 +12,7 @@ from prepare_linux_release_resources import BGE_FILES, BGE_REVISION, embedding_m
 ROOT = Path(__file__).resolve().parents[1]
 NOTICES = {
     "bge-onnxruntime-1.31.0.md": "3229354997138c92b9070fda0f6e9ca45c8825e57349bb5c32dcecb878fda427",
-    "bge-provenance.md": "2764e1ab505da3c31856c88cd15eca5cebc3bbe9583dfdc237ede2547f489e71",
+    "bge-provenance.md": "a1d743f90159246089e4bada97e65f82a85cf178c9ceb512b6ed543c0cf16558",
 }
 
 
