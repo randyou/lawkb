@@ -1,7 +1,7 @@
 ﻿复核项,参考版本,待决定事项,状态,核准范围与附件 SHA-256,证据链接,结论及条件,落实记录,审核人,日期
-BGE 基础权重,BAAI/bge-small-zh-v1.5 7999e1d,模型卡、MIT 与所引 FlagEmbedding 署名是否足以覆盖基础模型衍生导出？,待审,,,,,,
-ONNX 导出,Qdrant/bge-small-zh-v1.5 46fbe35,转换权、权利人和署名是否需上游补证？,待审,,,,,,
-分词器与词表,Qdrant 46fbe35 / BAAI 7999e1d / Google BERT 8f23c25,核对 Apache 2.0 适用性、修改声明和上游 NOTICE 的完整性。,待审,,,,,,
-ORT CPU,Microsoft 1.31.0 / 402979ac,确认三个目标架构第三方组件、Intel 条款适用性及许可传递。,待审,,,,,,
-Eigen 源码提供,Eigen 1d8b82b 及两个 ORT 补丁,确认对应源码完整、接收人获取途径、可用期及镜像责任人。,待审,,,,,,
-总放行,Windows x64 / macOS arm64 / Linux x86_64,核对各子项结论、最终 RC 标识与摘要、分发渠道、署名及附加条件落实情况。,待审,,,,,,
+BGE 基础权重,BAAI/bge-small-zh-v1.5 7999e1d,模型卡、MIT 与所引 FlagEmbedding 署名是否足以覆盖基础模型衍生导出？,待审,,https://huggingface.co/BAAI/bge-small-zh-v1.5/blob/7999e1d3359715c523056ef9478215996d62a620/README.md,,,,
+ONNX 导出,Qdrant/bge-small-zh-v1.5 46fbe35,转换权、权利人和署名是否需上游补证？,待审,,https://huggingface.co/Qdrant/bge-small-zh-v1.5/tree/46fbe35fd4374a00fee7de77dfddaeb6dd6a2c59,,,,
+分词器与词表,Qdrant 46fbe35 / BAAI 7999e1d / Google BERT 8f23c25,核对 Apache 2.0 适用性、修改声明和上游 NOTICE 的完整性。,待审,,https://huggingface.co/google-bert/bert-base-chinese/tree/8f23c25b06e129b6c986331a13d8d025a92cf0ea,,,,
+ORT CPU,Microsoft 1.31.0 / 402979ac,确认三个目标架构第三方组件、Intel 条款适用性及许可传递。,待审,,https://github.com/microsoft/onnxruntime/blob/402979ac1bef89dcd55add41eaa7277c407599eb/ThirdPartyNotices.txt,,,,
+Eigen 源码提供,Eigen 1d8b82b 及两个 ORT 补丁,确认对应源码完整、接收人获取途径、可用期及镜像责任人。,待审,,https://github.com/microsoft/onnxruntime/blob/402979ac1bef89dcd55add41eaa7277c407599eb/cmake/external/eigen.cmake,,,,
+总放行,Windows x64 / macOS arm64 / Linux x86_64,核对各子项结论、最终 RC 标识与摘要、分发渠道、署名及附加条件落实情况。,待审,,rc1-license-audit.md,,,,

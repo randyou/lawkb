@@ -18,6 +18,8 @@ Spec: [最小个人法律知识库架构设计 v0.2](../docs/architecture/minima
 - [x] [community.6 三平台离线演练](../reports/acceptance/rc1-offline.md) `ba4d26f` 复用 .5 / .6 原包，运行 `51264797507` 与核心 CI、桌面端、打包烟测均通过。schema 4 升级、恢复、回滚、损坏备份与覆盖拒绝均通过，另测 Linux deb 升降级、macOS DMG 替换。已归档[按平台生成的清单与证据](../release/community.6/)。本地工具测试 107 通过、3 跳过。
 
 - [x] [模型及运行库工程核验](../reports/acceptance/rc1-license-audit.md) 已核对 33 项上游输入，补充 FlagEmbedding 许可、词表来源和 Apache 2.0 全文、Eigen 源码与补丁。提交 `f3c7f06` 构建 `51278470983` 和[下载后实包复验](../reports/acceptance/rc1-community7-profile.json) `51955654410` 三平台通过。工具测试 110 通过、3 跳过。
+- [x] [公开许可核对](../reports/acceptance/rc1-license-audit.md) 已复核 MIT 的商用与分发范围、Apache 2.0 及 MPL 2.0 条件，重验上游输入、ORT 归档和三个本地验证包，补齐六项审批的证据链接。未代签或放行。
+
 - [ ] 完成[六项审批记录](../reports/acceptance/rc1-license-decisions.csv)，保留模型包再分发阻塞项。独立桌面 CI `51278418247` 的 macOS 作业未获 runner，已达到本轮重试上限，仍待补验。
 
 - [~] [RC1 发布准备](../reports/acceptance/rc1-readiness.md) `5a56ce7` 内部包通过[三平台实测](../reports/acceptance/rc1-community6-profile.json)。各候选清单严格结构校验仅余相同的模型包再分发审批。待资源审批、483 题独立法律评审、最终 RC 实包验证和附件复核。跨 schema、断电和物理机未验，未创建公开标签。
