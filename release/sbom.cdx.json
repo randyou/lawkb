@@ -19924,6 +19924,8 @@
       "dependsOn": [
         "pkg:cargo/fs2@0.4.3",
         "pkg:cargo/lawkb-app@0.1.0",
+        "pkg:cargo/serde@1.0.230",
+        "pkg:cargo/serde_json@1.0.157",
         "pkg:cargo/tempfile@3.27.0",
         "pkg:cargo/time@0.3.55",
         "pkg:cargo/tokio@1.54.2"
@@ -22488,7 +22490,7 @@
       ]
     }
   },
-  "serialNumber": "urn:uuid:0ac33047-3010-551c-b8d0-176dc8d88d42",
+  "serialNumber": "urn:uuid:4ae3fa37-284d-50db-9ded-e2f41cf78e9f",
   "specVersion": "1.5",
   "version": 1
 }

@@ -10,8 +10,8 @@ use tokio::sync::mpsc;
 
 use crate::{EvidenceStatus, KbApp, KbError};
 
-const DEFAULT_EVIDENCE_LIMIT: usize = 6;
-const MAX_EVIDENCE_LIMIT: usize = 8;
+pub(crate) const DEFAULT_EVIDENCE_LIMIT: usize = 6;
+pub(crate) const MAX_EVIDENCE_LIMIT: usize = 8;
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 pub struct AnswerRequest {
@@ -118,6 +118,10 @@ pub enum AnswerError {
     Llm(#[from] LlmError),
     #[error("answer event receiver was closed")]
     ReceiverClosed,
+    #[error(
+        "answer preview, retrieval scope, or model profile changed; review the new preview before sending"
+    )]
+    PreviewChanged,
 }
 
 impl KbApp {
@@ -144,6 +148,18 @@ impl KbApp {
         backend: &dyn ChatBackend,
         events: mpsc::UnboundedSender<AnswerEvent>,
     ) -> Result<AnswerOutcome, AnswerError> {
+        self.answer_using(request, consent, backend, events, &self.evidence_policy)
+            .await
+    }
+
+    pub(crate) async fn answer_using(
+        &self,
+        request: AnswerRequest,
+        consent: &ConsentGrant,
+        backend: &dyn ChatBackend,
+        events: mpsc::UnboundedSender<AnswerEvent>,
+        policy: &crate::EvidencePolicy,
+    ) -> Result<AnswerOutcome, AnswerError> {
         if request.question.trim().is_empty() {
             return Err(AnswerError::EmptyQuestion);
         }
@@ -153,9 +169,22 @@ impl KbApp {
             return Err(AnswerError::ConsentRequired);
         }
 
-        let search = self
-            .search_now(&request.question, request.evidence_limit)
-            .await?;
+        let query = crate::SearchRequest::new(
+            &request.question,
+            request.evidence_limit,
+            time::OffsetDateTime::now_utc().date(),
+        );
+        let evidence = self.collect_answer_evidence(&query, policy).await?;
+        self.stream_answer_evidence(&request.question, evidence, backend, events)
+            .await
+    }
+
+    pub(crate) async fn collect_answer_evidence(
+        &self,
+        query: &crate::SearchRequest,
+        policy: &crate::EvidencePolicy,
+    ) -> Result<Vec<AnswerEvidence>, AnswerError> {
+        let search = self.search_using(query, policy).await?;
         if search.hits.is_empty() {
             return Err(AnswerError::NoEvidence);
         }
@@ -163,7 +192,7 @@ impl KbApp {
             return Err(AnswerError::InsufficientEvidence);
         }
 
-        let evidence = search
+        Ok(search
             .hits
             .into_iter()
             .enumerate()
@@ -175,8 +204,17 @@ impl KbApp {
                 excerpt: hit.excerpt,
                 source_url: hit.source_url,
             })
-            .collect::<Vec<_>>();
-        let chat_request = build_chat_request(&request.question, &evidence);
+            .collect::<Vec<_>>())
+    }
+
+    pub(crate) async fn stream_answer_evidence(
+        &self,
+        question: &str,
+        evidence: Vec<AnswerEvidence>,
+        backend: &dyn ChatBackend,
+        events: mpsc::UnboundedSender<AnswerEvent>,
+    ) -> Result<AnswerOutcome, AnswerError> {
+        let chat_request = build_chat_request(question, &evidence);
         let allowed = evidence
             .iter()
             .map(|item| item.evidence_id.clone())
@@ -402,6 +440,267 @@ mod tests {
         .unwrap();
         app.rebuild_index().await.unwrap();
         (app, directory)
+    }
+
+    #[tokio::test]
+    async fn snapshot_applies_the_same_policy_to_search_and_answer_before_sending() {
+        let (app, _dir) = app_with_document().await;
+        let question = "劳动合同解除是否应支付经济补偿？";
+        let delta = |overrides: serde_json::Value| {
+            serde_json::json!({
+            "schema_version":1,"base_policy_id":app.configured_evidence_policy_id(),"overrides":overrides
+        }).to_string()
+        };
+        let saved = delta(serde_json::json!({"/search/evidence_limit":1,"/search/result_limit":1}));
+        let first = app.desktop_request(Some(&saved), None).unwrap();
+        let backend = FakeBackend {
+            profile: profile("model-a"),
+            reply: "草稿 [E1]".into(),
+            requests: Arc::default(),
+        };
+        let consent = ConsentGrant::grant(backend.profile());
+        let (tx, _rx) = mpsc::unbounded_channel();
+        let metadata = first.answer_info(&consent);
+        assert_eq!(
+            metadata.generation_profile.as_deref(),
+            Some(consent.fingerprint())
+        );
+        assert_ne!(
+            metadata.fingerprint,
+            first
+                .answer_info(&ConsentGrant::grant(&profile("model-b")))
+                .fingerprint
+        );
+        let in_flight = first.answer(question.into(), &consent, &backend, tx.clone());
+        let mut cues = app
+            .evidence_policy
+            .lexicons
+            .impossible_scenario_cues
+            .clone();
+        cues.push("劳动合同解除".into());
+        let changed =
+            delta(serde_json::json!({"/evidence/lexicons/impossible_scenario_cues":cues}));
+        let second = app.desktop_request(Some(&changed), None).unwrap();
+        assert_ne!(
+            first.info().policy_fingerprint,
+            second.info().policy_fingerprint
+        );
+        let query =
+            || crate::SearchRequest::new(question, 10, time::OffsetDateTime::now_utc().date());
+        let denied = second.search(query()).await.unwrap();
+        assert_eq!(denied.evidence_status, EvidenceStatus::Insufficient);
+        assert!(matches!(
+            second.answer(question.into(), &consent, &backend, tx).await,
+            Err(AnswerError::InsufficientEvidence)
+        ));
+        assert!(backend.requests.lock().unwrap().is_empty());
+        let outcome = in_flight.await.unwrap();
+        assert_eq!(outcome.retrieved_evidence.len(), 1);
+        assert_eq!(first.search(query()).await.unwrap().hits.len(), 1);
+        assert_eq!(
+            app.search(&query()).await.unwrap().evidence_status,
+            EvidenceStatus::Sufficient
+        );
+        let requests = backend.requests.lock().unwrap();
+        assert_eq!(requests.len(), 1);
+        assert_eq!(
+            requests[0]
+                .messages
+                .iter()
+                .map(|msg| msg.content.matches("<evidence id=").count())
+                .sum::<usize>(),
+            1
+        );
+    }
+    #[tokio::test]
+    async fn scoped_preview_and_confirm_never_send_changed_or_excluded_evidence() {
+        let (mut app, _directory) = app_with_document().await;
+        let question = "劳动合同解除是否应支付经济补偿";
+        for (source, tag, status) in [
+            ("test", "private-exclude", AuthorityStatus::Effective),
+            ("other", "outside-source", AuthorityStatus::Effective),
+            (
+                "test",
+                "expired-version",
+                AuthorityStatus::RepealedOrAmended,
+            ),
+        ] {
+            app.import(&NewDocument {
+                source_kind: SourceKind::Regulation,
+                title: format!("劳动合同解除 {tag}"),
+                text: format!("第一条 劳动合同解除 应支付经济补偿。{tag}"),
+                source_id: source.into(),
+                external_version_id: Some(tag.into()),
+                source_url: None,
+                format: "text/plain".into(),
+                parser_version: "test-v1".into(),
+                authority_status: status,
+                effective_from: time::Date::from_calendar_date(2020, time::Month::January, 1).ok(),
+                effective_to: None,
+                jurisdiction: None,
+                tags: vec![tag.into()],
+            })
+            .unwrap();
+        }
+        app.rebuild_index().await.unwrap();
+        let snapshot = app.desktop_request(None, Some(1)).unwrap();
+        let backend = FakeBackend {
+            profile: profile("model-a"),
+            reply: "draft [E1]".into(),
+            requests: Arc::default(),
+        };
+        let consent = ConsentGrant::grant(backend.profile());
+        let (tx, _rx) = mpsc::unbounded_channel();
+        let scope = crate::SearchRequest::new(question, 10, time::OffsetDateTime::now_utc().date())
+            .with_authority_filter(crate::AuthorityFilter::IncludeAll)
+            .with_filters(
+                crate::SearchFilters::default()
+                    .with_source_id("test")
+                    .exclude_tag("private-exclude"),
+            );
+        let preview = snapshot
+            .prepare_scoped_answer(scope, backend.profile())
+            .await
+            .unwrap();
+        assert_eq!(
+            preview.scope.authority_filter,
+            crate::AuthorityFilter::EffectiveOnly
+        );
+        assert_eq!(preview.scope.limit, 1);
+        assert_eq!(preview.evidence.len(), 1);
+        let mut tampered = preview.clone();
+        tampered.evidence[0].excerpt.push_str("not approved");
+        assert!(matches!(
+            snapshot
+                .answer_from_preview(tampered, &consent, &backend, tx.clone())
+                .await,
+            Err(AnswerError::PreviewChanged)
+        ));
+        let other = ConsentGrant::grant(&profile("model-b"));
+        assert!(matches!(
+            snapshot
+                .answer_from_preview(preview.clone(), &other, &backend, tx.clone())
+                .await,
+            Err(AnswerError::ConsentRequired)
+        ));
+        assert!(backend.requests.lock().unwrap().is_empty());
+        let response = snapshot
+            .answer_from_preview(preview.clone(), &consent, &backend, tx)
+            .await
+            .unwrap();
+        assert_eq!(response.retrieved_evidence, preview.evidence);
+        let calls = backend.requests.lock().unwrap();
+        assert_eq!(calls.len(), 1);
+        let payload = &calls[0].messages[1].content;
+        assert!(payload.contains("<evidence id=\"E1\""));
+        assert!(
+            !payload.contains("private-exclude")
+                && !payload.contains("outside-source")
+                && !payload.contains("expired-version")
+        );
+    }
+
+    #[tokio::test]
+    async fn reviewed_desktop_preview_sends_exact_scope_to_loopback_once() {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let (app, _dir) = app_with_document().await;
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        let profile =
+            ModelProfile::new(format!("http://{address}/v1"), "local-mock", None, 5).unwrap();
+        let snapshot = app.desktop_request(None, Some(1)).unwrap();
+        let query = crate::SearchRequest::new(
+            "劳动合同解除是否应支付经济补偿",
+            1,
+            time::OffsetDateTime::now_utc().date(),
+        )
+        .with_filters(crate::SearchFilters::default().with_source_id("test"));
+        let preview = snapshot
+            .prepare_scoped_answer(query, &profile)
+            .await
+            .unwrap();
+        let (tx, _rx) = mpsc::unbounded_channel();
+        // Preview and an authorization for a different model do not make a
+        // connection to this actual listener.
+        let wrong = ConsentGrant::grant(
+            &ModelProfile::new(profile.base_url(), "different", None, 5).unwrap(),
+        );
+        assert!(matches!(
+            snapshot
+                .answer_preview_with_profile(preview.clone(), &wrong, profile.clone(), tx.clone())
+                .await,
+            Err(AnswerError::ConsentRequired)
+        ));
+        assert!(
+            tokio::time::timeout(std::time::Duration::from_millis(100), listener.accept())
+                .await
+                .is_err()
+        );
+        let consent = ConsentGrant::grant(&profile);
+        let expected = preview.evidence[0].excerpt.clone();
+        let question = preview.scope.query.clone();
+        let server = async {
+            let (mut socket, _) = listener.accept().await.unwrap();
+            let mut bytes = Vec::new();
+            let mut chunk = [0u8; 4096];
+            let header_end = loop {
+                let n = socket.read(&mut chunk).await.unwrap();
+                assert!(n > 0);
+                bytes.extend_from_slice(&chunk[..n]);
+                if let Some(pos) = bytes.windows(4).position(|part| part == b"\r\n\r\n") {
+                    break pos + 4;
+                }
+            };
+            let headers = String::from_utf8_lossy(&bytes[..header_end]).to_ascii_lowercase();
+            assert!(headers.starts_with("post /v1/chat/completions http/1.1"));
+            assert!(!headers.contains("authorization:"));
+            let length = headers
+                .lines()
+                .find_map(|line| line.strip_prefix("content-length:"))
+                .unwrap()
+                .trim()
+                .parse::<usize>()
+                .unwrap();
+            while bytes.len() < header_end + length {
+                let n = socket.read(&mut chunk).await.unwrap();
+                assert!(n > 0);
+                bytes.extend_from_slice(&chunk[..n]);
+            }
+            let wire: serde_json::Value =
+                serde_json::from_slice(&bytes[header_end..header_end + length]).unwrap();
+            assert_eq!(wire["model"], "local-mock");
+            assert_eq!(wire["stream"], true);
+            let user = wire["messages"][1]["content"].as_str().unwrap();
+            assert!(user.contains(&question) && user.contains(&expected));
+            assert_eq!(user.matches("<evidence id=").count(), 1);
+            let body=b"data: {\"choices\":[{\"delta\":{\"content\":\"draft [E1]\"},\"finish_reason\":null}]}\n\ndata: {\"choices\":[{\"delta\":{},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n";
+            let header = format!(
+                "HTTP/1.1 200 OK\r\ncontent-type: text/event-stream\r\ncontent-length: {}\r\nconnection: close\r\n\r\n",
+                body.len()
+            );
+            socket.write_all(header.as_bytes()).await.unwrap();
+            socket.write_all(body).await.unwrap();
+            socket.shutdown().await.unwrap();
+        };
+        let (outcome, ()) = Box::pin(tokio::time::timeout(
+            std::time::Duration::from_secs(8),
+            async {
+                tokio::join!(
+                    snapshot.answer_preview_with_profile(preview.clone(), &consent, profile, tx),
+                    server
+                )
+            },
+        ))
+        .await
+        .unwrap();
+        let outcome = outcome.unwrap();
+        assert_eq!(outcome.retrieved_evidence, preview.evidence);
+        assert_eq!(outcome.draft, "draft [E1]");
+        assert!(
+            tokio::time::timeout(std::time::Duration::from_millis(100), listener.accept())
+                .await
+                .is_err()
+        );
     }
 
     #[tokio::test]

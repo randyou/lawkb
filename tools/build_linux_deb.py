@@ -142,6 +142,57 @@ def stage_debian_package(
     return staging_root
 
 
+def stage_split_debian_product(package_dir: Path, staging_root: Path) -> Path:
+    """Stage a local unsigned split package without owning the other product.
+
+    Legacy installed 'lawkb' owns both command names, so declare Conflicts
+    rather than letting a package manager overwrite the old installation.
+    """
+    from verify_release_package import VerificationError, verify_package
+    try:
+        verify_package(package_dir,mode="development")
+    except VerificationError as error:
+        raise DebianPackageError(f"invalid split product: {error}") from error
+    package=json.loads((package_dir/"release-manifest.json").read_text(encoding="utf8"))["package"]
+    product=package.get("product")
+    if product not in {"cli","desktop"} or package.get("platform")!="linux-x86_64":
+        raise DebianPackageError("split Debian staging requires a Linux x86_64 CLI or desktop product")
+    if staging_root.exists():
+        raise DebianPackageError("split staging root already exists; choose a fresh directory")
+    name=f"lawkb-{product}"
+    installed=staging_root/"usr"/"lib"/name
+    shutil.copytree(package_dir,installed)
+    for binary in (f"lawkb-{product}","lawkb-worker"):
+        (installed/"bin"/binary).chmod(0o755)
+    usr_bin=staging_root/"usr"/"bin"
+    usr_bin.mkdir(parents=True)
+    command="lawkb" if product=="cli" else "lawkb-desktop"
+    (usr_bin/command).symlink_to(f"../lib/{name}/bin/{name}")
+    if product=="desktop":
+        applications=staging_root/"usr"/"share"/"applications"
+        applications.mkdir(parents=True)
+        (applications/"lawkb-desktop.desktop").write_text(
+            _desktop_entry().replace("Icon=lawkb\n","Icon=lawkb-desktop\n"),
+            encoding="utf8")
+        icons=staging_root/"usr"/"share"/"icons"/"hicolor"/"scalable"/"apps"
+        icons.mkdir(parents=True)
+        shutil.copy2(installed/"assets"/"lawkb.svg",icons/"lawkb-desktop.svg")
+    debian=staging_root/"DEBIAN"
+    debian.mkdir()
+    dependencies=("libc6, libgcc-s1, libstdc++6" if product=="cli" else
+                  _control_file(package["version"],1).split("Depends: ",1)[1].splitlines()[0])
+    control=(f"Package: {name}\nVersion: {debian_version(package['version'])}\n"
+             "Section: misc\nPriority: optional\nArchitecture: amd64\n"
+             "Maintainer: randyou <randyou@users.noreply.github.com>\n"
+             f"Installed-Size: {installed_size_kib(staging_root)}\nDepends: {dependencies}\n"
+             "Conflicts: lawkb\n"
+             f"Description: LawKB {product} independent development product\n"
+             " Unsigned local split product. Not a published release.\n")
+    (debian/"control").write_text(control,encoding="utf8")
+    (debian/"conffiles").write_text("",encoding="utf8")
+    return staging_root
+
+
 def build_deb(
     package_dir: Path,
     output_root: Path,
@@ -251,15 +302,25 @@ def write_evidence(
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--package-dir", type=Path, required=True)
-    parser.add_argument("--version", required=True)
+    parser.add_argument("--version")
     parser.add_argument("--output-root", type=Path, required=True)
-    parser.add_argument("--icon", type=Path, required=True)
+    parser.add_argument("--icon", type=Path)
+    parser.add_argument("--stage-split-development",action="store_true",
+                        help="Stage the unsigned split product using the manifest version and packaged icon only.")
     return parser.parse_args()
 
 
 def main() -> int:
     args = parse_args()
     try:
+        if args.stage_split_development:
+            if args.version or args.icon:
+                raise DebianPackageError("split development staging uses manifest version and packaged icon")
+            stage=stage_split_debian_product(args.package_dir,args.output_root)
+            print(f"unsigned_development_stage={stage}")
+            return 0
+        if not args.version or not args.icon:
+            raise DebianPackageError("legacy Debian packaging requires --version and --icon")
         deb, sidecar = build_deb(
             args.package_dir,
             args.output_root,

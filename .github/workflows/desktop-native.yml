@@ -19,6 +19,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
       - uses: Swatinem/rust-cache@v2
       - name: Install Linux desktop prerequisites
         if: runner.os == 'Linux'
@@ -41,6 +44,11 @@ jobs:
             libxcb1-dev \
             libxkbcommon-dev \
             libxkbcommon-x11-dev \
+            mesa-vulkan-drivers \
+            libgl1-mesa-dri \
+            libegl1 \
+            xauth \
+            xvfb \
             pkg-config
       - name: Locate Windows FXC
         if: runner.os == 'Windows'
@@ -69,4 +77,30 @@ jobs:
           "GPUI_FXC_PATH=$fxc" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
           Write-Host "Using GPUI_FXC_PATH=$fxc"
       - name: Build native GPUI desktop
-        run: cargo build -p lawkb-desktop --features gpui-ui
+        run: cargo build --locked -p lawkb-desktop --features gpui-ui
+      - name: Check embedded production-style Windows manifest
+        if: runner.os == 'Windows'
+        run: python tools/check_windows_desktop_manifest.py target/debug/lawkb-desktop.exe
+      - name: Test desktop logic with native driver features
+        run: cargo test --locked -p lawkb-desktop --features driver
+      - name: Build isolated smoke executables
+        run: |
+          cargo build --locked -p lawkb-cli -p lawkb-worker
+          cargo build --locked -p lawkb-desktop --features driver
+      - name: Check embedded driver Windows manifest
+        if: runner.os == 'Windows'
+        run: python tools/check_windows_desktop_manifest.py target/debug/lawkb-desktop.exe
+      - name: Exercise driver navigation on Windows or macOS
+        if: runner.os != 'Linux'
+        run: |
+          python tools/smoke_desktop_navigation.py
+          python tools/smoke_chat_sessions.py
+          python tools/smoke_settings_center.py
+      - name: Exercise Linux driver navigation with a software display
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          export XDG_RUNTIME_DIR="$(mktemp -d)" LIBGL_ALWAYS_SOFTWARE=1
+          xvfb-run -a -s "-screen 0 1280x960x24" python tools/smoke_desktop_navigation.py
+          xvfb-run -a -s "-screen 0 1280x960x24" python tools/smoke_chat_sessions.py
+          xvfb-run -a -s "-screen 0 1280x960x24" python tools/smoke_settings_center.py

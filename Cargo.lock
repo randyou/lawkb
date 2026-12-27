@@ -6648,6 +6648,8 @@ dependencies = [
  "fs2",
  "gpui-kit",
  "lawkb-app",
+ "serde",
+ "serde_json",
  "tempfile",
  "time",
  "tokio",

@@ -33,6 +33,7 @@ impl EvidencePolicyOrigin {
 #[derive(Clone, Debug)]
 pub(crate) struct LoadedEvidencePolicy {
     pub(crate) policy: EvidencePolicy,
+    pub(crate) locked: bool,
     pub(crate) origin: EvidencePolicyOrigin,
 }
 
@@ -50,20 +51,21 @@ fn resolve_evidence_policy_from(
     executable: Option<&Path>,
 ) -> Result<LoadedEvidencePolicy> {
     if let Some(path) = explicit {
-        return load_policy(path);
+        return load_policy(path, true);
     }
     if let Some(path) = environment {
-        return load_policy(path);
+        return load_policy(path, true);
     }
     if let Some(executable) = executable {
         for candidate in app_policy_candidates(executable) {
             if candidate.exists() {
-                return load_policy(&candidate);
+                return load_policy(&candidate, false);
             }
         }
     }
     Ok(LoadedEvidencePolicy {
         policy: EvidencePolicy::compiled_default().clone(),
+        locked: false,
         origin: EvidencePolicyOrigin::Embedded,
     })
 }
@@ -87,7 +89,7 @@ fn app_policy_candidates(executable: &Path) -> Vec<PathBuf> {
     candidates
 }
 
-fn load_policy(path: &Path) -> Result<LoadedEvidencePolicy> {
+fn load_policy(path: &Path, locked: bool) -> Result<LoadedEvidencePolicy> {
     let metadata = fs::metadata(path).map_err(|error| {
         KbError::InvalidInput(format!(
             "cannot read evidence policy {}: {error}",
@@ -127,6 +129,7 @@ fn load_policy(path: &Path) -> Result<LoadedEvidencePolicy> {
     let canonical = fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
     Ok(LoadedEvidencePolicy {
         policy,
+        locked,
         origin: EvidencePolicyOrigin::File(canonical),
     })
 }
