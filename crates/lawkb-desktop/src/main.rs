@@ -19,6 +19,8 @@ mod settings_controls;
 mod single_instance;
 #[cfg(feature = "gpui-ui")]
 mod view;
+#[cfg(any(feature = "gpui-ui", test))]
+mod visual;
 
 #[cfg(feature = "gpui-ui")]
 use gpui_kit::{

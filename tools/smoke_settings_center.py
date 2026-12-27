@@ -78,7 +78,9 @@ quit
 key {mod}-a
 type appearance
 wait 250
+click id:appearance-select
 click label:深色
+click id:zoom-select
 click label:200%
 wait 250
 key {mod}-s
@@ -95,8 +97,10 @@ quit
 wait 150
 click label:设置
 wait 150
+click id:settings-category-select
 click label:界面与无障碍
 wait 150
+click id:appearance-select
 click label:浅色
 click label:返回对话
 wait 150

@@ -47,6 +47,21 @@ impl Category {
             Self::Tuning => "调优配置",
         }
     }
+    pub const fn description(self) -> &'static str {
+        match self {
+            Self::Appearance => "调整阅读和操作方式。界面预览立即生效，取消可恢复。",
+            Self::Workspace => "打开或切换工作区，导入本地资料，管理筛选条件及笔记。",
+            Self::Search => "设置检索结果数和每次回答允许引用的证据数量。",
+            Self::Evidence => "设置语义证据的判定条件。下调余量越大，有文本支持时允许的分数越低。",
+            Self::Chinese => "调整中文文本匹配的长度、覆盖率和连续片段。",
+            Self::Latin => "调整拉丁文词语匹配和覆盖率。",
+            Self::Titles => "调整法名、机关、条号及标题边界识别。",
+            Self::Lexicons => "编辑词表及主张方向，保存前完整校验。",
+            Self::Models => "配置本地模型包和外部服务；发送内容前必须单独确认。",
+            Self::Index => "管理检索索引、备份、恢复和故障处理。",
+            Self::Tuning => "查看差异、恢复程序预设、导入和导出。",
+        }
+    }
     pub const fn keywords(self) -> &'static str {
         match self {
             Self::Appearance => {

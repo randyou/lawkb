@@ -1,11 +1,13 @@
 //! GPUI state for the data-driven settings forms. File operations stay in preferences.
 use crate::{
     preferences::{self, ModelPreferenceFile, TuningFile, UiPreferenceFile},
-    settings::{self, Category, UiPreferences},
+    settings::{self, Appearance, CATEGORIES, Category, UiPreferences},
     view::DesktopView,
 };
 use gpui_kit::component::{
+    IndexPath,
     input::{InputEvent, InputState, TextareaState},
+    select::{SearchableVec, SelectEvent, SelectState},
     slider::{SliderEvent, SliderState, SliderValue},
 };
 use gpui_kit::{AppContext as _, Context, Entity, Subscription, Window};
@@ -190,6 +192,9 @@ impl TuningForm {
 pub struct SettingsControls {
     pub category: Category,
     pub search: Entity<InputState>,
+    pub category_select: Entity<SelectState<SearchableVec<String>>>,
+    pub appearance_select: Entity<SelectState<SearchableVec<String>>>,
+    pub zoom_select: Entity<SelectState<SearchableVec<String>>>,
     pub transfer_path: Entity<InputState>,
     pub ui: UiPreferences,
     pub saved_ui: UiPreferences,
@@ -203,17 +208,22 @@ pub struct SettingsControls {
     pub leave_pending: bool,
     pub confirm_reset: bool,
     _search_subscription: Subscription,
+    _select_subscriptions: Vec<Subscription>,
 }
 impl SettingsControls {
     pub fn new(window: &mut Window, cx: &mut Context<DesktopView>) -> Self {
-        let search = cx.new(|cx| InputState::new(window, cx).placeholder("搜索分类、名称、配置键"));
+        let search = cx.new(|cx| InputState::new(window, cx).placeholder("搜索设置"));
         let transfer_path =
             cx.new(|cx| InputState::new(window, cx).placeholder("调优差异 JSON 文件路径"));
-        let sub = cx.subscribe(&search, |view, _, event: &InputEvent, cx| {
-            if matches!(event, InputEvent::Change) {
-                view.settings_query_changed(cx);
-            }
-        });
+        let sub = cx.subscribe_in(
+            &search,
+            window,
+            |view, _, event: &InputEvent, window, cx| {
+                if matches!(event, InputEvent::Change) {
+                    view.settings_query_changed(window, cx);
+                }
+            },
+        );
         let directory = preferences::user_directory().ok();
         let mut notice = None;
         let ui_file = directory
@@ -252,9 +262,82 @@ impl SettingsControls {
                     None
                 }
             });
+        let category_select = cx.new(|cx| {
+            SelectState::new(
+                SearchableVec::new(
+                    CATEGORIES
+                        .iter()
+                        .map(|c| c.label().to_owned())
+                        .collect::<Vec<_>>(),
+                ),
+                Some(IndexPath::new(1)),
+                window,
+                cx,
+            )
+        });
+        let appearance_select = cx.new(|cx| {
+            SelectState::new(
+                SearchableVec::new(
+                    ["跟随系统", "浅色", "深色", "高对比度"]
+                        .into_iter()
+                        .map(str::to_owned)
+                        .collect::<Vec<_>>(),
+                ),
+                Some(IndexPath::new(appearance_index(&ui))),
+                window,
+                cx,
+            )
+        });
+        let zoom_select = cx.new(|cx| {
+            SelectState::new(
+                SearchableVec::new(
+                    [100, 125, 150, 175, 200]
+                        .into_iter()
+                        .map(|z| format!("{z}%"))
+                        .collect::<Vec<_>>(),
+                ),
+                Some(IndexPath::new(usize::from((ui.zoom_percent - 100) / 25))),
+                window,
+                cx,
+            )
+        });
+        let select_subscriptions = vec![
+            cx.subscribe_in(
+                &category_select,
+                window,
+                |view, _, event: &SelectEvent<SearchableVec<String>>, window, cx| {
+                    if let SelectEvent::Confirm(Some(label)) = event
+                        && let Some(category) = CATEGORIES.into_iter().find(|c| c.label() == label)
+                    {
+                        view.choose_category(category, window, cx);
+                    }
+                },
+            ),
+            cx.subscribe_in(
+                &appearance_select,
+                window,
+                |view, _, event: &SelectEvent<SearchableVec<String>>, window, cx| {
+                    if let SelectEvent::Confirm(Some(label)) = event {
+                        view.choose_appearance(label, window, cx);
+                    }
+                },
+            ),
+            cx.subscribe_in(
+                &zoom_select,
+                window,
+                |view, _, event: &SelectEvent<SearchableVec<String>>, window, cx| {
+                    if let SelectEvent::Confirm(Some(label)) = event {
+                        view.choose_zoom(label, window, cx);
+                    }
+                },
+            ),
+        ];
         Self {
             category: Category::Workspace,
             search,
+            category_select,
+            appearance_select,
+            zoom_select,
             transfer_path,
             ui: ui.clone(),
             saved_ui: ui,
@@ -268,9 +351,41 @@ impl SettingsControls {
             leave_pending: false,
             confirm_reset: false,
             _search_subscription: sub,
+            _select_subscriptions: select_subscriptions,
         }
+    }
+    pub fn sync_category(&self, window: &mut Window, cx: &mut Context<DesktopView>) {
+        let title = self.category.label().to_owned();
+        self.category_select
+            .update(cx, |state, cx| state.set_selected_value(&title, window, cx));
+    }
+    pub fn sync_appearance(&self, window: &mut Window, cx: &mut Context<DesktopView>) {
+        self.appearance_select.update(cx, |state, cx| {
+            state.set_selected_index(Some(IndexPath::new(appearance_index(&self.ui))), window, cx)
+        });
+        self.zoom_select.update(cx, |state, cx| {
+            state.set_selected_index(
+                Some(IndexPath::new(usize::from(
+                    (self.ui.zoom_percent - 100) / 25,
+                ))),
+                window,
+                cx,
+            )
+        });
     }
     pub fn dirty(&self, cx: &Context<DesktopView>) -> bool {
         self.ui != self.saved_ui || self.tuning.as_ref().is_some_and(|form| form.dirty(cx))
+    }
+}
+
+fn appearance_index(ui: &UiPreferences) -> usize {
+    if ui.high_contrast {
+        3
+    } else {
+        match ui.appearance {
+            Appearance::System => 0,
+            Appearance::Light => 1,
+            Appearance::Dark => 2,
+        }
     }
 }

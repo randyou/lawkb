@@ -2,17 +2,17 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
-use gpui_kit::base::Selectable as _;
 use gpui_kit::component::Disableable as _;
 use gpui_kit::component::{
-    ActiveTheme, Theme, ThemeMode, WindowExt as _,
+    ActiveTheme, Sizable as _, Size, Theme, ThemeMode, WindowExt as _,
     button::{Button, ButtonVariants},
     checkbox::Checkbox,
     dialog::DialogButtonProps,
     input::{Input, InputEvent, InputState, Textarea, TextareaState},
     label::Label,
     live_region::LiveRegion,
-    sidebar::{Sidebar, SidebarMenu, SidebarMenuItem},
+    select::Select,
+    sidebar::{Sidebar, SidebarGroup, SidebarMenu, SidebarMenuItem},
     slider::Slider,
 };
 use gpui_kit::prelude::FluentBuilder as _;
@@ -34,6 +34,7 @@ use crate::settings_controls::{Editor, SettingsControls};
 
 pub struct DesktopView {
     settings_open: bool,
+    rail_visible: bool,
     settings_ui: SettingsControls,
     _appearance_observer: Subscription,
     chat_ui: ChatUi,
@@ -80,9 +81,9 @@ struct ChatUi {
     _query_submit: Rc<Subscription>,
     query_input: Entity<TextareaState>,
     note_input: Entity<InputState>,
-    results_scroll: ScrollHandle,
     reader_scroll: ScrollHandle,
     reader_visible: bool,
+    notes_open: bool,
     answer_focus: Vec<FocusHandle>,
     answer_cancel: Option<tokio::sync::watch::Sender<bool>>,
     last_scope: Option<lawkb_app::SearchRequest>,
@@ -134,9 +135,9 @@ impl ChatUi {
             citation_focus: None,
             result_focus: Vec::new(),
             chat_scroll: ScrollHandle::new(),
-            results_scroll: ScrollHandle::new(),
             reader_scroll: ScrollHandle::new(),
             reader_visible: false,
+            notes_open: false,
             answer_focus: Vec::new(),
             answer_cancel: None,
             last_scope: None,
@@ -258,6 +259,7 @@ impl DesktopView {
             cx.subscribe(&session_find, |_, _, _: &InputEvent, cx| cx.notify());
         Self {
             settings_open: false,
+            rail_visible: false,
             settings_ui,
             _appearance_observer: appearance_observer,
             chat_ui,
@@ -647,10 +649,19 @@ impl DesktopView {
                     .flex()
                     .flex_col()
                     .gap_1()
-                    .p_2()
-                    .rounded_md()
-                    .bg(cx.theme().muted)
-                    .child(Label::new(format!("历史问题 {}：{question}", index + 1)))
+                    .child(
+                        div().flex().justify_end().child(
+                            div()
+                                .max_w(
+                                    px(520. * f32::from(self.settings_ui.ui.zoom_percent) / 100.),
+                                )
+                                .p_4()
+                                .rounded_lg()
+                                .bg(cx.theme().accent)
+                                .text_color(cx.theme().foreground)
+                                .child(question.clone()),
+                        ),
+                    )
                     .when_some(submitted, |el, response| {
                         el.child(div().whitespace_normal().child(response.to_owned()))
                     })
@@ -668,11 +679,15 @@ impl DesktopView {
         }
         div().flex().flex_col().gap_2()
             .when(!self.chats.active_questions().is_empty(), |el| el
-                .child(Label::new("历史问题和结果摘要 · 非当前有效证据；选中的历史问题仅用于下一次本地检索，外部生成不会自动使用。"))
-                .child(div().id("session-history").max_h(px(200.)).overflow_y_scroll().child(rows)))
+                .child(div().id("session-history").child(rows))
+                .child(Label::new("历史问题和结果摘要 · 非当前有效证据；选中的历史问题仅用于下一次本地检索，外部生成不会自动使用。").text_sm().text_color(cx.theme().muted_foreground)))
     }
 
-    fn session_panel(&self, compact: bool, cx: &Context<Self>) -> impl IntoElement + use<> {
+    fn session_panel(
+        &self,
+        layout: crate::visual::Layout,
+        cx: &Context<Self>,
+    ) -> impl IntoElement + use<> {
         let filter = self.session_find.read(cx).value();
         let active = self.chats.active();
         let disabled = !self.can_change_chat(cx);
@@ -681,6 +696,7 @@ impl DesktopView {
                 let id = session.id;
                 let selected = id == active;
                 SidebarMenuItem::new(session.title.clone())
+                    .icon(crate::visual::icon("chat"))
                     .id(format!("chat-{id}"))
                     .accessibility_label(if selected {
                         format!("当前会话：{}", session.title)
@@ -697,87 +713,162 @@ impl DesktopView {
             .id("chat-sessions")
             .flex()
             .flex_col()
-            .gap_2()
-            .when(compact, |el| el.w_full())
-            .when(!compact, |el| el.w(px(210.0)).flex_shrink_0())
-            .p_2()
-            .rounded_md()
-            .border_1()
-            .border_color(cx.theme().border)
+            .h_full()
+            .min_h_0()
+            .w(px(layout.rail_width))
+            .flex_shrink_0()
+            .bg(cx.theme().sidebar)
+            .border_r_1()
+            .border_color(cx.theme().sidebar_border)
             .child(
-                Label::new(
-                    if self.history_file.as_ref().is_some_and(HistoryFile::enabled) {
-                        "会话 · 保存在本地"
-                    } else {
-                        "会话 · 本次运行"
-                    },
-                )
-                .font_weight(FontWeight::SEMIBOLD),
-            )
-            .when(
-                self.history_file.as_ref().is_some_and(|f| !f.enabled()),
-                |el| {
-                    el.child(Label::new(
-                        "默认不保存；开启后保留已提交的问题和结果摘要，不保存未提交草稿或授权。",
-                    ))
+                div()
+                    .w_full()
+                    .h(px(layout.px(64.)))
+                    .flex_shrink_0()
+                    .flex()
+                    .items_center()
+                    .justify_between()
+                    .px(px(layout.px(16.)))
                     .child(
-                        Button::new("enable-local-history")
-                            .label("在此工作区保存历史")
-                            .disabled(disabled)
-                            .on_click(cx.listener(|view, _, _, cx| view.enable_history(cx))),
+                        div()
+                            .font_weight(FontWeight::BOLD)
+                            .text_size(px(layout.px(26.)))
+                            .child("LawKB"),
                     )
-                },
-            )
-            .when(self.confirm_clear_history, |el| {
-                el.child(Label::new(
-                    "确认清除当前工作区历史，包括本次会话，不可撤销。",
-                ))
-                .child(
-                    Button::new("cancel-clear-history")
-                        .label("取消清除")
-                        .on_click(cx.listener(|view, _, _, cx| {
-                            view.confirm_clear_history = false;
-                            cx.notify();
-                        })),
-                )
-            })
-            .child(
-                Button::new("clear-local-history")
-                    .label(if self.confirm_clear_history {
-                        "确认清除历史"
-                    } else {
-                        "清除会话历史"
-                    })
-                    .disabled(
-                        disabled || self.workspace_path.is_none() && self.history_file.is_none(),
-                    )
-                    .on_click(cx.listener(|view, _, window, cx| view.clear_history(window, cx))),
-            )
-            .when_some(self.history_notice.as_ref(), |el, notice| {
-                el.child(Label::new(notice.clone()))
-            })
-            .child(
-                Button::new("new-chat")
-                    .label("新建会话")
-                    .disabled(disabled)
-                    .on_click(cx.listener(|view, _, window, cx| view.new_chat(window, cx))),
-            )
-            .child(
-                Input::new(&self.session_find)
-                    .id("find-chat")
-                    .accessibility_id("find-chat")
-                    .aria_label("查找会话"),
+                    .when(!layout.rail_docked, |el| {
+                        el.child(
+                            Button::new("rail-toggle")
+                                .ghost()
+                                .icon(crate::visual::icon("panel"))
+                                .accessibility_label("收起会话栏")
+                                .on_click(cx.listener(|view, _, _, cx| {
+                                    view.rail_visible = false;
+                                    cx.notify();
+                                })),
+                        )
+                    }),
             )
             .child(
                 div()
-                    .id("chat-list")
-                    .max_h(px(250.0))
-                    .overflow_y_scroll()
-                    .child(Sidebar::new("session-sidebar").w_full().child(menu)),
+                    .flex()
+                    .flex_col()
+                    .gap_3()
+                    .px(px(layout.px(16.)))
+                    .pt(px(layout.px(13.)))
+                    .child(
+                        Button::new("new-chat")
+                            .primary()
+                            .h(px(layout.px(42.)))
+                            .icon(crate::visual::icon("plus"))
+                            .label("新建会话")
+                            .disabled(disabled)
+                            .on_click(cx.listener(|view, _, window, cx| view.new_chat(window, cx))),
+                    )
+                    .child(
+                        Input::new(&self.session_find)
+                            .id("find-chat")
+                            .accessibility_id("find-chat")
+                            .aria_label("查找会话")
+                            .prefix(crate::visual::icon("search"))
+                            .with_size(Size::Large),
+                    )
+                    .child(
+                        Label::new("会话")
+                            .text_sm()
+                            .text_color(cx.theme().muted_foreground),
+                    ),
             )
             .when(self.chats.visible(filter.as_ref()).next().is_none(), |el| {
-                el.child(Label::new("没有匹配的会话"))
+                el.child(div().px_4().child(Label::new("没有匹配的会话")))
             })
+            .child(
+                div()
+                    .id("chat-list")
+                    .flex_1()
+                    .min_h_0()
+                    .child(Sidebar::new("session-sidebar").w_full().child(menu.gap_2())),
+            )
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap_2()
+                    .px(px(layout.px(16.)))
+                    .pb(px(layout.px(8.)))
+                    .child(
+                        Label::new(
+                            if self.history_file.as_ref().is_some_and(HistoryFile::enabled) {
+                                "会话 · 已开启保存"
+                            } else {
+                                "会话 · 仅本机内存"
+                            },
+                        )
+                        .text_sm()
+                        .text_color(cx.theme().muted_foreground),
+                    )
+                    .when(
+                        self.history_file.as_ref().is_some_and(|f| !f.enabled()),
+                        |el| {
+                            el.child(
+                                Button::new("enable-local-history")
+                                    .ghost()
+                                    .label("在此工作区保存历史")
+                                    .disabled(disabled)
+                                    .on_click(
+                                        cx.listener(|view, _, _, cx| view.enable_history(cx)),
+                                    ),
+                            )
+                        },
+                    )
+                    .when(self.confirm_clear_history, |el| {
+                        el.child(Label::new(
+                            "确认清除当前工作区历史？将结束本次会话且不可撤销。",
+                        ))
+                        .child(
+                            Button::new("cancel-clear-history")
+                                .label("取消清除")
+                                .on_click(cx.listener(|view, _, _, cx| {
+                                    view.confirm_clear_history = false;
+                                    cx.notify();
+                                })),
+                        )
+                    })
+                    .child(
+                        Button::new("clear-local-history")
+                            .ghost()
+                            .label(if self.confirm_clear_history {
+                                "确认清除历史"
+                            } else {
+                                "清除会话历史"
+                            })
+                            .disabled(
+                                disabled
+                                    || self.workspace_path.is_none() && self.history_file.is_none(),
+                            )
+                            .on_click(
+                                cx.listener(|view, _, window, cx| view.clear_history(window, cx)),
+                            ),
+                    )
+                    .when_some(self.history_notice.as_ref(), |el, notice| {
+                        el.child(Label::new(notice.clone()))
+                    })
+                    .child(
+                        div()
+                            .w_full()
+                            .border_t_1()
+                            .border_color(cx.theme().sidebar_border)
+                            .pt_2()
+                            .child(
+                                Button::new("switch-page")
+                                    .ghost()
+                                    .label("设置")
+                                    .icon(crate::visual::icon("gear"))
+                                    .on_click(cx.listener(|view, _, window, cx| {
+                                        view.switch_page(true, window, cx)
+                                    })),
+                            ),
+                    ),
+            )
     }
 
     fn send(&mut self, label: &str, command: Command, cx: &mut Context<Self>) {
@@ -1012,43 +1103,11 @@ impl DesktopView {
         let size = px(16.0 * f32::from(pref.zoom_percent) / 100.0);
         window.set_rem_size(size);
         Theme::update(cx, |theme| {
-            theme.font_size = size;
-            theme.mono_font_size = px(13.0 * f32::from(pref.zoom_percent) / 100.0);
-            if pref.high_contrast {
-                let (bg, fg, accent, muted) = if mode.is_dark() {
-                    (0x000000, 0xffffff, 0xffff00, 0x101010)
-                } else {
-                    (0xffffff, 0x000000, 0x000080, 0xf5f5f5)
-                };
-                let bg = gpui_kit::rgb(bg).into();
-                let fg = gpui_kit::rgb(fg).into();
-                let accent = gpui_kit::rgb(accent).into();
-                let muted = gpui_kit::rgb(muted).into();
-                let c = &mut theme.colors;
-                c.background = bg;
-                c.foreground = fg;
-                c.border = fg;
-                c.input = fg;
-                c.ring = accent;
-                c.muted = muted;
-                c.muted_foreground = fg;
-                c.sidebar = bg;
-                c.sidebar_foreground = fg;
-                c.sidebar_border = fg;
-                c.primary = accent;
-                c.primary_foreground = bg;
-                c.link = accent;
-                c.button = muted;
-                c.button_foreground = fg;
-                c.button_hover = muted;
-                c.button_active = muted;
-                c.button_primary = accent;
-                c.button_primary_foreground = bg;
-                c.button_primary_hover = accent;
-                c.button_primary_active = accent;
-                c.sidebar_accent = accent;
-                c.sidebar_accent_foreground = bg;
-            }
+            crate::visual::apply_theme(
+                theme,
+                crate::visual::palette(mode.is_dark(), pref.high_contrast),
+                pref.zoom_percent,
+            );
         });
         gpui_kit::base::set_reduce_motion_preference(
             if pref.reduce_motion {
@@ -1071,7 +1130,7 @@ impl DesktopView {
     fn settings_dirty(&self, cx: &Context<Self>) -> bool {
         self.settings_ui.dirty(cx) || self.connection_draft(cx) != self.settings_ui.saved_model
     }
-    pub(crate) fn settings_query_changed(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn settings_query_changed(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let query = self.settings_ui.search.read(cx).value();
         let fields = self
             .settings_ui
@@ -1084,7 +1143,55 @@ impl DesktopView {
                 .find(|cat| cat.matches(query.as_ref(), &fields))
         {
             self.settings_ui.category = category;
+            self.settings_ui.sync_category(window, cx);
         }
+        cx.notify();
+    }
+
+    pub(crate) fn choose_category(
+        &mut self,
+        category: Category,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.settings_ui.category = category;
+        self.settings_ui.error_path = None;
+        self.settings_ui
+            .search
+            .update(cx, |input, cx| input.set_value("", window, cx));
+        self.settings_ui.sync_category(window, cx);
+        cx.notify();
+    }
+
+    pub(crate) fn choose_appearance(
+        &mut self,
+        label: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let (appearance, contrast) = match label {
+            "跟随系统" => (Appearance::System, false),
+            "浅色" => (Appearance::Light, false),
+            "深色" => (Appearance::Dark, false),
+            "高对比度" => (Appearance::Light, true),
+            _ => return,
+        };
+        self.settings_ui.ui.appearance = appearance;
+        self.settings_ui.ui.high_contrast = contrast;
+        Self::apply_appearance(&self.settings_ui.ui, window, cx);
+        cx.notify();
+    }
+
+    pub(crate) fn choose_zoom(&mut self, label: &str, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(zoom) = label
+            .strip_suffix('%')
+            .and_then(|v| v.parse::<u16>().ok())
+            .filter(|v| [100, 125, 150, 175, 200].contains(v))
+        else {
+            return;
+        };
+        self.settings_ui.ui.zoom_percent = zoom;
+        Self::apply_appearance(&self.settings_ui.ui, window, cx);
         cx.notify();
     }
 
@@ -1093,6 +1200,7 @@ impl DesktopView {
         let connection = self.connection_draft(cx);
         if let Err(error) = connection.validate() {
             self.settings_ui.category = Category::Models;
+            self.settings_ui.sync_category(window, cx);
             self.settings_ui.notice = Some(format!("模型连接配置无效：{error}"));
             self.endpoint_input
                 .read(cx)
@@ -1111,6 +1219,7 @@ impl DesktopView {
                         if let Some(path) = self.settings_ui.error_path.as_deref() {
                             if let Some(category) = Category::of_field(path) {
                                 self.settings_ui.category = category;
+                                self.settings_ui.sync_category(window, cx);
                             }
                             self.settings_ui
                                 .search
@@ -1207,6 +1316,7 @@ impl DesktopView {
 
     fn discard_settings(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.settings_ui.ui = self.settings_ui.saved_ui.clone();
+        self.settings_ui.sync_appearance(window, cx);
         let saved = self.settings_ui.saved_model.clone();
         self.endpoint_input
             .update(cx, |input, cx| input.set_value(saved.endpoint, window, cx));
@@ -1229,6 +1339,7 @@ impl DesktopView {
         if settings {
             self.chat_focus = window.focused(cx);
             self.settings_ui.category = Category::Workspace;
+            self.settings_ui.sync_category(window, cx);
             self.settings_ui
                 .search
                 .update(cx, |input, cx| input.set_value("", window, cx));
@@ -1255,20 +1366,20 @@ impl DesktopView {
             }
             self.settings_ui.leave_pending = true;
             let view = cx.entity();
-            window.open_dialog(cx, move |dialog, _, _| {
+            window.open_alert_dialog(cx, move |dialog, _, _| {
                 let accept = view.clone();
                 let cancel = view.clone();
                 let close = view.clone();
                 dialog
+                    .confirm()
                     .title("有未保存的设置")
-                    .child("离开会放弃本次未保存的界面偏好、连接和调优草稿，不影响资料库。")
+                    .description("离开会放弃本次未保存的界面偏好、连接和调优草稿，不影响资料库。")
                     .button_props(
                         DialogButtonProps::default()
                             .ok_text("放弃并返回")
                             .cancel_text("继续编辑")
                             .show_cancel(true),
                     )
-                    .overlay_closable(false)
                     .on_ok(move |_, window, cx| {
                         accept.update(cx, |view, cx| {
                             view.settings_ui.leave_pending = false;
@@ -1358,9 +1469,7 @@ impl DesktopView {
                 {
                     stops.push(first.clone());
                 }
-                if self.presenter.selected_block.is_some()
-                    && (window.viewport_size().width >= px(1000.0) || self.chat_ui.reader_visible)
-                {
+                if self.presenter.selected_block.is_some() && self.chat_ui.reader_visible {
                     stops.push(self.chat_ui.reader_focus.clone());
                 }
                 stops
@@ -1381,7 +1490,7 @@ impl DesktopView {
                 || key.key == "escape")
         {
             self.switch_page(false, window, cx);
-        } else if self.chat_ui.reader_focus.is_focused(window) && key.key == "escape" {
+        } else if self.chat_ui.reader_focus.contains_focused(window, cx) && key.key == "escape" {
             self.close_reader(window, cx);
         } else {
             return;
@@ -1714,135 +1823,293 @@ impl DesktopView {
 impl DesktopView {
     fn appearance_panel(&self, cx: &Context<Self>) -> impl IntoElement + use<> {
         let pref = &self.settings_ui.ui;
+        let scale = f32::from(pref.zoom_percent) / 100.;
+        let appearance_width = if scale < 1.5 { 112. } else { 92. };
+        let zoom_width = if scale < 1.5 { 90. } else { 71. };
+        let row = |title: &str, desc: &str, control: gpui_kit::AnyElement| {
+            div()
+                .flex()
+                .items_center()
+                .justify_between()
+                .gap_3()
+                .py(px(19. * scale))
+                .border_b_1()
+                .border_color(cx.theme().border)
+                .child(
+                    div()
+                        .flex()
+                        .flex_col()
+                        .flex_1()
+                        .min_w_0()
+                        .gap_1()
+                        .child(Label::new(title.to_owned()).font_weight(FontWeight::SEMIBOLD))
+                        .child(
+                            Label::new(desc.to_owned())
+                                .text_sm()
+                                .text_color(cx.theme().muted_foreground),
+                        ),
+                )
+                .child(control)
+        };
         div()
             .flex()
             .flex_col()
-            .gap_3()
-            .child(
-                Label::new("外观与无障碍偏好（独立于检索策略）").font_weight(FontWeight::SEMIBOLD),
-            )
-            .child(
-                div().flex().flex_wrap().gap_2().children(
-                    [
-                        (Appearance::System, "跟随系统"),
-                        (Appearance::Light, "浅色"),
-                        (Appearance::Dark, "深色"),
-                    ]
-                    .into_iter()
-                    .enumerate()
-                    .map(|(i, (mode, label))| {
-                        Button::new(("appearance", i))
-                            .label(label)
-                            .selected(mode == pref.appearance)
-                            .on_click(cx.listener(move |view, _, window, cx| {
-                                view.settings_ui.ui.appearance = mode;
-                                Self::apply_appearance(&view.settings_ui.ui, window, cx);
-                                cx.notify();
-                            }))
-                    }),
-                ),
-            )
-            .child(
-                Checkbox::new("high-contrast")
-                    .label("高对比度")
-                    .checked(pref.high_contrast)
-                    .on_click(cx.listener(|view, checked, window, cx| {
-                        view.settings_ui.ui.high_contrast = *checked;
-                        Self::apply_appearance(&view.settings_ui.ui, window, cx);
+            .child(row(
+                "外观",
+                "高对比度同时加强文字、边界与焦点。",
+                div()
+                    .w(px(appearance_width * scale))
+                    .h(px(38. * scale))
+                    .flex_shrink_0()
+                    .child(
+                        Select::new(&self.settings_ui.appearance_select)
+                            .id("appearance-select")
+                            .accessibility_label("外观")
+                            .w(px(appearance_width * scale))
+                            .h(px(38. * scale)),
+                    )
+                    .into_any_element(),
+            ))
+            .child(row(
+                "界面缩放",
+                "放大文字和控件，窄窗口自动切换为单栏。",
+                div()
+                    .w(px(zoom_width * scale))
+                    .h(px(38. * scale))
+                    .flex_shrink_0()
+                    .child(
+                        Select::new(&self.settings_ui.zoom_select)
+                            .id("zoom-select")
+                            .accessibility_label("界面缩放")
+                            .w(px(zoom_width * scale))
+                            .h(px(38. * scale)),
+                    )
+                    .into_any_element(),
+            ))
+            .child(row(
+                "播报回答摘要",
+                "关键错误和任务完成始终可读；可关闭额外摘要。",
+                Checkbox::new("read-summary")
+                    .with_size(Size::Large)
+                    .accessibility_label("播报回答摘要")
+                    .checked(pref.announce_summary)
+                    .on_click(cx.listener(|view, checked, _, cx| {
+                        view.settings_ui.ui.announce_summary = *checked;
                         cx.notify();
-                    })),
-            )
-            .child(
+                    }))
+                    .into_any_element(),
+            ))
+            .child(row(
+                "减少动态效果",
+                "关闭动画，同时尊重系统减少动态效果设置。",
                 Checkbox::new("reduce-motion")
-                    .label("减少动态（否则跟随系统）")
+                    .with_size(Size::Large)
+                    .accessibility_label("减少动态效果")
                     .checked(pref.reduce_motion)
                     .on_click(cx.listener(|view, checked, window, cx| {
                         view.settings_ui.ui.reduce_motion = *checked;
                         Self::apply_appearance(&view.settings_ui.ui, window, cx);
                         cx.notify();
-                    })),
-            )
+                    }))
+                    .into_any_element(),
+            ))
             .child(
-                Checkbox::new("read-summary")
-                    .label("读屏额外摘要（必要状态始终可读）")
-                    .checked(pref.announce_summary)
-                    .on_click(cx.listener(|view, checked, _, cx| {
-                        view.settings_ui.ui.announce_summary = *checked;
-                        cx.notify();
-                    })),
+                div()
+                    .mt_4()
+                    .rounded_lg()
+                    .bg(cx.theme().accent)
+                    .text_color(cx.theme().accent_foreground)
+                    .p_4()
+                    .flex()
+                    .gap_2()
+                    .items_start()
+                    .child(crate::visual::icon("access"))
+                    .child(
+                        Label::new("键盘操作  F6 切换区域，Tab 移动焦点，Esc 逐层退出，返回对话。")
+                            .text_sm(),
+                    ),
             )
-            .child(Label::new(format!("界面字号 {}%", pref.zoom_percent)))
-            .child(div().flex().flex_wrap().gap_2().children(
-                [100u16, 125, 150, 175, 200].into_iter().map(|zoom| {
-                    Button::new(("zoom", usize::from(zoom)))
-                        .label(format!("{zoom}%"))
-                        .selected(zoom == pref.zoom_percent)
-                        .on_click(cx.listener(move |view, _, window, cx| {
-                            view.settings_ui.ui.zoom_percent = zoom;
-                            Self::apply_appearance(&view.settings_ui.ui, window, cx);
-                            cx.notify();
-                        }))
-                }),
-            ))
-            .child(Label::new(
-                "改动即时预览；保存后重启保留，放弃修改恢复原外观。",
-            ))
     }
 
-    fn settings_navigation(&self, compact: bool, cx: &Context<Self>) -> impl IntoElement + use<> {
+    fn settings_navigation(
+        &self,
+        layout: crate::visual::Layout,
+        cx: &Context<Self>,
+    ) -> impl IntoElement + use<> {
+        let search = Input::new(&self.settings_ui.search)
+            .id("settings-search")
+            .accessibility_id("settings-search")
+            .aria_label("搜索设置")
+            .prefix(crate::visual::icon("search"))
+            .when(!layout.settings_compact, |input| {
+                input.suffix(
+                    Label::new(if cfg!(target_os = "macos") {
+                        "⌘ F"
+                    } else {
+                        "Ctrl F"
+                    })
+                    .text_sm()
+                    .text_color(cx.theme().muted_foreground),
+                )
+            });
+        let search = gpui_kit::Styled::h(search, px(layout.px(38.)));
+        if layout.settings_compact {
+            return div()
+                .flex()
+                .items_center()
+                .when(layout.field_stacked, |el| el.flex_col().items_start())
+                .gap_3()
+                .w_full()
+                .flex_shrink_0()
+                .bg(cx.theme().sidebar)
+                .px(px(layout.px(16.)))
+                .py(px(layout.px(10.)))
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .max_w(px(layout.px(337.5)))
+                        .child(search),
+                )
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap_2()
+                        .child(Label::new("设置页签"))
+                        .child(
+                            div().w(px(layout.px(134.5))).h(px(layout.px(38.))).child(
+                                Select::new(&self.settings_ui.category_select)
+                                    .id("settings-category-select")
+                                    .accessibility_label("设置页签")
+                                    .w(px(layout.px(134.5)))
+                                    .h(px(layout.px(38.))),
+                            ),
+                        ),
+                );
+        }
         let query = self.settings_ui.search.read(cx).value();
         let fields = self
             .settings_ui
             .tuning
             .as_ref()
             .map_or_else(Vec::new, |form| form.file.preset().fields());
-        let menu = SidebarMenu::new().children(
-            CATEGORIES
-                .into_iter()
-                .filter(|cat| cat.matches(query.as_ref(), &fields))
-                .map(|category| {
-                    SidebarMenuItem::new(category.label())
-                        .id(format!("setting-{}", category.label()))
-                        .active(self.settings_ui.category == category)
-                        .on_click(cx.listener(move |view, _, _, cx| {
-                            view.settings_ui.category = category;
-                            view.settings_ui.error_path = None;
-                            cx.notify();
-                        }))
-                }),
-        );
+        let groups = [
+            ("常规", &CATEGORIES[..2]),
+            ("检索与证据", &CATEGORIES[2..8]),
+            ("系统", &CATEGORIES[8..]),
+        ];
+        let selected = self.settings_ui.category;
+        let groups = groups
+            .into_iter()
+            .filter_map(|(label, categories)| {
+                let items = categories
+                    .iter()
+                    .copied()
+                    .filter(|cat| cat.matches(query.as_ref(), &fields))
+                    .map(|category| {
+                        SidebarMenuItem::new(category.label())
+                            .when(selected == category, |item| {
+                                item.border_l_2().border_color(cx.theme().accent_foreground)
+                            })
+                            .icon(crate::visual::icon(match category {
+                                Category::Appearance => "access",
+                                Category::Workspace => "database",
+                                Category::Search => "tune",
+                                Category::Evidence => "shield",
+                                Category::Chinese | Category::Latin => "file",
+                                Category::Titles => "book",
+                                Category::Lexicons => "layers",
+                                Category::Models => "chat",
+                                Category::Index => "undo",
+                                Category::Tuning => "gear",
+                            }))
+                            .id(format!("setting-{}", category.label()))
+                            .active(selected == category)
+                            .on_click(cx.listener(move |view, _, window, cx| {
+                                view.choose_category(category, window, cx)
+                            }))
+                    })
+                    .collect::<Vec<_>>();
+                if items.is_empty() {
+                    None
+                } else {
+                    Some(
+                        SidebarGroup::new(label)
+                            .child(SidebarMenu::new().gap(px(layout.px(14.))).children(items)),
+                    )
+                }
+            })
+            .collect::<Vec<_>>();
+        let empty = groups.is_empty();
         div()
             .flex()
             .flex_col()
             .gap_2()
-            .when(compact, |el| el.w_full())
-            .when(!compact, |el| el.w(px(245.)).flex_shrink_0())
+            .w(px(layout.rail_width))
+            .flex_shrink_0()
+            .h_full()
+            .min_h_0()
+            .bg(cx.theme().sidebar)
+            .border_r_1()
+            .border_color(cx.theme().sidebar_border)
             .child(
-                Input::new(&self.settings_ui.search)
-                    .id("settings-search")
-                    .accessibility_id("settings-search")
-                    .aria_label("查找设置"),
+                div()
+                    .px(px(layout.px(16.)))
+                    .pt(px(layout.px(22.)))
+                    .pb(px(layout.px(16.)))
+                    .child(search),
             )
-            .child(Sidebar::new("settings-categories").w_full().child(menu))
-            .when(
-                !CATEGORIES
-                    .into_iter()
-                    .any(|cat| cat.matches(query.as_ref(), &fields)),
-                |el| el.child(Label::new("没有匹配的设置分类")),
-            )
+            .when(empty, |el| el.child(Label::new("没有匹配的设置分类")))
+            .when(!empty, |el| {
+                el.child(
+                    div().flex_1().min_h_0().child(
+                        Sidebar::new("settings-categories")
+                            .w_full()
+                            .children(groups),
+                    ),
+                )
+            })
     }
 
-    fn tuning_panel(&self, category: Category, cx: &Context<Self>) -> impl IntoElement + use<> {
+    fn tuning_panel(
+        &self,
+        category: Category,
+        layout: crate::visual::Layout,
+        cx: &Context<Self>,
+    ) -> impl IntoElement + use<> {
         let Some(form) = &self.settings_ui.tuning else {
             return div().child(Label::new("调优文件不可用，未覆盖原件。请检查配置目录。"));
         };
         let query = self.settings_ui.search.read(cx).value();
         let locked = form.file.preset().evidence_locked();
-        let mut content = div()
-            .flex()
-            .flex_col()
-            .gap_3()
-            .child(Label::new(category.label()).font_weight(FontWeight::SEMIBOLD));
+        let mut content = div().flex().flex_col().gap_0();
+        if category == Category::Evidence {
+            let model = form
+                .rows
+                .iter()
+                .find_map(|row| {
+                    row.field
+                        .path
+                        .split_once("/model_thresholds/")
+                        .map(|(_, key)| key.replace("~1", "/").replace("~0", "~"))
+                })
+                .unwrap_or_default();
+            content = content.child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap_3()
+                    .mt_3()
+                    .mb_3()
+                    .child(Label::new("语义匹配").font_weight(FontWeight::SEMIBOLD))
+                    .child(
+                        Label::new(model)
+                            .text_sm()
+                            .text_color(cx.theme().muted_foreground),
+                    ),
+            );
+        }
         let mut found = false;
         for (index, row) in form.rows.iter().enumerate() {
             if Category::of_field(&row.field.path) != Some(category) {
@@ -1890,35 +2157,113 @@ impl DesktopView {
             }
             match &row.editor {
                 Editor::Scalar { input, slider } => {
-                    let range = match row.field.kind {
-                        lawkb_app::tuning::Kind::Integer { min, max } => {
-                            format!("范围 {min}–{max}；整数步长 1")
+                    let (title, help) = match row.field.path.as_str() {
+                        p if p.contains("/model_thresholds/") => (
+                            "语义相似度阈值".to_owned(),
+                            "判断语义证据是否达到基础分数".to_owned(),
+                        ),
+                        "/evidence/dense/semantic_only_margin" => (
+                            "纯语义命中余量".to_owned(),
+                            "缺少文本匹配时，在基础分数上增加".to_owned(),
+                        ),
+                        "/evidence/dense/polarity_override_margin" => (
+                            "方向冲突判定余量".to_owned(),
+                            "存在方向冲突时，要求更高的语义分数".to_owned(),
+                        ),
+                        "/evidence/dense/textual_floor_margin" => (
+                            "文本匹配下限余量".to_owned(),
+                            "有文本支持时，允许从基础分数下调".to_owned(),
+                        ),
+                        _ => {
+                            let name = row
+                                .field
+                                .accessible_label
+                                .split_once(" · ")
+                                .map_or(row.field.accessible_label.as_str(), |(_, name)| name)
+                                .to_owned();
+                            let range = match row.field.kind {
+                                lawkb_app::tuning::Kind::Integer { min, max } => {
+                                    format!("范围 {min}–{max}；整数步长 1")
+                                }
+                                lawkb_app::tuning::Kind::Decimal { min, max } => {
+                                    format!("范围 {min}–{max}；滑块步长 0.001")
+                                }
+                                lawkb_app::tuning::Kind::Text { max_chars } => {
+                                    format!("最多 {max_chars} 字符")
+                                }
+                                _ => String::new(),
+                            };
+                            (name, range)
                         }
-                        lawkb_app::tuning::Kind::Decimal { min, max } => {
-                            format!("范围 {min}–{max}；滑块步长 0.001，精确值可键入")
-                        }
-                        lawkb_app::tuning::Kind::Text { max_chars } => {
-                            format!("最多 {max_chars} 字符")
-                        }
-                        _ => String::new(),
                     };
-                    card = card.child(Label::new(range).text_sm()).child(
-                        Input::new(input)
-                            .id(("tuning-value", index))
-                            .accessibility_id(format!(
-                                "tuning-{}",
-                                row.field.path.trim_start_matches('/').replace('/', "-")
-                            ))
-                            .aria_label(row.field.accessible_label.clone())
-                            .disabled(disabled),
-                    );
+                    let changed = row.value(cx) != preset;
+                    let mut copy = div()
+                        .flex()
+                        .flex_col()
+                        .flex_1()
+                        .min_w_0()
+                        .gap_1()
+                        .child(
+                            div()
+                                .flex()
+                                .items_center()
+                                .gap_2()
+                                .child(Label::new(title).font_weight(FontWeight::SEMIBOLD))
+                                .when(changed, |el| {
+                                    el.child(
+                                        Label::new("自定义")
+                                            .text_sm()
+                                            .text_color(cx.theme().accent_foreground),
+                                    )
+                                }),
+                        )
+                        .child(
+                            Label::new(format!("{help} · 预设 {preset}"))
+                                .text_sm()
+                                .text_color(cx.theme().muted_foreground),
+                        )
+                        .when(disabled, |el| {
+                            el.child(Label::new("显式策略锁定，不可覆盖").text_sm())
+                        });
+                    if self.settings_ui.error_path.as_ref() == Some(&row.field.path) {
+                        copy = copy.child(Label::new("此处需要修正").text_color(cx.theme().danger));
+                    }
+                    let mut controls = div().flex().items_center().gap_3().flex_shrink_0();
                     if let Some(slider) = slider {
-                        card = card.child(
-                            Slider::new(slider)
-                                .accessibility_label(row.field.accessible_label.clone())
-                                .disabled(disabled),
+                        controls = controls.child(
+                            div().w(px(layout.px(166.))).child(
+                                Slider::new(slider)
+                                    .accessibility_label(row.field.accessible_label.clone())
+                                    .disabled(disabled),
+                            ),
                         );
                     }
+                    let width = if slider.is_some() { 86. } else { 225. };
+                    let id = format!(
+                        "tuning-{}",
+                        row.field.path.trim_start_matches('/').replace('/', "-")
+                    );
+                    controls = controls.child(
+                        div().w(px(layout.px(width))).child(
+                            Input::new(input)
+                                .id(id.clone())
+                                .accessibility_id(id)
+                                .aria_label(row.field.accessible_label.clone())
+                                .with_size(Size::Large)
+                                .disabled(disabled),
+                        ),
+                    );
+                    card = div()
+                        .flex()
+                        .items_center()
+                        .justify_between()
+                        .gap_3()
+                        .when(layout.field_stacked, |el| el.flex_col().items_start())
+                        .py(px(layout.px(21.8)))
+                        .border_b_1()
+                        .border_color(cx.theme().border)
+                        .child(copy)
+                        .child(controls);
                 }
                 Editor::List { raw, add, aliases } => {
                     let maybe_array =
@@ -2018,6 +2363,21 @@ impl DesktopView {
         }
         if !found {
             content = content.child(Label::new("没有匹配的调优字段"));
+        } else if category == Category::Evidence {
+            content = content.child(
+                div()
+                    .mt_3()
+                    .p_4()
+                    .rounded_lg()
+                    .bg(cx.theme().accent)
+                    .text_color(cx.theme().accent_foreground)
+                    .child(
+                        Label::new(
+                            "调整阈值可能改变拒答结果。保存后仅对新问题生效，已有回答保持原样。",
+                        )
+                        .text_sm(),
+                    ),
+            );
         }
         content
     }
@@ -2095,7 +2455,7 @@ impl DesktopView {
         let mut panel=div().flex().flex_col().gap_2()
             .child(Label::new("调优配置 · 预设、差异与来源").font_weight(FontWeight::SEMIBOLD))
             .child(Label::new("自定义参数未获得默认基线评测保证。显式策略锁定证据组。还原仅影响调优，不影响工作区、历史、笔记和界面设置。"))
-            .child(Input::new(&self.settings_ui.transfer_path).accessibility_id("tuning-transfer-path").aria_label("调优差异 JSON 路径"))
+            .child(Input::new(&self.settings_ui.transfer_path).id("tuning-transfer-path").accessibility_id("tuning-transfer-path").aria_label("调优差异 JSON 路径"))
             .child(div().flex().flex_wrap().gap_2()
                 .child(Button::new("preview-import-tuning").label("预览导入").on_click(cx.listener(|view,_,window,cx|view.import_tuning(window,cx))))
                 .child(Button::new("export-tuning").label("导出差异（不覆盖）").on_click(cx.listener(|view,_,_,cx|view.export_tuning(cx))))
@@ -2344,14 +2704,17 @@ impl Render for DesktopView {
                             .flex_row()
                             .items_start()
                             .gap_3()
-                            .p_2()
-                            .rounded_md()
-                            .border_1()
+                            .py_2()
+                            .border_b_1()
                             .border_color(cx.theme().border)
                             .child(
                                 Button::new(("show-block", index))
                                     .track_focus(&citation)
-                                    .label(format!("原文 {}", index + 1))
+                                    .label(format!("{}", index + 1))
+                                    .accessibility_label(format!("原文 {}", index + 1))
+                                    .ghost()
+                                    .bg(cx.theme().accent)
+                                    .text_color(cx.theme().accent_foreground)
                                     .on_click(cx.listener(move |view, _, window, cx| {
                                         view.chat_ui.citation_focus = Some(citation.clone());
                                         view.chat_ui.reader_visible = true;
@@ -2410,12 +2773,60 @@ impl Render for DesktopView {
                         .child("选择一条检索结果，在这里查看权威原文。")
                 },
                 |block| {
+                    let scale = f32::from(self.settings_ui.ui.zoom_percent) / 100.;
+                    let title = if block.document_title.is_empty() {
+                        block.title.clone()
+                    } else {
+                        block.document_title.clone()
+                    };
+                    let time_and_source =
+                        format!("{} · {}", block.source_id, block.authority_status.as_str());
                     div()
                         .flex()
                         .flex_col()
-                        .gap_2()
-                        .p_3()
-                        .child(Label::new(block.title.clone()).font_weight(FontWeight::SEMIBOLD))
+                        .gap_3()
+                        .child(
+                            div()
+                                .relative()
+                                .min_h(px(141. * scale))
+                                .overflow_hidden()
+                                .p(px(20. * scale))
+                                .rounded_lg()
+                                .bg(cx.theme().accent)
+                                .text_color(cx.theme().accent_foreground)
+                                .child(div().absolute().right_0().bottom_0().opacity(0.55).child(
+                                    crate::visual::reader_illustration().size(px(142. * scale)),
+                                ))
+                                .child(
+                                    div()
+                                        .relative()
+                                        .flex()
+                                        .flex_col()
+                                        .gap_2()
+                                        .max_w(px(210. * scale))
+                                        .child(Label::new("本地资料").text_sm())
+                                        .child(
+                                            div()
+                                                .text_size(px(25. * scale))
+                                                .font_weight(FontWeight::SEMIBOLD)
+                                                .child(title),
+                                        )
+                                        .child(Label::new(time_and_source).text_sm()),
+                                ),
+                        )
+                        .child(
+                            div()
+                                .mt_3()
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .text_size(px(18. * scale))
+                                .child(block.title.clone()),
+                        )
+                        .child(
+                            div()
+                                .whitespace_normal()
+                                .line_height(px(32. * scale))
+                                .child(block.text.clone()),
+                        )
                         .child(
                             Label::new(format!(
                                 "版本 {} · 块 {} · 来源 {} · {}",
@@ -2424,32 +2835,64 @@ impl Render for DesktopView {
                                 block.source_id,
                                 block.authority_status.as_str()
                             ))
-                            .text_sm(),
+                            .text_sm()
+                            .text_color(cx.theme().muted_foreground),
                         )
                         .when_some(block.source_url.as_ref(), |el, url| {
-                            el.child(Label::new(url.clone()))
+                            el.child(Label::new(url.clone()).text_sm())
                         })
                         .child(
-                            Button::new("copy-authoritative-text")
-                                .label("复制原文与出处")
-                                .on_click(cx.listener(|view, _, _, cx| {
-                                    if let Some(block) = &view.presenter.selected_block {
-                                        let text = format!(
-                                            "{}\n版本 {}\n块 {}\n来源 {}\n{}\n{}",
-                                            block.title,
-                                            block.version_id,
-                                            block.block_id,
-                                            block.source_id,
-                                            block.source_url.as_deref().unwrap_or("无来源网址"),
-                                            block.text
-                                        );
-                                        cx.write_to_clipboard(gpui_kit::ClipboardItem::new_string(
-                                            text,
-                                        ));
-                                    }
-                                })),
+                            div()
+                                .flex()
+                                .items_center()
+                                .gap_2()
+                                .flex_wrap()
+                                .child(
+                                    Button::new("copy-authoritative-text")
+                                        .icon(crate::visual::icon("copy"))
+                                        .label("复制原文")
+                                        .accessibility_label("复制原文与出处")
+                                        .on_click(cx.listener(|view, _, _, cx| {
+                                            if let Some(block) = &view.presenter.selected_block {
+                                                let text = format!(
+                                                    "{}\n版本 {}\n块 {}\n来源 {}\n{}\n{}",
+                                                    block.title,
+                                                    block.version_id,
+                                                    block.block_id,
+                                                    block.source_id,
+                                                    block
+                                                        .source_url
+                                                        .as_deref()
+                                                        .unwrap_or("无源地址"),
+                                                    block.text
+                                                );
+                                                cx.write_to_clipboard(
+                                                    gpui_kit::ClipboardItem::new_string(text),
+                                                );
+                                            }
+                                        })),
+                                )
+                                .child(
+                                    Button::new("open-note-editor")
+                                        .icon(crate::visual::icon("note"))
+                                        .label(if self.chat_ui.notes_open {
+                                            "收起笔记"
+                                        } else {
+                                            "记笔记"
+                                        })
+                                        .on_click(cx.listener(|view, _, window, cx| {
+                                            view.chat_ui.notes_open = !view.chat_ui.notes_open;
+                                            if view.chat_ui.notes_open {
+                                                view.chat_ui
+                                                    .note_input
+                                                    .read(cx)
+                                                    .focus_handle(cx)
+                                                    .focus(window, cx);
+                                            }
+                                            cx.notify();
+                                        })),
+                                ),
                         )
-                        .child(div().whitespace_normal().child(block.text.clone()))
                 },
             )
         };
@@ -2948,39 +3391,76 @@ impl Render for DesktopView {
             cx.theme().muted_foreground
         };
 
-        let (page_id, scroll, title, action) = if self.settings_open {
-            (
-                "settings-scroll",
-                &self.settings_scroll,
-                "LawKB · 设置",
-                "返回对话",
-            )
+        let viewport = window.viewport_size();
+        let layout = crate::visual::Layout::new(
+            f32::from(viewport.width),
+            f32::from(viewport.height),
+            self.settings_ui.ui.zoom_percent,
+        );
+        let page_id = if self.settings_open {
+            if layout.settings_scroll_page {
+                "settings-scroll"
+            } else {
+                "settings-page"
+            }
         } else {
-            (
-                "desktop-main-scroll",
-                &self.chat_ui.chat_scroll,
-                "LawKB · 本地问答",
-                "设置",
-            )
+            "desktop-main-scroll"
         };
-        let header = div()
-            .flex()
-            .items_center()
-            .justify_between()
-            .child(Label::new(title).text_xl().font_weight(FontWeight::BOLD))
-            .child(
-                Button::new("switch-page")
-                    .label(action)
-                    .on_click(cx.listener(|view, _, window, cx| {
-                        view.switch_page(!view.settings_open, window, cx)
-                    })),
-            );
+        let header = if self.settings_open {
+            let height = if layout.settings_compact { 48. } else { 64. };
+            div()
+                .flex()
+                .items_center()
+                .w_full()
+                .h(px(layout.px(height)))
+                .flex_shrink_0()
+                .border_b_1()
+                .border_color(cx.theme().border)
+                .child(
+                    div()
+                        .flex()
+                        .h_full()
+                        .items_center()
+                        .px(px(layout.px(16.)))
+                        .when(!layout.settings_compact, |el| {
+                            el.w(px(layout.rail_width))
+                                .bg(cx.theme().sidebar)
+                                .border_r_1()
+                                .border_color(cx.theme().border)
+                        })
+                        .child(
+                            div().flex().items_center().gap_1().child(
+                                Button::new("switch-page")
+                                    .ghost()
+                                    .icon(crate::visual::icon("back"))
+                                    .label("返回对话")
+                                    .on_click(cx.listener(|view, _, window, cx| {
+                                        view.switch_page(false, window, cx)
+                                    })),
+                            ),
+                        ),
+                )
+                .child(
+                    div()
+                        .flex_1()
+                        .px(px(layout.px(if layout.settings_compact {
+                            16.
+                        } else {
+                            28.
+                        })))
+                        .when(layout.settings_compact, |el| {
+                            el.border_l_1().border_color(cx.theme().border)
+                        })
+                        .child(Label::new("设置").text_xl().font_weight(FontWeight::BOLD)),
+                )
+        } else {
+            div()
+        };
         let page = div()
             .flex()
             .flex_col()
             .size_full()
             .id(page_id)
-            .track_scroll(scroll)
             .capture_key_down(cx.listener(|view, event: &KeyDownEvent, window, cx| {
                 if event.is_held
                     && event.keystroke.key == "enter"
@@ -2997,42 +3477,18 @@ impl Render for DesktopView {
                 }
             }))
             .on_key_down(cx.listener(Self::navigation_key))
-            .overflow_y_scroll()
             .bg(cx.theme().background)
             .text_color(cx.theme().foreground)
-            .p_4()
-            .gap_4()
-            .child(header)
-            .child(
-                div()
-                    .p_2()
-                    .rounded_md()
-                    .bg(cx.theme().muted)
-                    .text_color(status_color)
-                    .child(LiveRegion::new(
-                        "desktop-status",
-                        self.presenter.status.clone(),
-                    )),
-            )
-            .when_some(self.presenter.calibration_notice, |this, notice| {
-                this.child(Label::new(notice).text_color(cx.theme().muted_foreground))
+            .when(self.settings_open && layout.settings_scroll_page, |el| {
+                el.track_scroll(&self.settings_scroll).overflow_y_scroll()
             })
-            .when(self.presenter.error.is_some(), |this| {
-                let error = self.presenter.error.clone().unwrap_or_default();
-                this.child(
-                    div()
-                        .p_2()
-                        .rounded_md()
-                        .border_1()
-                        .border_color(cx.theme().danger)
-                        .text_color(cx.theme().danger)
-                        .child(error),
-                )
-            });
+            .when(!self.settings_open || !layout.settings_scroll_page, |el| {
+                el.overflow_hidden()
+            })
+            .when(self.settings_open, |el| el.child(header));
 
         if self.settings_open {
-            let compact = window.viewport_size().width
-                < px(1000.0 * f32::from(self.settings_ui.ui.zoom_percent) / 100.0);
+            let compact = layout.settings_compact;
             let workspace =
                 div()
                     .flex()
@@ -3213,172 +3669,503 @@ impl Render for DesktopView {
                     .flex_col()
                     .gap_3()
                     .child(self.limit_controls(cx))
-                    .child(self.tuning_panel(selected, cx))
+                    .child(self.tuning_panel(selected, layout, cx))
                     .into_any_element(),
-                _ => self.tuning_panel(selected, cx).into_any_element(),
+                _ => self.tuning_panel(selected, layout, cx).into_any_element(),
             };
+            let detail = div()
+                .flex()
+                .flex_col()
+                .w_full()
+                .max_w(px(layout.settings_width))
+                .mx_auto()
+                .px(px(layout.settings_inset))
+                .py(px(layout.px(if compact { 16. } else { 40. })))
+                .gap_3()
+                .child(
+                    div()
+                        .flex()
+                        .flex_col()
+                        .gap_1()
+                        .child(
+                            div()
+                                .text_size(px(layout.px(26.)))
+                                .font_weight(FontWeight::BOLD)
+                                .child(selected.label()),
+                        )
+                        .child(
+                            Label::new(selected.description())
+                                .text_sm()
+                                .text_color(cx.theme().muted_foreground),
+                        ),
+                )
+                .when_some(self.settings_ui.notice.as_ref(), |el, notice| {
+                    el.child(LiveRegion::new("settings-notice", notice.clone()))
+                })
+                .when(self.global_busy, |el| {
+                    el.child(LiveRegion::new(
+                        "desktop-status",
+                        self.presenter.status.clone(),
+                    ))
+                })
+                .when_some(self.presenter.error.as_ref(), |el, error| {
+                    el.child(Label::new(error.clone()).text_color(cx.theme().danger))
+                })
+                .child(content)
+                .when(self.presenter.answer_streaming, |el| {
+                    el.child(
+                        Button::new("stop-answer-settings")
+                            .label("停止生成")
+                            .on_click(cx.listener(|view, _, _, cx| view.stop_answer(cx))),
+                    )
+                });
+            let footer =
+                div()
+                    .w_full()
+                    .flex_shrink_0()
+                    .border_t_1()
+                    .border_color(cx.theme().border)
+                    .bg(cx.theme().background)
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .flex_wrap()
+                            .gap_2()
+                            .max_w(px(layout.settings_width))
+                            .w_full()
+                            .mx_auto()
+                            .px(px(layout.settings_inset))
+                            .py(px(layout.px(if compact { 10. } else { 16. })))
+                            .child(
+                                Button::new("reset-all-tuning")
+                                    .ghost()
+                                    .icon(crate::visual::icon("undo"))
+                                    .label(if self.settings_ui.confirm_reset {
+                                        "确认还原全部调优"
+                                    } else {
+                                        "还原全部调优预设"
+                                    })
+                                    .disabled(
+                                        selected == Category::Appearance
+                                            || self.settings_ui.tuning.is_none(),
+                                    )
+                                    .on_click(cx.listener(|view, _, window, cx| {
+                                        view.reset_tuning(window, cx)
+                                    })),
+                            )
+                            .child(
+                                Label::new(if self.settings_dirty(cx) {
+                                    "有未保存的更改"
+                                } else {
+                                    "全部已保存"
+                                })
+                                .text_sm()
+                                .text_color(cx.theme().muted_foreground),
+                            )
+                            .child(div().flex_1())
+                            .child(
+                                Button::new("discard-settings")
+                                    .with_size(Size::Large)
+                                    .label("取消")
+                                    .on_click(cx.listener(|view, _, window, cx| {
+                                        view.discard_settings(window, cx);
+                                        cx.notify();
+                                    })),
+                            )
+                            .child(
+                                Button::new("save-settings")
+                                    .with_size(Size::Large)
+                                    .primary()
+                                    .label("保存更改")
+                                    .on_click(cx.listener(|view, _, window, cx| {
+                                        view.save_settings(window, cx)
+                                    })),
+                            ),
+                    );
+            if layout.settings_scroll_page {
+                return page.child(
+                    div()
+                        .flex()
+                        .flex_col()
+                        .flex_shrink_0()
+                        .min_w_0()
+                        .child(self.settings_navigation(layout, cx))
+                        .child(detail)
+                        .child(footer),
+                );
+            }
             return page.child(
                 div()
                     .flex()
-                    .gap_4()
+                    .flex_1()
+                    .min_h_0()
+                    .min_w_0()
                     .when(compact, |el| el.flex_col())
-                    .child(self.settings_navigation(compact, cx))
+                    .child(self.settings_navigation(layout, cx))
                     .child(
                         div()
                             .flex()
                             .flex_col()
                             .flex_1()
+                            .min_h_0()
                             .min_w_0()
-                            .gap_3()
-                            .when(self.settings_ui.ui.announce_summary, |el| {
-                                el.child(Label::new(format!("当前设置分类：{}", selected.label())))
-                            })
-                            .when_some(self.settings_ui.notice.as_ref(), |el, notice| {
-                                el.child(LiveRegion::new("settings-notice", notice.clone()))
-                            })
-                            .child(content)
                             .child(
                                 div()
-                                    .flex()
-                                    .flex_wrap()
-                                    .gap_2()
-                                    .child(
-                                        Button::new("save-settings")
-                                            .primary()
-                                            .label("保存设置")
-                                            .on_click(cx.listener(|view, _, window, cx| {
-                                                view.save_settings(window, cx)
-                                            })),
-                                    )
-                                    .child(
-                                        Button::new("discard-settings").label("放弃更改").on_click(
-                                            cx.listener(|view, _, window, cx| {
-                                                view.discard_settings(window, cx);
-                                                cx.notify();
-                                            }),
-                                        ),
-                                    ),
+                                    .flex_1()
+                                    .min_h_0()
+                                    .id("settings-scroll")
+                                    .track_scroll(&self.settings_scroll)
+                                    .overflow_y_scroll()
+                                    .child(detail),
                             )
-                            .when(self.presenter.answer_streaming, |el| {
-                                el.child(
-                                    Button::new("stop-answer-settings")
-                                        .label("停止生成")
-                                        .on_click(
-                                            cx.listener(|view, _, _, cx| view.stop_answer(cx)),
-                                        ),
-                                )
-                            }),
+                            .child(footer),
                     ),
             );
         }
-        let compact = window.viewport_size().width
-            < px(1000.0 * f32::from(self.settings_ui.ui.zoom_percent) / 100.0);
-        let chat = div()
+        let rail_open = layout.rail_docked || self.rail_visible;
+        let reader_open = self.chat_ui.reader_visible;
+        let paper =
+            crate::visual::palette(cx.theme().mode.is_dark(), self.settings_ui.ui.high_contrast)
+                .paper;
+        let header_height = layout.px(64.);
+        let col_width = layout.conversation_width(f32::from(viewport.width), reader_open);
+        let header = div()
+            .h(px(header_height))
+            .w_full()
+            .flex_shrink_0()
+            .flex()
+            .items_center()
+            .gap_2()
+            .px(px(layout.px(22.)))
+            .border_b_1()
+            .border_color(cx.theme().border)
+            .when(!layout.rail_docked, |el| {
+                el.child(
+                    Button::new("show-chat-rail")
+                        .ghost()
+                        .icon(crate::visual::icon("panel"))
+                        .accessibility_label("展开会话栏")
+                        .on_click(cx.listener(|view, _, _, cx| {
+                            view.rail_visible = !view.rail_visible;
+                            cx.notify();
+                        })),
+                )
+            })
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .overflow_hidden()
+                    .whitespace_nowrap()
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .child(
+                        self.chats
+                            .visible("")
+                            .find(|session| session.id == self.chats.active())
+                            .map(|session| session.title.clone())
+                            .unwrap_or_else(|| "新对话".to_owned()),
+                    ),
+            )
+            .when(self.presenter.selected_block.is_some(), |el| {
+                el.child(
+                    Button::new("show-authoritative-reader")
+                        .ghost()
+                        .label("法条原文")
+                        .icon(crate::visual::icon("book"))
+                        .on_click(cx.listener(|view, _, window, cx| {
+                            view.chat_ui.reader_visible = true;
+                            view.chat_ui.reader_focus.focus(window, cx);
+                            cx.notify();
+                        })),
+                )
+            })
+            .when(!layout.rail_docked && !rail_open, |el| {
+                el.child(
+                    Button::new("switch-page")
+                        .ghost()
+                        .label("设置")
+                        .icon(crate::visual::icon("gear"))
+                        .on_click(
+                            cx.listener(|view, _, window, cx| view.switch_page(true, window, cx)),
+                        ),
+                )
+            });
+
+        let calibration = self.presenter.calibration_notice;
+        let conversation = div()
             .flex()
             .flex_col()
+            .w_full()
+            .max_w(px(col_width))
+            .mx_auto()
+            .pt(px(layout.px(32.)))
+            .pb(px(layout.px(24.)))
             .gap_3()
-            .flex_1()
-            .min_w_0()
-            .child(Label::new("此处仅检索本地资料，包含历史版本。"))
-            .child(Label::new("Enter 检索，Shift+Enter 换行；输入法候选确认不发送。").text_sm())
             .when(!self.workspace_has_index, |el| {
                 el.child(
+                    div()
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_xl()
+                        .child("在本地知识库中检索法律资料"),
+                )
+                .child(Label::new(
+                    "检索及引用以当前工作区的有效证据为准。未获得有效证据时不生成回答。",
+                ))
+                .child(
                     Button::new("empty-library-settings")
-                        .label("打开资料设置")
+                        .ghost()
+                        .label("管理知识库")
                         .on_click(
                             cx.listener(|view, _, window, cx| view.switch_page(true, window, cx)),
                         ),
                 )
             })
+            .child(div().text_color(status_color).child(LiveRegion::new(
+                "desktop-status",
+                self.presenter.status.clone(),
+            )))
+            .when_some(calibration, |el, notice| {
+                el.child(
+                    Label::new(notice)
+                        .text_sm()
+                        .text_color(cx.theme().muted_foreground),
+                )
+            })
+            .when_some(self.presenter.error.as_ref(), |el, error| {
+                el.child(
+                    div()
+                        .p_2()
+                        .rounded_md()
+                        .border_1()
+                        .border_color(cx.theme().danger)
+                        .text_color(cx.theme().danger)
+                        .child(error.clone()),
+                )
+            })
             .child(self.history_context_panel(cx))
-            .child(preview_panel)
             .child(answer_panel)
-            .when(!self.chats.active_questions().is_empty(), |el| {
-                el.child(Label::new(format!(
-                    "当前会话 · {} 个问题",
-                    self.chats.active_questions().len()
-                )))
+            .when(self.presenter.search.is_some(), |el| {
+                el.child(Label::new("引用依据").font_weight(FontWeight::SEMIBOLD))
             })
             .child(
                 div()
                     .flex()
-                    .flex_row()
-                    .items_center()
+                    .flex_col()
                     .gap_2()
+                    .id("search-results-scroll")
+                    .child(results),
+            )
+            .when(self.presenter.search.is_some(), |el| {
+                el.child(preview_panel)
+            });
+        let composer = div()
+            .max_w(px(col_width))
+            .w_full()
+            .mx_auto()
+            .flex_shrink_0()
+            .flex()
+            .flex_col()
+            .gap_2()
+            .pb(px(layout.px(16.)))
+            .child(
+                div()
+                    .w_full()
+                    .flex()
+                    .flex_col()
+                    .gap_2()
+                    .px(px(layout.px(16.)))
+                    .py(px(layout.px(13.)))
+                    .rounded(px(layout.px(16.)))
+                    .border_1()
+                    .border_color(cx.theme().input)
+                    .bg(cx.theme().background)
                     .child(
-                        div().flex_1().child(
-                            Textarea::new(&self.chat_ui.query_input)
-                                .accessibility_id("query-input")
-                                .aria_label("输入法律问题"),
-                        ),
+                        Textarea::new(&self.chat_ui.query_input)
+                            .accessibility_id("query-input")
+                            .aria_label("输入法律问题")
+                            .appearance(false),
                     )
                     .child(
-                        Button::new("search")
-                            .primary()
-                            .label("混合检索")
-                            .on_click(cx.listener(|view, _, window, cx| view.search(window, cx))),
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap_2()
+                            .child(
+                                div()
+                                    .flex()
+                                    .items_center()
+                                    .gap_1()
+                                    .text_color(cx.theme().accent_foreground)
+                                    .child(crate::visual::icon("database"))
+                                    .child("本地知识库"),
+                            )
+                            .child(div().flex_1())
+                            .child(
+                                Label::new("Shift + Enter 换行")
+                                    .text_sm()
+                                    .text_color(cx.theme().muted_foreground),
+                            )
+                            .child(
+                                Button::new("search")
+                                    .primary()
+                                    .icon(crate::visual::icon("up"))
+                                    .accessibility_label("混合检索")
+                                    .rounded(px(layout.px(18.)))
+                                    .on_click(
+                                        cx.listener(|view, _, window, cx| view.search(window, cx)),
+                                    ),
+                            ),
                     ),
             )
             .child(
                 div()
-                    .flex()
-                    .when(compact, |el| el.flex_col())
-                    .when(!compact, |el| el.flex_row())
-                    .gap_4()
-                    .flex_1()
-                    .min_h(px(520.0))
-                    .child(
-                        div()
-                            .flex()
-                            .flex_col()
-                            .gap_2()
-                            .flex_1()
-                            .min_w_0()
-                            .id("search-results-scroll")
-                            .track_scroll(&self.chat_ui.results_scroll)
-                            .overflow_y_scroll()
-                            .child(Label::new("检索结果").font_weight(FontWeight::SEMIBOLD))
-                            .child(results),
-                    )
-                    .when(!compact || self.chat_ui.reader_visible, |el| {
-                        el.child(
-                            div()
-                                .flex()
-                                .flex_col()
-                                .gap_2()
-                                .flex_1()
-                                .min_w_0()
-                                .id("reader-scroll")
-                                .accessibility_id("reader-scroll")
-                                .role(gpui_kit::Role::Group)
-                                .track_focus(&self.chat_ui.reader_focus)
-                                .aria_label("条文原文，按 Escape 返回引用")
-                                .track_scroll(&self.chat_ui.reader_scroll)
-                                .overflow_y_scroll()
-                                .child(Label::new("权威原文").font_weight(FontWeight::SEMIBOLD))
-                                .child(
-                                    Button::new("close-reader")
-                                        .label(if compact {
-                                            "关闭原文"
-                                        } else {
-                                            "返回引用"
-                                        })
-                                        .on_click(cx.listener(|view, _, window, cx| {
-                                            view.close_reader(window, cx)
-                                        })),
-                                )
-                                .child(reader)
-                                .child(note_panel),
-                        )
-                    }),
+                    .text_center()
+                    .text_size(px(layout.px(12.)))
+                    .text_color(cx.theme().muted_foreground)
+                    .child("答案和资料须核对权威原文。按 Enter 检索；输入法候选确认不发送。"),
             );
+        let chat = div()
+            .flex()
+            .flex_col()
+            .flex_1()
+            .min_h_0()
+            .min_w_0()
+            .child(header)
+            .child(
+                div()
+                    .id("conversation-scroll")
+                    .flex_1()
+                    .min_h_0()
+                    .track_scroll(&self.chat_ui.chat_scroll)
+                    .overflow_y_scroll()
+                    .child(conversation),
+            )
+            .child(composer);
+        let reader_paging = self.presenter.selected_block.as_ref().and_then(|selected| {
+            let hits = &self.presenter.search.as_ref()?.hits;
+            let index = hits.iter().position(|hit| {
+                hit.block_id == selected.block_id && hit.version_id == selected.version_id
+            })?;
+            Some((
+                index,
+                hits.len(),
+                index
+                    .checked_sub(1)
+                    .and_then(|i| hits.get(i))
+                    .map(|h| (h.block_id, h.version_id)),
+                hits.get(index + 1).map(|h| (h.block_id, h.version_id)),
+            ))
+        });
+        let reader_panel = div()
+            .id("reader-panel")
+            .flex()
+            .flex_col()
+            .h_full()
+            .min_h_0()
+            .w(px(layout.reader_width.min(f32::from(viewport.width))))
+            .flex_shrink_0()
+            .bg(gpui_kit::rgb(paper))
+            .border_l_1()
+            .border_color(cx.theme().border)
+            .child(
+                div()
+                    .h(px(header_height))
+                    .w_full()
+                    .flex_shrink_0()
+                    .flex()
+                    .items_center()
+                    .gap_1()
+                    .px(px(layout.px(22.)))
+                    .border_b_1()
+                    .border_color(cx.theme().border)
+                    .child(Label::new("法条原文").font_weight(FontWeight::SEMIBOLD))
+                    .child(div().flex_1())
+                    .when_some(reader_paging, |el, (index, total, previous, next)| {
+                        el.child(
+                            Button::new("reader-previous")
+                                .ghost()
+                                .icon(crate::visual::icon("left"))
+                                .accessibility_label("上一条引用")
+                                .disabled(previous.is_none() || self.global_busy)
+                                .on_click(cx.listener(move |view, _, _, cx| {
+                                    if let Some((block, version)) = previous {
+                                        view.show_block(block, version, cx);
+                                    }
+                                })),
+                        )
+                        .child(Label::new(format!("{} / {}", index + 1, total)).text_sm())
+                        .child(
+                            Button::new("reader-next")
+                                .ghost()
+                                .icon(crate::visual::icon("right"))
+                                .accessibility_label("下一条引用")
+                                .disabled(next.is_none() || self.global_busy)
+                                .on_click(cx.listener(move |view, _, _, cx| {
+                                    if let Some((block, version)) = next {
+                                        view.show_block(block, version, cx);
+                                    }
+                                })),
+                        )
+                    })
+                    .child(
+                        Button::new("close-reader")
+                            .ghost()
+                            .icon(crate::visual::icon("close"))
+                            .accessibility_label("关闭原文")
+                            .on_click(
+                                cx.listener(|view, _, window, cx| view.close_reader(window, cx)),
+                            ),
+                    ),
+            )
+            .child(
+                div()
+                    .id("reader-scroll")
+                    .accessibility_id("reader-scroll")
+                    .role(gpui_kit::Role::Group)
+                    .track_focus(&self.chat_ui.reader_focus)
+                    .aria_label("权威原文，按 Escape 返回引用")
+                    .track_scroll(&self.chat_ui.reader_scroll)
+                    .overflow_y_scroll()
+                    .flex_1()
+                    .min_h_0()
+                    .px(px(layout.px(22.)))
+                    .py(px(layout.px(24.)))
+                    .child(reader)
+                    .when(
+                        self.chat_ui.notes_open && self.presenter.selected_block.is_some(),
+                        |el| el.child(note_panel),
+                    ),
+            );
+        // At narrow widths the original-text panel and session rail are drawers,
+        // not extra columns competing with the fixed composer.
         page.child(
             div()
+                .relative()
                 .flex()
-                .gap_3()
-                .when(compact, |el| el.flex_col())
-                .child(self.session_panel(compact, cx))
-                .child(chat),
+                .flex_1()
+                .min_h_0()
+                .min_w_0()
+                .when(layout.rail_docked, |el| {
+                    el.child(self.session_panel(layout, cx))
+                })
+                .child(chat)
+                .when(reader_open, |el| {
+                    el.child(reader_panel.when(!layout.reader_docked, |panel| {
+                        panel.absolute().top_0().bottom_0().right_0().occlude()
+                    }))
+                })
+                .when(!layout.rail_docked && rail_open, |el| {
+                    el.child(
+                        div()
+                            .absolute()
+                            .top_0()
+                            .bottom_0()
+                            .left_0()
+                            .occlude()
+                            .child(self.session_panel(layout, cx)),
+                    )
+                }),
         )
     }
 }
