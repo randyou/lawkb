@@ -68,22 +68,29 @@ def smoke(binaries, root):
     if os.name == "nt":
         with subprocess.Popen(
             [desktop], cwd=desktop.parent, env=env, stdin=subprocess.PIPE,
-            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL, stderr=subprocess.PIPE,
         ) as child:
             try:
-                subprocess.run(
+                uia = subprocess.run(
                     ["powershell.exe", "-NoProfile", "-ExecutionPolicy", "RemoteSigned", "-File",
                      ROOT / "scripts/test-desktop-uia.ps1", "-DesktopProcessId", str(child.pid)],
-                    check=True, timeout=40,
+                    check=False, timeout=40, capture_output=True,
                 )
             finally:
                 try:
-                    child.communicate(timeout=8)
+                    _, child_stderr = child.communicate(timeout=8)
                 except subprocess.TimeoutExpired:
                     child.kill()
                     child.wait()
                     raise
-            require(child.returncode == 0, f"UIA desktop exit {child.returncode}")
+            if uia.stdout:
+                print(uia.stdout.decode("utf-8", errors="replace"), end="")
+            startup = log.read_text(encoding="utf-8", errors="replace")[-2500:] if log.is_file() else "<missing>"
+            require(uia.returncode == 0 and child.returncode == 0,
+                    f"UIA exit={uia.returncode}, desktop={child.returncode}; "
+                    f"UIA stderr={uia.stderr.decode('utf-8', errors='replace')[-1800:]!r}; "
+                    f"desktop stderr={child_stderr.decode('utf-8', errors='replace')[-1800:]!r}; "
+                    f"startup={startup!r}")
     mac = os.sys.platform == "darwin"
     mod = "cmd" if mac else "ctrl"
     back = "cmd-[" if mac else "alt-left"

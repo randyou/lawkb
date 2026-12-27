@@ -80,27 +80,41 @@ jobs:
         run: cargo build --locked -p lawkb-desktop --features gpui-ui
       - name: Check embedded production-style Windows manifest
         if: runner.os == 'Windows'
-        run: python tools/check_windows_desktop_manifest.py target/debug/lawkb-desktop.exe
+        run: python tools/check_windows_desktop_manifest.py target/debug/lawkb-desktop.exe --min-stack-reserve-mib 16
       - name: Test desktop logic with native driver features
         run: cargo test --locked -p lawkb-desktop --features driver
       - name: Build isolated smoke executables
+        id: smoke-binaries
         run: |
           cargo build --locked -p lawkb-cli -p lawkb-worker
           cargo build --locked -p lawkb-desktop --features driver
       - name: Check embedded driver Windows manifest
         if: runner.os == 'Windows'
-        run: python tools/check_windows_desktop_manifest.py target/debug/lawkb-desktop.exe
+        run: python tools/check_windows_desktop_manifest.py target/debug/lawkb-desktop.exe --min-stack-reserve-mib 16
       - name: Exercise driver navigation on Windows or macOS
         if: runner.os != 'Linux'
-        run: |
-          python tools/smoke_desktop_navigation.py
-          python tools/smoke_chat_sessions.py
-          python tools/smoke_settings_center.py
+        run: python tools/smoke_desktop_navigation.py
+      - name: Exercise chat sessions on Windows or macOS
+        if: ${{ !cancelled() && steps.smoke-binaries.outcome == 'success' && runner.os != 'Linux' }}
+        run: python tools/smoke_chat_sessions.py
+      - name: Exercise settings center on Windows or macOS
+        if: ${{ !cancelled() && steps.smoke-binaries.outcome == 'success' && runner.os != 'Linux' }}
+        run: python tools/smoke_settings_center.py
       - name: Exercise Linux driver navigation with a software display
         if: runner.os == 'Linux'
         shell: bash
         run: |
           export XDG_RUNTIME_DIR="$(mktemp -d)" LIBGL_ALWAYS_SOFTWARE=1
           xvfb-run -a -s "-screen 0 1280x960x24" python tools/smoke_desktop_navigation.py
+      - name: Exercise Linux chat sessions with a software display
+        if: ${{ !cancelled() && steps.smoke-binaries.outcome == 'success' && runner.os == 'Linux' }}
+        shell: bash
+        run: |
+          export XDG_RUNTIME_DIR="$(mktemp -d)" LIBGL_ALWAYS_SOFTWARE=1
           xvfb-run -a -s "-screen 0 1280x960x24" python tools/smoke_chat_sessions.py
+      - name: Exercise Linux settings center with a software display
+        if: ${{ !cancelled() && steps.smoke-binaries.outcome == 'success' && runner.os == 'Linux' }}
+        shell: bash
+        run: |
+          export XDG_RUNTIME_DIR="$(mktemp -d)" LIBGL_ALWAYS_SOFTWARE=1
           xvfb-run -a -s "-screen 0 1280x960x24" python tools/smoke_settings_center.py

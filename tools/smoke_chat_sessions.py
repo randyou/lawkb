@@ -18,8 +18,18 @@ def drive(exe, env, script):
     result = subprocess.run([exe], input=script.encode("utf-8"), env=env,
                             cwd=exe.parent, capture_output=True, timeout=60)
     replies = [json.loads(line) for line in result.stdout.splitlines() if line.startswith(b'{"')]
-    require(result.returncode == 0, f"Desktop driver exit: {result.returncode}")
-    require(replies and all(reply.get("ok") for reply in replies), "Driver operation failed")
+    commands = [line for line in script.splitlines() if line.strip()]
+    for index, reply in enumerate(replies):
+        if not reply.get("ok"):
+            command = commands[index] if index < len(commands) else "<unknown>"
+            raise RuntimeError(f"Driver command {index + 1} ({command!r}) failed: {reply.get('error')}")
+    if result.returncode != 0:
+        startup = Path(env["LAWKB_DESKTOP_STARTUP_LOG"])
+        log = startup.read_text(encoding="utf-8", errors="replace")[-2500:] if startup.is_file() else "<missing>"
+        stderr = result.stderr.decode("utf-8", errors="replace")[-2500:]
+        raise RuntimeError(f"Desktop driver exit: {result.returncode} (0x{result.returncode & 0xffffffff:08x}); "
+                           f"replies={len(replies)}, stderr={stderr!r}, startup={log!r}")
+    require(bool(replies), "No driver responses")
     return [reply["elements"] for reply in replies if "elements" in reply]
 
 

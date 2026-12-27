@@ -1,8 +1,8 @@
 ﻿param([Parameter(Mandatory)][int]$DesktopProcessId)
-$app = Get-Process -Id $DesktopProcessId
+$ErrorActionPreference = 'Stop'
+$app = Get-Process -Id $DesktopProcessId -ErrorAction Stop
 if ($app.ProcessName -ne 'lawkb-desktop') { throw 'Expected the desktop test process' }
 # Run only against a debug desktop built with --features driver.
-$ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName UIAutomationClient
 Add-Type -AssemblyName UIAutomationTypes
 $element = [System.Windows.Automation.AutomationElement]

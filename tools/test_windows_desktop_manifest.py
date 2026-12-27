@@ -1,9 +1,14 @@
 """Offline manifest contract and desktop CI wiring tests."""
 from pathlib import Path
 import unittest
+import struct
+import tempfile
+from types import SimpleNamespace
+from unittest.mock import patch
 import xml.etree.ElementTree as ET
 
-from check_windows_desktop_manifest import inspect_manifest
+from check_windows_desktop_manifest import inspect_manifest, read_pe_stack_reserve
+from smoke_chat_sessions import drive
 
 MANIFEST = b"""<assembly xmlns="urn:schemas-microsoft-com:asm.v1" manifestVersion="1.0">
 <trustInfo xmlns="urn:schemas-microsoft-com:asm.v3"><security><requestedPrivileges>
@@ -45,6 +50,31 @@ class ManifestTests(unittest.TestCase):
         with self.assertRaises(ET.ParseError):
             inspect_manifest(b"not a manifest")
 
+    def test_stack_reserve_is_read_without_executing_the_binary(self):
+        with tempfile.TemporaryDirectory() as raw:
+            path = Path(raw) / "test.exe"
+            for magic, kind, expected in ((0x20B, "<Q", 16 * 1024 * 1024),
+                                          (0x10B, "<I", 2 * 1024 * 1024)):
+                header = bytearray(0x80 + 24 + 0xF0)
+                header[:2] = b"MZ"
+                struct.pack_into("<I", header, 0x3C, 0x80)
+                header[0x80:0x84] = b"PE\0\0"
+                struct.pack_into("<H", header, 0x80 + 20, 0xF0)
+                struct.pack_into("<H", header, 0x80 + 24, magic)
+                struct.pack_into(kind, header, 0x80 + 24 + 72, expected)
+                path.write_bytes(header)
+                self.assertEqual(read_pe_stack_reserve(path), expected)
+            path.write_bytes(b"MZ")
+            with self.assertRaises(ValueError):
+                read_pe_stack_reserve(path)
+
+    def test_native_driver_reports_the_first_failed_command_not_only_exit_code(self):
+        reply = SimpleNamespace(returncode=1, stdout=b'{"ok":true}\n{"ok":false,"error":"No element"}\n',
+                                stderr=b"")
+        with patch("smoke_chat_sessions.subprocess.run", return_value=reply):
+            with self.assertRaisesRegex(RuntimeError, r"Driver command 2 .*click label:Missing.*No element"):
+                drive(Path("fake.exe"), {}, "wait 200\nclick label:Missing\nquit\n")
+
     def test_desktop_ci_has_distinct_build_and_smoke_stages(self):
         path = Path(__file__).resolve().parents[1] / ".github/workflows/desktop-native.yml"
         workflow = path.read_text(encoding="utf8")
@@ -60,6 +90,7 @@ class ManifestTests(unittest.TestCase):
             "python tools/smoke_desktop_navigation.py",
             "python tools/smoke_chat_sessions.py",
             "python tools/check_windows_desktop_manifest.py",
+            "--min-stack-reserve-mib 16",
             "contents: read",
         ):
             self.assertIn(marker, workflow)

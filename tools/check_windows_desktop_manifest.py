@@ -5,6 +5,7 @@ import argparse
 import ctypes
 from pathlib import Path
 import sys
+import struct
 import xml.etree.ElementTree as ET
 
 V1 = "urn:schemas-microsoft-com:asm.v1"
@@ -14,6 +15,29 @@ WS16 = "http://schemas.microsoft.com/SMI/2016/WindowsSettings"
 WS20 = "http://schemas.microsoft.com/SMI/2020/WindowsSettings"
 COMPAT = "urn:schemas-microsoft-com:compatibility.v1"
 WIN10 = "{8e0f7a12-bfb3-4fe8-b9a5-48fd50a15a9a}"
+
+
+def read_pe_stack_reserve(path: Path) -> int:
+    """Read an EXE's stack reserve directly from the PE32/PE32+ optional header."""
+    with path.open("rb") as stream:
+        dos = stream.read(64)
+        if len(dos) != 64 or dos[:2] != b"MZ":
+            raise ValueError("Invalid DOS header")
+        offset = struct.unpack_from("<I", dos, 0x3C)[0]
+        stream.seek(offset)
+        coff = stream.read(24)
+        if len(coff) != 24 or coff[:4] != b"PE\0\0":
+            raise ValueError("Invalid PE signature")
+        optional_size = struct.unpack_from("<H", coff, 20)[0]
+        optional = stream.read(optional_size)
+        if len(optional) != optional_size or optional_size < 76:
+            raise ValueError("Missing PE optional header")
+        magic = struct.unpack_from("<H", optional, 0)[0]
+        if magic == 0x20B and optional_size >= 80:
+            return struct.unpack_from("<Q", optional, 72)[0]
+        if magic == 0x10B:
+            return struct.unpack_from("<I", optional, 72)[0]
+        raise ValueError("Unsupported PE optional header")
 
 
 def read_manifest(path: Path) -> bytes:
@@ -90,7 +114,14 @@ def main():
     parser.add_argument("executable", type=Path)
     parser.add_argument("--require-long-path", action="store_true",
                         help="Also fail if longPathAware is missing")
+    parser.add_argument("--min-stack-reserve-mib", type=int, default=0,
+                        help="Also check the desktop PE stack reserve in MiB")
     args = parser.parse_args()
+    reserve = read_pe_stack_reserve(args.executable)
+    print(f"PE stack reserve: {reserve} bytes")
+    if reserve < args.min_stack_reserve_mib * 1024 * 1024:
+        print("FAIL: desktop stack reserve is below required size", file=sys.stderr)
+        return 1
     errors, warnings = inspect_manifest(read_manifest(args.executable))
     for message in warnings:
         print(f"WARNING: {message}")
