@@ -771,8 +771,10 @@ impl DesktopView {
             .child(
                 div()
                     .id("chat-list")
-                    .max_h(px(250.0))
-                    .overflow_y_scroll()
+                    // Sidebar owns a virtual list and needs a definite height.
+                    // max-height alone collapsed its h_full() list to zero.
+                    .h(px(250.0))
+                    .flex_shrink_0()
                     .child(Sidebar::new("session-sidebar").w_full().child(menu)),
             )
             .when(self.chats.visible(filter.as_ref()).next().is_none(), |el| {
@@ -1255,20 +1257,20 @@ impl DesktopView {
             }
             self.settings_ui.leave_pending = true;
             let view = cx.entity();
-            window.open_dialog(cx, move |dialog, _, _| {
+            window.open_alert_dialog(cx, move |dialog, _, _| {
                 let accept = view.clone();
                 let cancel = view.clone();
                 let close = view.clone();
                 dialog
+                    .confirm()
                     .title("有未保存的设置")
-                    .child("离开会放弃本次未保存的界面偏好、连接和调优草稿，不影响资料库。")
+                    .description("离开会放弃本次未保存的界面偏好、连接和调优草稿，不影响资料库。")
                     .button_props(
                         DialogButtonProps::default()
                             .ok_text("放弃并返回")
                             .cancel_text("继续编辑")
                             .show_cancel(true),
                     )
-                    .overlay_closable(false)
                     .on_ok(move |_, window, cx| {
                         accept.update(cx, |view, cx| {
                             view.settings_ui.leave_pending = false;
@@ -1904,7 +1906,10 @@ impl DesktopView {
                     };
                     card = card.child(Label::new(range).text_sm()).child(
                         Input::new(input)
-                            .id(("tuning-value", index))
+                            .id(format!(
+                                "tuning-{}",
+                                row.field.path.trim_start_matches('/').replace('/', "-")
+                            ))
                             .accessibility_id(format!(
                                 "tuning-{}",
                                 row.field.path.trim_start_matches('/').replace('/', "-")
@@ -2095,7 +2100,7 @@ impl DesktopView {
         let mut panel=div().flex().flex_col().gap_2()
             .child(Label::new("调优配置 · 预设、差异与来源").font_weight(FontWeight::SEMIBOLD))
             .child(Label::new("自定义参数未获得默认基线评测保证。显式策略锁定证据组。还原仅影响调优，不影响工作区、历史、笔记和界面设置。"))
-            .child(Input::new(&self.settings_ui.transfer_path).accessibility_id("tuning-transfer-path").aria_label("调优差异 JSON 路径"))
+            .child(Input::new(&self.settings_ui.transfer_path).id("tuning-transfer-path").accessibility_id("tuning-transfer-path").aria_label("调优差异 JSON 路径"))
             .child(div().flex().flex_wrap().gap_2()
                 .child(Button::new("preview-import-tuning").label("预览导入").on_click(cx.listener(|view,_,window,cx|view.import_tuning(window,cx))))
                 .child(Button::new("export-tuning").label("导出差异（不覆盖）").on_click(cx.listener(|view,_,_,cx|view.export_tuning(cx))))
