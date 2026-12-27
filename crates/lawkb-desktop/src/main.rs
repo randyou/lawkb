@@ -4,9 +4,17 @@
 )]
 
 #[cfg(any(feature = "gpui-ui", test))]
+mod chat;
+#[cfg(any(feature = "gpui-ui", test))]
+mod preferences;
+#[cfg(any(feature = "gpui-ui", test))]
 mod presenter;
 #[cfg(any(feature = "gpui-ui", test))]
 mod service;
+#[cfg(any(feature = "gpui-ui", test))]
+mod settings;
+#[cfg(feature = "gpui-ui")]
+mod settings_controls;
 #[cfg(any(feature = "gpui-ui", test))]
 mod single_instance;
 #[cfg(feature = "gpui-ui")]

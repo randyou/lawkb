@@ -6,6 +6,7 @@ use lawkb_app::{
 };
 
 use crate::service::WorkerEvent;
+use lawkb_app::tuning::RequestInfo;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Phase {
@@ -15,19 +16,31 @@ pub enum Phase {
 }
 
 #[derive(Debug, Default)]
-pub struct Presenter {
+pub struct ConversationDisplay {
     pub phase: Option<Phase>,
     pub status: String,
     pub error: Option<String>,
     pub search: Option<SearchOutcome>,
     pub selected_block: Option<StoredBlock>,
     pub selected_notes: Vec<Note>,
-    pub review_notes: Vec<Note>,
+    pub search_snapshot: Option<RequestInfo>,
+    pub answer_snapshot: Option<RequestInfo>,
+    pending_search: Option<RequestInfo>,
     pub last_search_request: u64,
     pub last_answer_request: u64,
+    pub last_preview_request: u64,
+    pub answer_preview: Option<lawkb_app::tuning::DesktopAnswerPreview>,
     pub answer_draft: String,
     pub answer_outcome: Option<AnswerOutcome>,
     pub answer_streaming: bool,
+}
+
+#[derive(Debug, Default)]
+pub struct Presenter {
+    pub conversation: ConversationDisplay,
+    pub review_notes: Vec<Note>,
+    pub configured_limit: Option<usize>,
+    pub calibration_notice: Option<&'static str>,
     pub import_outcome: Option<String>,
     pub embedding_pack: Option<String>,
     pub embedding_identity: Option<String>,
@@ -38,6 +51,17 @@ pub struct Presenter {
     pub last_backup: Option<String>,
     pub last_restore: Option<String>,
 }
+impl std::ops::Deref for Presenter {
+    type Target = ConversationDisplay;
+    fn deref(&self) -> &Self::Target {
+        &self.conversation
+    }
+}
+impl std::ops::DerefMut for Presenter {
+    fn deref_mut(&mut self) -> &mut Self::Target {
+        &mut self.conversation
+    }
+}
 
 impl Presenter {
     pub fn begin_operation(&mut self, label: &str) {
@@ -47,22 +71,61 @@ impl Presenter {
     }
 
     pub fn begin_search(&mut self, request_id: u64) {
+        self.pending_search = None;
+        self.search_snapshot = None;
+        self.answer_preview = None;
+        self.last_preview_request = 0;
         self.last_search_request = request_id;
         self.begin_operation("Searching local library...");
     }
 
+    pub fn begin_preview(&mut self, request_id: u64) {
+        self.last_preview_request = request_id;
+        self.answer_preview = None;
+        self.begin_operation("正在本地预览有效证据（尚未外发）");
+    }
+
     pub fn begin_answer(&mut self, request_id: u64) {
+        self.answer_snapshot = None;
         self.last_answer_request = request_id;
         self.answer_draft.clear();
         self.answer_outcome = None;
         self.answer_streaming = true;
-        self.begin_operation("Preparing a consent-gated evidence request...");
+        self.begin_operation("正在准备回答，草稿尚未核验");
     }
 
     pub fn apply(&mut self, event: WorkerEvent) {
         match event {
+            WorkerEvent::TuningReady(info) => {
+                self.configured_limit = Some(info.configured_result_limit);
+                self.calibration_notice = info.calibration.notice();
+            }
+            WorkerEvent::RequestBound {
+                request_id,
+                answer,
+                info,
+            } => {
+                if request_id
+                    != if answer {
+                        self.last_answer_request
+                    } else {
+                        self.last_search_request
+                    }
+                {
+                    return;
+                }
+                self.configured_limit = Some(info.configured_result_limit);
+                self.calibration_notice = info.calibration.notice();
+                if answer {
+                    self.answer_snapshot = Some(info);
+                } else {
+                    self.pending_search = Some(info);
+                }
+            }
+            WorkerEvent::SavedWorkspace(_) => self.status = "正在打开上次的工作区…".into(),
+            WorkerEvent::PreferenceWarning(message) => self.status = message.into(),
             WorkerEvent::Opened {
-                path,
+                path: _,
                 embedding_pack,
                 embedding_identity,
                 active_generation,
@@ -71,19 +134,20 @@ impl Presenter {
             } => {
                 self.phase = Some(Phase::Ready);
                 self.status = if rebuild_required {
-                    format!(
-                        "Workspace ready: {}; embedding model differs from the active index — rebuild the index",
-                        path.display()
-                    )
+                    "Workspace ready; embedding model differs from the active index — rebuild the index".into()
                 } else if active_generation {
-                    format!("Workspace ready: {}", path.display())
+                    "Workspace ready".into()
                 } else {
-                    format!(
-                        "Workspace opened; import or rebuild the index: {}",
-                        path.display()
-                    )
+                    "Workspace opened; import or rebuild the index".into()
                 };
                 self.error = None;
+                self.configured_limit = None;
+                self.calibration_notice = None;
+                self.pending_search = None;
+                self.search_snapshot = None;
+                self.answer_snapshot = None;
+                self.answer_preview = None;
+                self.last_preview_request = 0;
                 self.search = None;
                 self.selected_block = None;
                 self.selected_notes.clear();
@@ -160,6 +224,13 @@ impl Presenter {
                 self.embedding_identity = Some(embedding_identity);
                 self.embedding_needs_rebuild = false;
                 self.maintenance = maintenance;
+                self.configured_limit = None;
+                self.calibration_notice = None;
+                self.pending_search = None;
+                self.search_snapshot = None;
+                self.answer_snapshot = None;
+                self.answer_preview = None;
+                self.last_preview_request = 0;
                 self.search = None;
                 self.selected_block = None;
                 self.selected_notes.clear();
@@ -219,14 +290,36 @@ impl Presenter {
                 }
                 self.phase = Some(Phase::Ready);
                 self.error = None;
-                self.status = if outcome.evidence_status == lawkb_app::EvidenceStatus::Insufficient
-                {
+                self.status = if outcome.hits.is_empty() {
+                    "没有本地命中：证据不足，已阻止生成".into()
+                } else if outcome.evidence_status == lawkb_app::EvidenceStatus::Insufficient {
                     "证据不足：无法回答，已阻止生成".into()
                 } else {
                     format!("{} results", outcome.hits.len())
                 };
+                self.search_snapshot = self.pending_search.take();
                 self.search = Some(outcome);
                 self.selected_block = None;
+                self.selected_notes.clear();
+            }
+            WorkerEvent::AnswerPreview { request_id, result } => {
+                if request_id != self.last_preview_request {
+                    return;
+                }
+                match result {
+                    Ok(preview) => {
+                        self.answer_preview = Some(preview);
+                        self.phase = Some(Phase::Ready);
+                        self.error = None;
+                        self.status = "本地预览已就绪，请查看范围与引用后确认".into();
+                    }
+                    Err(message) => {
+                        self.answer_preview = None;
+                        self.phase = Some(Phase::Error);
+                        self.error = Some(message);
+                        self.status = "预览失败，未发送".into();
+                    }
+                }
             }
             WorkerEvent::Block {
                 block,
@@ -265,16 +358,15 @@ impl Presenter {
                     return;
                 }
                 match event {
-                    AnswerEvent::DraftStarted { model } => {
+                    AnswerEvent::DraftStarted { .. } => {
                         self.phase = Some(Phase::Busy);
                         self.error = None;
                         self.answer_streaming = true;
-                        self.status = format!("Drafting with {model}; citations are not final");
+                        // Keep the live region stable until completion or failure.
                     }
                     AnswerEvent::DraftDelta(delta) => {
                         self.answer_streaming = true;
                         self.answer_draft.push_str(&delta);
-                        self.status = "Receiving an unverified draft...".into();
                     }
                     AnswerEvent::Completed(outcome) => {
                         self.phase = Some(Phase::Ready);
@@ -347,6 +439,25 @@ mod tests {
     };
 
     #[test]
+    fn stale_preview_failure_is_ignored_and_new_search_invalidates_it() {
+        let mut presenter = Presenter::default();
+        presenter.begin_preview(10);
+        presenter.apply(WorkerEvent::AnswerPreview {
+            request_id: 9,
+            result: Err("stale".into()),
+        });
+        assert_eq!(presenter.phase, Some(Phase::Busy));
+        presenter.apply(WorkerEvent::AnswerPreview {
+            request_id: 10,
+            result: Err("no evidence".into()),
+        });
+        assert_eq!(presenter.error.as_deref(), Some("no evidence"));
+        presenter.begin_search(11);
+        assert_eq!(presenter.last_preview_request, 0);
+        assert!(presenter.answer_preview.is_none() && presenter.search_snapshot.is_none());
+    }
+
+    #[test]
     fn backup_and_restore_events_publish_summaries_and_switch_embedding_state() {
         let mut presenter = Presenter::default();
         presenter.apply(WorkerEvent::BackupCreated {
@@ -398,6 +509,20 @@ mod tests {
     fn stale_search_results_and_errors_are_ignored() {
         let mut presenter = Presenter::default();
         presenter.begin_search(2);
+        let dir = tempfile::tempdir().unwrap();
+        let app = lawkb_app::KbApp::open(dir.path()).unwrap();
+        let info = app.desktop_request(None, None).unwrap().info().clone();
+        presenter.apply(WorkerEvent::RequestBound {
+            request_id: 1,
+            answer: false,
+            info: info.clone(),
+        });
+        assert!(presenter.pending_search.is_none());
+        presenter.apply(WorkerEvent::RequestBound {
+            request_id: 2,
+            answer: false,
+            info: info.clone(),
+        });
         presenter.apply(WorkerEvent::Search {
             request_id: 1,
             outcome: SearchOutcome {
@@ -428,6 +553,7 @@ mod tests {
             },
         });
         assert_eq!(presenter.phase, Some(Phase::Ready));
+        assert_eq!(presenter.search_snapshot.as_ref(), Some(&info));
         assert!(presenter.error.is_none());
         assert!(presenter.status.contains("证据不足"));
     }
@@ -526,6 +652,7 @@ mod tests {
             },
         });
         presenter.begin_answer(7);
+        let announcement = presenter.status.clone();
         presenter.apply(WorkerEvent::Answer {
             request_id: 7,
             event: AnswerEvent::DraftStarted {
@@ -534,9 +661,15 @@ mod tests {
         });
         presenter.apply(WorkerEvent::Answer {
             request_id: 7,
-            event: AnswerEvent::DraftDelta("Draft [E1]".into()),
+            event: AnswerEvent::DraftDelta("Draft ".into()),
+        });
+        assert_eq!(presenter.status, announcement);
+        presenter.apply(WorkerEvent::Answer {
+            request_id: 7,
+            event: AnswerEvent::DraftDelta("[E1]".into()),
         });
         assert_eq!(presenter.answer_draft, "Draft [E1]");
+        assert_eq!(presenter.status, announcement);
         assert!(presenter.search.is_some());
 
         let evidence = AnswerEvidence {

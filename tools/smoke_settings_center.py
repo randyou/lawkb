@@ -1,0 +1,120 @@
+"""M4 settings smoke using only the staged desktop, isolated preferences and no model.
+
+Run on a native test session (Linux can use Xvfb). This is a driver test, not
+a real screen-reader, contrast-measurement or platform IME acceptance.
+"""
+import argparse
+import json
+import os
+from pathlib import Path
+import tempfile
+
+from smoke_desktop_navigation import ROOT, require, stage
+from smoke_chat_sessions import drive, field_value
+
+
+def smoke(binaries, root):
+    exe = stage(binaries, root / "desktop", "desktop")
+    prefs = root / "preferences"
+    prefs.mkdir()
+    env = {k: v for k, v in os.environ.items()
+           if not k.upper().startswith(("LAWKB_", "GPUI_KIT_DRIVER", "ORT_"))}
+    env["PATH"] = os.path.join(os.environ["SystemRoot"], "System32") if os.name == "nt" else os.defpath
+    env.update(LAWKB_DRIVER_CONFIG_DIR=str(prefs),
+               LAWKB_DESKTOP_INSTANCE_LOCK=str(root / "lock"),
+               LAWKB_DESKTOP_STARTUP_LOG=str(root / "startup.log"),
+               GPUI_KIT_DRIVER="stdin", GPUI_KIT_DRIVER_SIZE="1200x900")
+    mod = "cmd" if os.sys.platform == "darwin" else "ctrl"
+    tuning = prefs / "tuning.user.json"
+    ui = prefs / "desktop.ui.json"
+    model = prefs / "desktop.model.json"
+    exported = root / "difference.json"
+
+    def edit(key, value):
+        target = key.rsplit("/", 1)[-1]
+        ident = "tuning-" + key.lstrip("/").replace("/", "-")
+        return (f"key {mod}-f\nkey {mod}-a\ntype {target}\nwait 200\n"
+                f"click id:{ident}\nkey {mod}-a\ntype {value}\nwait 150\n")
+
+    def open_settings():
+        return "wait 500\nclick label:设置\nwait 250\n"
+
+    initial = drive(exe, env, open_settings()
+                    + edit("/search/result_limit", "8")
+                    + edit("/search/evidence_limit", "9")
+                    + f"key {mod}-s\nwait 250\nfind id:tuning-search-evidence_limit\nquit\n")
+    require(field_value(initial[0]) == "9", "Rejected draft was not retained")
+    require(not tuning.exists(), "Invalid cross-field draft was persisted")
+    require(not ui.exists() and not model.exists(), "Default preferences produced a file")
+
+    saved = drive(exe, env, open_settings()
+                  + edit("/search/result_limit", "8")
+                  + edit("/search/evidence_limit", "8")
+                  + f"key {mod}-s\nwait 250\nfind id:tuning-search-evidence_limit\nquit\n")
+    require(field_value(saved[0]) == "8", "Save did not stay on active category")
+    delta = json.loads(tuning.read_bytes())
+    require(delta["overrides"] == {"/search/result_limit": 8, "/search/evidence_limit": 8},
+            "Unexpected saved delta")
+
+    drive(exe, env, open_settings() + f"""key {mod}-f
+key {mod}-a
+type tuning
+wait 200
+click id:tuning-transfer-path
+type {json.dumps(str(exported), ensure_ascii=False)}
+click label:导出差异（不覆盖）
+wait 200
+click label:还原预设（可撤销）
+click label:确认还原调优
+wait 250
+click label:撤销还原
+wait 250
+quit
+""")
+    require(json.loads(exported.read_bytes()) == delta, "Export differed from saved delta")
+    require(json.loads(tuning.read_bytes()) == delta, "Reset/undo failed to restore exact overrides")
+
+    drive(exe, env, open_settings() + f"""key {mod}-f
+key {mod}-a
+type appearance
+wait 250
+click label:深色
+click label:200%
+wait 250
+key {mod}-s
+wait 250
+quit
+""")
+    preferences = json.loads(ui.read_bytes())
+    require(preferences["appearance"] == "dark" and preferences["zoom_percent"] == 200,
+            "Appearance/zoom persistence failed")
+    require(json.loads(tuning.read_bytes()) == delta and not model.exists(),
+            "Appearance write altered tuning or created model preferences")
+
+    drive(exe, env, open_settings() + """click label:返回对话
+wait 150
+click label:设置
+wait 150
+click label:界面与无障碍
+wait 150
+click label:浅色
+click label:返回对话
+wait 150
+click label:继续编辑
+wait 150
+click label:返回对话
+wait 150
+click label:放弃并返回
+wait 150
+quit
+""")
+    require(json.loads(ui.read_bytes()) == preferences, "Discard wrote unsaved appearance")
+    print("PASS: lookup, invalid/valid cross-field drafts, save in place, export, reset/undo, appearance isolation, leave confirmation")
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--bin-dir", type=Path, default=ROOT / "target/debug")
+    args = parser.parse_args()
+    with tempfile.TemporaryDirectory(prefix="lawkb-settings-smoke-") as directory:
+        smoke(args.bin_dir.resolve(), Path(directory))

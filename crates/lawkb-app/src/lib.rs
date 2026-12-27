@@ -10,6 +10,7 @@ mod answer;
 mod embedding;
 mod evidence_policy;
 mod pipeline;
+pub mod tuning;
 
 pub use answer::{
     AnswerError, AnswerEvent, AnswerEvidence, AnswerOutcome, AnswerRequest, ConsentGrant,
@@ -47,6 +48,7 @@ pub struct KbApp {
     worker: Option<WorkerClient>,
     evidence_policy: EvidencePolicy,
     evidence_policy_origin: EvidencePolicyOrigin,
+    evidence_policy_locked: bool,
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
@@ -97,6 +99,7 @@ impl KbApp {
     /// workspace or rebuilding binaries.
     pub fn configure_evidence_policy(&mut self, path: Option<&Path>) -> Result<()> {
         let loaded = resolve_evidence_policy(path)?;
+        self.evidence_policy_locked = loaded.locked;
         self.evidence_policy = loaded.policy;
         self.evidence_policy_origin = loaded.origin;
         Ok(())
@@ -138,6 +141,7 @@ impl KbApp {
             workspace,
             embedding,
             worker: None,
+            evidence_policy_locked: loaded_policy.locked,
             evidence_policy: loaded_policy.policy,
             evidence_policy_origin: loaded_policy.origin,
         })
@@ -153,6 +157,7 @@ impl KbApp {
             embedding,
             LoadedEvidencePolicy {
                 policy: EvidencePolicy::compiled_default().clone(),
+                locked: false,
                 origin: EvidencePolicyOrigin::Embedded,
             },
         )
@@ -262,13 +267,22 @@ impl KbApp {
     }
 
     pub async fn search(&self, request: &SearchRequest) -> Result<SearchOutcome> {
+        self.search_using(request, &self.evidence_policy).await
+    }
+
+    async fn search_using(
+        &self,
+        request: &SearchRequest,
+        policy: &EvidencePolicy,
+    ) -> Result<SearchOutcome> {
         let mut outcome = self
             .workspace
-            .search_with_evidence_policy(request, self.embedding.as_ref(), &self.evidence_policy)
+            .search_with_evidence_policy(request, self.embedding.as_ref(), policy)
             .await?;
-        if let Some(notice) = self
-            .evidence_policy_origin
-            .override_notice(&self.evidence_policy)
+        if policy == &self.evidence_policy
+            && let Some(notice) = self
+                .evidence_policy_origin
+                .override_notice(&self.evidence_policy)
             && !outcome.notices.contains(&notice)
         {
             outcome.notices.push(notice);

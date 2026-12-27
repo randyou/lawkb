@@ -268,6 +268,45 @@ def create_app_bundle(package_dir: Path, container: Path) -> dict[str, Any]:
     }
 
 
+def create_split_app_bundle(package_dir: Path, container: Path) -> dict[str, Any]:
+    """Stage an unsigned, isolated split desktop app for local development only.
+
+    The existing signed bundle/DMG path is intentionally separate; this function
+    cannot generate release signing evidence or claim notarization.
+    """
+    from verify_release_package import VerificationError, verify_package
+    try:
+        verify_package(package_dir, mode="development")
+    except VerificationError as error:
+        fail(f"invalid split desktop package: {error}")
+    manifest = json.loads((package_dir/"release-manifest.json").read_text(encoding="utf8"))
+    package = manifest["package"]
+    if package.get("product") != "desktop" or package.get("platform") not in {"macos-arm64","macos-x86_64"}:
+        fail("split app staging requires a macOS desktop product")
+    app = container / "LawKB Desktop.app"
+    macos = app/"Contents"/"MacOS"
+    resources = app/"Contents"/"Resources"
+    if app.exists():
+        fail("split app already exists; use a fresh container")
+    macos.mkdir(parents=True)
+    resources.mkdir(parents=True)
+    for name in ("lawkb-desktop","lawkb-worker",ONNX_RUNTIME_NAME):
+        copy_regular(package_dir/"bin"/name,macos/name,name,executable=True)
+    copy_regular(package_dir/"bin"/"lawkb-product.json",macos/"lawkb-product.json","product identity")
+    copy_regular(package_dir/"assets"/"lawkb.icns",resources/"LawKB.icns","application icon")
+    copy_tree_regular(package_dir/"models"/"embedding",resources/"models"/"embedding","embedding pack")
+    copy_regular(package_dir/"config"/"evidence-policy.json",resources/"config"/"evidence-policy.json","evidence policy")
+    for name in ("LICENSE","THIRD_PARTY_NOTICES.md","README.md","release-manifest.json"):
+        copy_regular(package_dir/name,resources/name,name)
+    info=write_info_plist(app,package["version"])
+    info.update(CFBundleIdentifier=BUNDLE_IDENTIFIER+".desktop",
+                CFBundleDisplayName="LawKB Desktop",CFBundleName="LawKB Desktop",
+                CFBundleIconFile="LawKB.icns", LawKBProduct="desktop")
+    (app/"Contents"/"Info.plist").write_bytes(plistlib.dumps(info,fmt=plistlib.FMT_XML,sort_keys=True))
+    ensure_no_symlinks(app,"split desktop app")
+    return {"app":app,"info":info,"package":package,"signed":False,"notarized":False}
+
+
 def run_tool(command: str, arguments: list[str], label: str) -> str:
     executable = command if Path(command).is_file() else shutil.which(command)
     if executable is None:
@@ -626,8 +665,10 @@ def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--package-dir", type=Path, required=True)
     parser.add_argument("--output-root", type=Path, required=True)
-    parser.add_argument("--identity", required=True)
-    parser.add_argument("--keychain", type=Path, required=True)
+    parser.add_argument("--identity")
+    parser.add_argument("--keychain", type=Path)
+    parser.add_argument("--stage-split-development", action="store_true",
+                        help="Stage an unsigned split desktop app only; no signing, DMG or release evidence.")
     parser.add_argument("--codesign", default="/usr/bin/codesign")
     parser.add_argument("--hdiutil", default="/usr/bin/hdiutil")
     return parser.parse_args()
@@ -636,6 +677,14 @@ def parse_args() -> argparse.Namespace:
 def main() -> int:
     args = parse_args()
     try:
+        if args.stage_split_development:
+            if args.identity or args.keychain:
+                fail("split development staging must not use signing credentials")
+            result=create_split_app_bundle(args.package_dir,args.output_root)
+            print(f"unsigned_development_app={result['app']}")
+            return 0
+        if not args.identity or not args.keychain:
+            fail("signing a legacy portable app requires --identity and --keychain")
         if sys.platform != "darwin":
             fail("LawKB.app signing and DMG creation must run on macOS")
         result = build_app_dmg(

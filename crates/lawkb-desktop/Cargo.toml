@@ -12,13 +12,14 @@ gpui-kit = { workspace = true, optional = true }
 tokio.workspace = true
 time.workspace = true
 
+serde.workspace = true
+serde_json.workspace = true
+tempfile.workspace = true
+
 [features]
 default = []
 gpui-ui = ["dep:gpui-kit"]
 driver = ["gpui-ui", "gpui-kit/driver"]
-
-[dev-dependencies]
-tempfile.workspace = true
 
 [lints]
 workspace = true
