@@ -4216,124 +4216,144 @@ impl Render for DesktopView {
 
         if self.settings_open {
             let compact = layout.settings_compact;
-            let workspace =
-                div()
-                    .flex()
-                    .flex_col()
-                    .gap_3()
-                    .child(Label::new("工作区与资料").font_weight(FontWeight::SEMIBOLD))
-                    .child(
-                        div()
-                            .flex()
-                            .flex_row()
-                            .when(compact, |el| el.flex_col())
-                            .items_center()
-                            .gap_2()
-                            .child(
-                                div().flex_1().child(
+            let workspace = div()
+                .flex()
+                .flex_col()
+                .gap_3()
+                .child(Label::new("工作区与资料").font_weight(FontWeight::SEMIBOLD))
+                .child(
+                    div()
+                        .flex()
+                        .flex_row()
+                        .when(compact, |el| el.flex_col())
+                        .items_center()
+                        .gap_2()
+                        .child(
+                            div()
+                                .flex_1()
+                                .min_w_0()
+                                .when(compact, |el| el.flex_none().w_full())
+                                .child(
                                     Input::new(&self.workspace_input)
                                         .id("workspace-input")
                                         .accessibility_id("workspace-input")
                                         .aria_label("工作区目录"),
                                 ),
-                            )
-                            .child(Button::new("pick-workspace").label("选择文件夹…").on_click(
-                                cx.listener(|view, _, window, cx| {
-                                    view.pick_path(PathPicker::Workspace, window, cx);
-                                }),
-                            ))
-                            .child(
-                                Button::new("open").primary().label("打开工作区").on_click(
+                        )
+                        .child(
+                            div()
+                                .flex()
+                                .items_center()
+                                .gap_2()
+                                .flex_shrink_0()
+                                .when(compact, |el| el.w_full().flex_wrap().justify_center())
+                                .child(Button::new("pick-workspace").label("选择文件夹…").on_click(
+                                    cx.listener(|view, _, window, cx| {
+                                        view.pick_path(PathPicker::Workspace, window, cx);
+                                    }),
+                                ))
+                                .child(Button::new("open").primary().label("打开工作区").on_click(
                                     cx.listener(|view, _, _, cx| view.open_workspace(cx)),
-                                ),
-                            ),
-                    )
-                    .child(
-                        div()
-                            .flex()
-                            .flex_row()
-                            .when(compact, |el| el.flex_col())
-                            .items_center()
-                            .gap_2()
-                            .child(
-                                div().flex_1().child(
+                                )),
+                        ),
+                )
+                .child(
+                    div()
+                        .flex()
+                        .flex_row()
+                        .when(compact, |el| el.flex_col())
+                        .items_center()
+                        .gap_2()
+                        .child(
+                            div()
+                                .flex_1()
+                                .min_w_0()
+                                .when(compact, |el| el.flex_none().w_full())
+                                .child(
                                     Input::new(&self.import_input)
                                         .id("import-input")
                                         .accessibility_id("import-input")
                                         .aria_label("导入文件"),
                                 ),
-                            )
-                            .child(Button::new("pick-import").label("选择文件…").on_click(
-                                cx.listener(|view, _, window, cx| {
-                                    view.pick_path(PathPicker::Import, window, cx);
-                                }),
-                            ))
-                            .child(
-                                Button::new("import").label("导入并索引").on_click(
+                        )
+                        .child(
+                            // Keep a compact input on its own line, but wrap
+                            // its related actions together rather than making
+                            // focus travel through three full stacked rows at 200%.
+                            div()
+                                .flex()
+                                .items_center()
+                                .gap_2()
+                                .flex_shrink_0()
+                                .when(compact, |el| el.w_full().flex_wrap().justify_center())
+                                .child(Button::new("pick-import").label("选择文件…").on_click(
+                                    cx.listener(|view, _, window, cx| {
+                                        view.pick_path(PathPicker::Import, window, cx);
+                                    }),
+                                ))
+                                .child(Button::new("import").label("导入并索引").on_click(
                                     cx.listener(|view, _, _, cx| view.import_document(cx)),
-                                ),
-                            )
-                            .child(
-                                Button::new("rebuild")
-                                    .label("重建索引")
-                                    .on_click(cx.listener(|view, _, _, cx| view.rebuild_index(cx))),
-                            ),
-                    )
-                    .child(
-                        div()
-                            .flex()
-                            .flex_col()
-                            .gap_1()
-                            .child(
-                                Label::new("Optional metadata filters")
-                                    .font_weight(FontWeight::SEMIBOLD),
-                            )
-                            .child(
-                                div()
-                                    .flex()
-                                    .flex_row()
-                                    .when(compact, |el| el.flex_col())
-                                    .gap_2()
-                                    .child(
-                                        div().flex_1().child(
-                                            Input::new(&self.jurisdiction_input)
-                                                .accessibility_id("filter-jurisdiction")
-                                                .aria_label("法域"),
-                                        ),
-                                    )
-                                    .child(
-                                        div().flex_1().child(
-                                            Input::new(&self.source_id_input)
-                                                .accessibility_id("filter-source")
-                                                .aria_label("来源"),
-                                        ),
-                                    )
-                                    .child(
-                                        div().flex_1().child(
-                                            Input::new(&self.include_tags_input)
-                                                .accessibility_id("filter-include-tags")
-                                                .aria_label("包含标签"),
-                                        ),
-                                    )
-                                    .child(
-                                        div().flex_1().child(
-                                            Input::new(&self.exclude_tags_input)
-                                                .accessibility_id("filter-exclude-tags")
-                                                .aria_label("排除标签"),
-                                        ),
-                                    )
-                                    .child(
-                                        Button::new("clear-filters")
-                                            .label("Clear filters")
-                                            .on_click(cx.listener(|view, _, window, cx| {
-                                                view.clear_search_filters(window, cx);
-                                            })),
+                                ))
+                                .child(Button::new("rebuild").label("重建索引").on_click(
+                                    cx.listener(|view, _, _, cx| view.rebuild_index(cx)),
+                                )),
+                        ),
+                )
+                .child(
+                    div()
+                        .flex()
+                        .flex_col()
+                        .gap_1()
+                        .child(
+                            Label::new("Optional metadata filters")
+                                .font_weight(FontWeight::SEMIBOLD),
+                        )
+                        .child(
+                            div()
+                                .flex()
+                                .flex_row()
+                                .when(compact, |el| el.flex_col())
+                                .gap_2()
+                                .child(
+                                    div().flex_1().child(
+                                        Input::new(&self.jurisdiction_input)
+                                            .accessibility_id("filter-jurisdiction")
+                                            .aria_label("法域"),
                                     ),
-                            ),
-                    )
-                    .when(self.presenter.selected_block.is_some(), |el| {
-                        el.child(Label::new("当前引用笔记")).child(note_panel)
-                    });
+                                )
+                                .child(
+                                    div().flex_1().child(
+                                        Input::new(&self.source_id_input)
+                                            .accessibility_id("filter-source")
+                                            .aria_label("来源"),
+                                    ),
+                                )
+                                .child(
+                                    div().flex_1().child(
+                                        Input::new(&self.include_tags_input)
+                                            .accessibility_id("filter-include-tags")
+                                            .aria_label("包含标签"),
+                                    ),
+                                )
+                                .child(
+                                    div().flex_1().child(
+                                        Input::new(&self.exclude_tags_input)
+                                            .accessibility_id("filter-exclude-tags")
+                                            .aria_label("排除标签"),
+                                    ),
+                                )
+                                .child(
+                                    Button::new("clear-filters")
+                                        .label("Clear filters")
+                                        .on_click(cx.listener(|view, _, window, cx| {
+                                            view.clear_search_filters(window, cx);
+                                        })),
+                                ),
+                        ),
+                )
+                .when(self.presenter.selected_block.is_some(), |el| {
+                    el.child(Label::new("当前引用笔记")).child(note_panel)
+                });
             let models=div().flex().flex_col().gap_3().child(Label::new("模型与生成"))
             .child(
                 div()
@@ -4351,12 +4371,16 @@ impl Render for DesktopView {
                             .items_center()
                             .gap_2()
                             .child(
-                                div().flex_1().child(
-                                    Input::new(&self.embedding_pack_input)
-                                        .id("embedding-pack-input")
-                                        .accessibility_id("embedding-pack-input")
-                                        .aria_label("本地嵌入模型包目录"),
-                                ),
+                                div()
+                                    .flex_1()
+                                    .min_w_0()
+                                    .when(compact, |el| el.flex_none().w_full())
+                                    .child(
+                                        Input::new(&self.embedding_pack_input)
+                                            .id("embedding-pack-input")
+                                            .accessibility_id("embedding-pack-input")
+                                            .aria_label("本地嵌入模型包目录"),
+                                    ),
                             )
                             .child(
                                 Button::new("pick-embedding-pack")
