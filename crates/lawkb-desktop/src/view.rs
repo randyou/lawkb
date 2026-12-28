@@ -7,7 +7,7 @@ use gpui_kit::component::{
     ActiveTheme, FocusTrapElement as _, Sizable as _, Size, Theme, ThemeMode, WindowExt as _,
     button::{Button, ButtonVariants},
     checkbox::Checkbox,
-    dialog::DialogButtonProps,
+    dialog::DialogFooter,
     input::{Input, InputEvent, InputState, Textarea, TextareaState},
     label::Label,
     live_region::LiveRegion,
@@ -1729,30 +1729,68 @@ impl DesktopView {
             }
             self.settings_ui.leave_pending = true;
             let view = cx.entity();
+            let keep_focus = cx.focus_handle();
+            let safe_focus = keep_focus.clone();
+            let scale = f32::from(self.settings_ui.ui.zoom_percent) / 100.;
             window.open_alert_dialog(cx, move |dialog, _, _| {
-                let accept = view.clone();
-                let cancel = view.clone();
+                let discard = view.clone();
+                let keep = view.clone();
+                let enter = view.clone();
+                let escape = view.clone();
                 let close = view.clone();
                 dialog
-                    .confirm()
+                    .centered()
+                    .width(px(480. * scale))
+                    .p(px(24. * scale))
+                    .rounded(px(16. * scale))
                     .title("有未保存的设置")
                     .description("离开会放弃本次未保存的界面偏好、连接和调优草稿，不影响资料库。")
-                    .button_props(
-                        DialogButtonProps::default()
-                            .ok_text("放弃并返回")
-                            .cancel_text("继续编辑")
-                            .show_cancel(true),
+                    .footer(
+                        DialogFooter::new()
+                            .flex_wrap()
+                            .gap(px(8. * scale))
+                            .child(
+                                Button::new("leave-settings-discard")
+                                    .label("放弃并返回")
+                                    .h(px(36. * scale))
+                                    .on_click(move |_, window, cx| {
+                                        discard.update(cx, |view, cx| {
+                                            if view.settings_ui.leave_pending {
+                                                view.settings_ui.leave_pending = false;
+                                                view.discard_settings(window, cx);
+                                                view.finish_page_switch(false, window, cx);
+                                            }
+                                        });
+                                        window.close_dialog(cx);
+                                    }),
+                            )
+                            .child(
+                                Button::new("leave-settings-keep")
+                                    .label("继续编辑")
+                                    .primary()
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .h(px(36. * scale))
+                                    .track_focus(&safe_focus)
+                                    .on_click(move |_, window, cx| {
+                                        keep.update(cx, |view, cx| {
+                                            view.settings_ui.leave_pending = false;
+                                            cx.notify();
+                                        });
+                                        window.close_dialog(cx);
+                                    }),
+                            ),
                     )
-                    .on_ok(move |_, window, cx| {
-                        accept.update(cx, |view, cx| {
+                    // Dialog-wide Enter and Escape are always non-destructive.
+                    // Only activation of the explicitly focused discard button may leave.
+                    .on_ok(move |_, _, cx| {
+                        enter.update(cx, |view, cx| {
                             view.settings_ui.leave_pending = false;
-                            view.discard_settings(window, cx);
-                            view.finish_page_switch(false, window, cx);
+                            cx.notify();
                         });
                         true
                     })
                     .on_cancel(move |_, _, cx| {
-                        cancel.update(cx, |view, cx| {
+                        escape.update(cx, |view, cx| {
                             view.settings_ui.leave_pending = false;
                             cx.notify();
                         });
@@ -1765,6 +1803,9 @@ impl DesktopView {
                         });
                     })
             });
+            // GPUI normally focuses the first footer control; the safe action is
+            // second visually in the approved prototype and must take initial focus.
+            keep_focus.focus(window, cx);
             return;
         }
         self.finish_page_switch(settings, window, cx);

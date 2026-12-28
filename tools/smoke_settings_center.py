@@ -138,25 +138,55 @@ quit
     require(json.loads(tuning.read_bytes()) == delta and not model.exists(),
             "Appearance write altered tuning or created model preferences")
 
-    drive(exe, env, open_settings() + """click label:返回对话
-wait 150
+    leave_checks = drive(exe, env, open_settings() + """click label:返回对话
+wait 350
 click label:设置
-wait 150
+wait 250
 click id:settings-category-select
 click label:界面与无障碍
-wait 150
+wait 200
 click id:appearance-select
 click label:浅色
 click label:返回对话
-wait 150
-click label:继续编辑
-wait 150
+wait 350
+find label:继续编辑
+find label:放弃并返回
+key enter
+wait 350
+find id:appearance-select
 click label:返回对话
-wait 150
+wait 350
+key shift-tab
+wait 160
+find label:放弃并返回
+key escape
+wait 350
+find id:appearance-select
+click label:返回对话
+wait 350
+click label:继续编辑
+wait 350
+find id:appearance-select
+click label:返回对话
+wait 350
 click label:放弃并返回
-wait 150
+wait 350
+find label:设置
 quit
 """)
+    keep, discard, enter_draft, focused_discard, escape_draft, click_draft, returned = leave_checks
+    require(len(keep) == 1 and keep[0]["visible"] and keep[0]["focused"],
+            f"Leave confirmation must initially focus the safe action: {keep}")
+    require(len(discard) == 1 and discard[0]["visible"]
+            and discard[0]["bounds"]["x"] < keep[0]["bounds"]["x"],
+            "Discard must be to the left of the primary continue button")
+    require(field_value(enter_draft) == "浅色", "Default Enter discarded appearance draft")
+    require(len(focused_discard) == 1 and focused_discard[0]["focused"],
+            "Reverse Tab must make the explicit discard action reachable")
+    require(field_value(escape_draft) == "浅色", "Escape from discard lost appearance draft")
+    require(field_value(click_draft) == "浅色", "Continue click discarded appearance draft")
+    require(any(e["visible"] and e["role"] == "button" for e in returned),
+            "Explicit discard did not return to conversation")
     require(json.loads(ui.read_bytes()) == preferences, "Discard wrote unsaved appearance")
     # drive() uses subprocess.run, so all five driver processes have exited.
     # Only remove stage() copies. Never touch the package or suppress cleanup errors.
