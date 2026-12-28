@@ -64,7 +64,9 @@ pub struct DesktopView {
     confirm_clear_history: bool,
     chat_focus: Option<FocusHandle>,
     limit_focus: FocusHandle,
-    settings_scroll: ScrollHandle,
+    settings_scroll: [ScrollHandle; CATEGORIES.len()],
+    settings_search_scroll: ScrollHandle,
+    settings_search_origin: Option<(Category, gpui_kit::Point<gpui_kit::Pixels>)>,
     workspace_input: Entity<InputState>,
     embedding_pack_input: Entity<InputState>,
     import_input: Entity<InputState>,
@@ -396,7 +398,9 @@ impl DesktopView {
             confirm_clear_history: false,
             chat_focus: None,
             limit_focus: cx.focus_handle(),
-            settings_scroll: ScrollHandle::new(),
+            settings_scroll: std::array::from_fn(|_| ScrollHandle::new()),
+            settings_search_scroll: ScrollHandle::new(),
+            settings_search_origin: None,
             workspace_input,
             embedding_pack_input,
             import_input,
@@ -1348,6 +1352,19 @@ impl DesktopView {
     }
     pub(crate) fn settings_query_changed(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let query = self.settings_ui.search.read(cx).value();
+        if query.trim().is_empty() {
+            if let Some((category, offset)) = self.settings_search_origin.take() {
+                self.settings_scroll[category as usize].set_offset(offset);
+                self.settings_ui.category = category;
+                self.settings_ui.sync_category(window, cx);
+            }
+            cx.notify();
+            return;
+        }
+        let category = self.settings_ui.category;
+        self.settings_search_origin
+            .get_or_insert_with(|| (category, self.settings_scroll[category as usize].offset()));
+        self.settings_search_scroll = ScrollHandle::new();
         let fields = self
             .settings_ui
             .tuning
@@ -1370,6 +1387,8 @@ impl DesktopView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        // Explicit navigation wins over restoration when clearing the filter.
+        self.settings_search_origin = None;
         self.settings_ui.category = category;
         self.settings_ui.error_path = None;
         self.settings_ui
@@ -1559,6 +1578,8 @@ impl DesktopView {
         self.settings_ui.notice = None;
         if settings {
             self.chat_focus = window.focused(cx);
+            self.settings_search_origin = None;
+            self.settings_scroll[Category::Workspace as usize] = ScrollHandle::new();
             self.settings_ui.category = Category::Workspace;
             self.settings_ui.sync_category(window, cx);
             self.settings_ui
@@ -1698,11 +1719,15 @@ impl DesktopView {
         } else if self.settings_open && (m.control || m.platform) && key.key == "s" {
             self.save_settings(window, cx);
         } else if self.settings_open && (m.control || m.platform) && key.key == "f" {
+            if self.settings_ui.search.read(cx).is_composing() {
+                return;
+            }
             self.settings_ui
                 .search
                 .read(cx)
                 .focus_handle(cx)
                 .focus(window, cx);
+            window.dispatch_action(Box::new(gpui_kit::component::input::SelectAll), cx);
         } else if key.key == "f6" && !m.control && !m.platform && !m.alt {
             let mut stops = if self.settings_open {
                 let mut stops = vec![self.settings_ui.search.read(cx).focus_handle(cx)];
@@ -3988,6 +4013,15 @@ impl Render for DesktopView {
         } else {
             div()
         };
+        // Input text can update before the deferred Change listener runs.
+        // Never let the shorter filtered layout clamp the category's scroll offset.
+        let settings_scroll = if self.settings_search_origin.is_some()
+            || !self.settings_ui.search.read(cx).value().trim().is_empty()
+        {
+            &self.settings_search_scroll
+        } else {
+            &self.settings_scroll[self.settings_ui.category as usize]
+        };
         let page = div()
             .relative()
             .flex()
@@ -4028,7 +4062,7 @@ impl Render for DesktopView {
             .bg(cx.theme().background)
             .text_color(cx.theme().foreground)
             .when(self.settings_open && layout.settings_scroll_page, |el| {
-                el.track_scroll(&self.settings_scroll).overflow_y_scroll()
+                el.track_scroll(settings_scroll).overflow_y_scroll()
             })
             .when(!self.settings_open || !layout.settings_scroll_page, |el| {
                 el.overflow_hidden()
@@ -4391,7 +4425,7 @@ impl Render for DesktopView {
                                     .flex_1()
                                     .min_h_0()
                                     .id("settings-scroll")
-                                    .track_scroll(&self.settings_scroll)
+                                    .track_scroll(settings_scroll)
                                     .overflow_y_scroll()
                                     .child(detail),
                             )
