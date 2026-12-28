@@ -191,6 +191,7 @@ pub fn brand_logo(dark: bool) -> gpui_kit::Img {
     })
 }
 
+#[cfg(feature = "gpui-ui")]
 pub fn icon(name: &str) -> gpui_kit::component::Icon {
     let path = match name {
         "back" => "M20 12H4m7-7-7 7 7 7",
