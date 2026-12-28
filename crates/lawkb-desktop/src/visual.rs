@@ -288,6 +288,8 @@ pub fn apply_theme(theme: &mut gpui_kit::component::Theme, p: Palette, zoom: u16
     theme.radius_lg = gpui_kit::px(12. * scale);
     let c = &mut theme.colors;
     c.background = h(p.surface);
+    // Native dialog backdrops share the folio overlay, including its alpha.
+    c.overlay = gpui_kit::rgba(0x0b1d_224f).into();
     c.foreground = h(p.text);
     c.border = h(p.divider);
     c.input = h(p.edge);
