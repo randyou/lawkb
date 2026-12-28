@@ -71,6 +71,10 @@ GPUI 的 Direct3D 11 管线要求 Windows SDK 的 FXC。将 GPUI_FXC_PATH 指向
 - 相关分数接近门槛时，先检查正文能否直接回答。连续三组匹配曾不足以确认楼层，尽管原文明示地点。支持楼层的补判要求正文肯定断言、同一主体和确切楼层。注意摘录截断或丢弃问号会让条件与疑问看起来像事实。
 - 复测时保留修复前的二进制和相同输入。Windows 构建出现页文件或内存分配失败时，等其他 Cargo 进程结束，再用 `-j 1` 串行重试。多个子 Agent 使用同一构建目录时只指定一人执行构建。
 
+## Windows 桌面 manifest 暂存不是长路径生命周期验收
+
+GPUI 0.3.0 的 windows-manifest 经过多个依赖传递启用。GNU 默认资源合并警告出现时，先读取实际成品 PE 清单与栈，而不是修改第三方缓存或假设最后一个清单生效。使用 SDK `mt.exe` 在签名前仅改独立暂存副本，核对成品权限、DPI、兼容性、长路径、图标和栈；已有合格 PE 不重写，带证书目录且需要变更时拒绝。比较源/成品代码节及资源节、验证实际启动，与操作系统或 Lance 长路径限制分开。见 [本地复验](../reports/acceptance/v0.2.0/windows-desktop-manifest-staging.md)。
+
 ## Windows 构建与运行
 
 在 Windows GNU 环境中，合并构建 CLI 与启用 FastEmbed 的 worker 曾导致 Lance 编译内存不足。可按[发行工作流](../.github/workflows/community-release.yml)分步构建。资源紧张时降低 Cargo 并发，例如 `cargo build --locked --release -j 1 -p lawkb-cli`。确认每步退出码，避免误用上次生成的二进制文件。

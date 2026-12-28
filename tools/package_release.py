@@ -446,6 +446,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--cli", type=Path)
     parser.add_argument("--worker", type=Path)
     parser.add_argument("--desktop", type=Path)
+    parser.add_argument("--windows-mt", help="Windows SDK manifest tool for desktop PE staging")
     parser.add_argument("--embedding-pack", type=Path)
     parser.add_argument("--onnx-runtime-lib", type=Path)
     parser.add_argument("--embedded-model", type=Path)
@@ -545,18 +546,20 @@ def main() -> int:
         bin_dir.mkdir(parents=True)
         packaged_binaries = {binary: bin_dir / f"{binary}{suffix}" for binary in binary_ids}
         for binary, source in sources.items():
-            copy_if_regular(source, packaged_binaries[binary], binary)
-        if platform_name == "windows" and sys.platform == "win32" and "lawkb-desktop" in packaged_binaries:
-            desktop = packaged_binaries["lawkb-desktop"]
-            # Cross-platform layout tests use non-executable placeholder files.
-            with desktop.open("rb") as stream:
-                is_pe = stream.read(2) == b"MZ"
-            if is_pe:
-                from check_windows_desktop_manifest import check_brand_icon
-                try:
-                    check_brand_icon(desktop, repo / "assets/brand/lawkb.ico")
-                except (OSError, ValueError, RuntimeError) as exc:
-                    fail(f"Windows desktop icon verification failed: {exc}")
+            destination = packaged_binaries[binary]
+            if platform_name == "windows" and sys.platform == "win32" and binary == "lawkb-desktop":
+                # Cross-platform layout fixtures are not executable PEs.
+                with source.open("rb") as stream:
+                    is_pe = stream.read(2) == b"MZ"
+                if is_pe:
+                    from stage_windows_desktop import prepare_for_packaging
+                    try:
+                        prepare_for_packaging(source, destination, repo / "assets/brand/lawkb.ico",
+                                              args.windows_mt)
+                    except (OSError, ValueError, RuntimeError, subprocess.CalledProcessError) as exc:
+                        fail(f"Windows desktop PE staging failed: {exc}")
+                    continue
+            copy_if_regular(source, destination, binary)
         if split:
             write_text(bin_dir / "lawkb-product.json", json.dumps({
                 "schema_version": 1, "product": args.product,

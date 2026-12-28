@@ -9,7 +9,7 @@ import xml.etree.ElementTree as ET
 
 from check_windows_desktop_manifest import inspect_manifest, read_pe_stack_reserve
 from smoke_chat_sessions import drive
-from stage_windows_desktop import enable_long_paths
+from stage_windows_desktop import enable_long_paths, prepare_for_packaging, resolve_mt, stage
 
 MANIFEST = b"""<assembly xmlns="urn:schemas-microsoft-com:asm.v1" manifestVersion="1.0">
 <trustInfo xmlns="urn:schemas-microsoft-com:asm.v3"><security><requestedPrivileges>
@@ -74,6 +74,92 @@ class ManifestTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             enable_long_paths(MANIFEST.replace(b"asInvoker", b"requireAdministrator"))
 
+    def test_packaging_stages_only_the_unsigned_copy_when_needed(self):
+        with tempfile.TemporaryDirectory() as raw:
+            base = Path(raw)
+            source, dest = base / "source.exe", base / "out.exe"
+            source.write_bytes(b"original source")
+            staged = enable_long_paths(MANIFEST)
+            with patch("stage_windows_desktop.read_manifest",
+                       side_effect=[MANIFEST, staged]), \
+                 patch("stage_windows_desktop.read_pe_stack_reserve", return_value=16 * 1024 * 1024), \
+                 patch("stage_windows_desktop.check_brand_icon") as brand, \
+                 patch("stage_windows_desktop.resolve_mt", return_value="sdk-mt") as locate, \
+                 patch("stage_windows_desktop.stage",
+                       side_effect=lambda _source, output, _mt: output.write_bytes(b"staged")) as stage:
+                prepare_for_packaging(source, dest, Path("brand.ico"), "explicit-mt")
+                locate.assert_called_once_with("explicit-mt")
+                stage.assert_called_once_with(source, dest, "sdk-mt")
+                self.assertEqual(brand.call_count, 2)
+                self.assertEqual(source.read_bytes(), b"original source")
+                self.assertEqual(dest.read_bytes(), b"staged")
+
+    def test_packaging_never_rewrites_already_valid_pe_or_existing_output(self):
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw)
+            source, dest = root / "existing.exe", root / "copy.exe"
+            source.write_bytes(b"valid signed or unsigned source bytes")
+            with patch("stage_windows_desktop.read_manifest",
+                       return_value=enable_long_paths(MANIFEST)), \
+                 patch("stage_windows_desktop.read_pe_stack_reserve", return_value=16 * 1024 * 1024), \
+                 patch("stage_windows_desktop.check_brand_icon"), \
+                 patch("stage_windows_desktop.resolve_mt") as locate, \
+                 patch("stage_windows_desktop.stage") as stage:
+                prepare_for_packaging(source, dest, Path("brand.ico"))
+                self.assertEqual(dest.read_bytes(), source.read_bytes())
+                locate.assert_not_called()
+                stage.assert_not_called()
+                with self.assertRaises(FileExistsError):
+                    prepare_for_packaging(source, dest, Path("brand.ico"))
+
+    def test_packaging_fails_closed_before_staging_bad_manifest(self):
+        with tempfile.TemporaryDirectory() as raw:
+            source, dest = Path(raw) / "bad.exe", Path(raw) / "out.exe"
+            source.write_bytes(b"source bytes")
+            # Build a duplicate in XML rather than depending on namespace prefixes.
+            root = ET.fromstring(enable_long_paths(MANIFEST))
+            long_path = next(x for x in root.iter() if x.tag.endswith("}longPathAware"))
+            parent = next(x for x in root.iter() if long_path in list(x))
+            ET.SubElement(parent, long_path.tag).text = "true"
+            bad = (MANIFEST.replace(b"asInvoker", b"requireAdministrator"),
+                   MANIFEST.replace(b"SegmentHeap", b"wrong"), ET.tostring(root), b"not XML")
+            with patch("stage_windows_desktop.read_pe_stack_reserve", return_value=16 * 1024 * 1024), \
+                 patch("stage_windows_desktop.check_brand_icon"), \
+                 patch("stage_windows_desktop.resolve_mt") as locate:
+                for data in bad:
+                    with self.subTest(data=data[:40]), patch("stage_windows_desktop.read_manifest", return_value=data):
+                        with self.assertRaises(ValueError):
+                            prepare_for_packaging(source, dest, Path("brand.ico"))
+                        self.assertFalse(dest.exists())
+                locate.assert_not_called()
+
+    def test_stage_rejects_certificate_table_before_any_mutation(self):
+        # A nonempty PE certificate directory is enough to refuse rewriting.
+        # This synthetic header does not pretend to be an Authenticode signature.
+        with tempfile.TemporaryDirectory() as raw:
+            source, dest = Path(raw) / "signed.exe", Path(raw) / "out.exe"
+            pe = bytearray(0x80 + 24 + 0xF0)
+            pe[:2] = b"MZ"
+            struct.pack_into("<I", pe, 0x3C, 0x80)
+            pe[0x80:0x84] = b"PE\0\0"
+            struct.pack_into("<H", pe, 0x80 + 20, 0xF0)
+            struct.pack_into("<H", pe, 0x80 + 24, 0x20B)
+            struct.pack_into("<Q", pe, 0x80 + 24 + 72, 16 * 1024 * 1024)
+            struct.pack_into("<II", pe, 0x80 + 24 + 112 + 4 * 8, 0xE0, 8)
+            source.write_bytes(pe)
+            with patch("stage_windows_desktop.subprocess.run") as mt:
+                with self.assertRaisesRegex(ValueError, "Only unsigned"):
+                    stage(source, dest, "mt.exe")
+                mt.assert_not_called()
+            self.assertEqual(source.read_bytes(), pe)
+            self.assertFalse(dest.exists())
+
+    def test_mt_resolution_requires_explicit_tool_when_unavailable(self):
+        with patch("stage_windows_desktop.shutil.which", side_effect=lambda command: "sdk-mt" if command == "known" else None):
+            self.assertEqual(resolve_mt("known"), "sdk-mt")
+            with self.assertRaises(FileNotFoundError):
+                resolve_mt("missing")
+
     def test_long_path_declaration(self):
         data = MANIFEST.replace(b"</windowsSettings>", b'<longPathAware xmlns="http://schemas.microsoft.com/SMI/2016/WindowsSettings">true</longPathAware></windowsSettings>')
         self.assertEqual(inspect_manifest(data), ([], []))
@@ -132,6 +218,8 @@ class ManifestTests(unittest.TestCase):
             "python tools/smoke_chat_sessions.py",
             "python tools/check_windows_desktop_manifest.py",
             "--min-stack-reserve-mib 16",
+            "tools/stage_windows_desktop.py",
+            "--require-long-path",
             "contents: read",
         ):
             self.assertIn(marker, workflow)

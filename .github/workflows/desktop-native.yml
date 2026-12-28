@@ -81,6 +81,14 @@ jobs:
       - name: Check embedded production-style Windows manifest
         if: runner.os == 'Windows'
         run: python tools/check_windows_desktop_manifest.py target/debug/lawkb-desktop.exe --min-stack-reserve-mib 16
+      - name: Check staged Windows desktop long-path manifest
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $staged = Join-Path $env:RUNNER_TEMP "lawkb-staged-$([Guid]::NewGuid().ToString('N'))/lawkb-desktop.exe"
+          python tools/stage_windows_desktop.py target/debug/lawkb-desktop.exe $staged
+          if ($LASTEXITCODE -ne 0) { throw "Windows desktop manifest staging failed" }
+          python tools/check_windows_desktop_manifest.py $staged --require-long-path --min-stack-reserve-mib 16
       - name: Test desktop logic with native driver features
         run: cargo test --locked -p lawkb-desktop --features driver
       - name: Build isolated smoke executables
