@@ -4274,7 +4274,7 @@ mod tests {
         let as_of = Date::from_calendar_date(2026, time::Month::December, 18).unwrap();
         let request = SearchRequest::new("劳动合同解除经济补偿", 5, as_of);
         let expected = workspace.search_hybrid(&request, &model).await.unwrap();
-        assert!(!expected.hits.is_empty());
+        assert_ne!(expected.hits, [] as [SearchHit; 0]);
         let old_table = workspace.active_generation().unwrap().unwrap().lance_table;
         let lease = workspace
             .acquire_generation_lease(first, "repair-test", 60)
@@ -4292,7 +4292,7 @@ mod tests {
                     .is_some_and(|extension| extension == "lance")
             })
             .collect::<Vec<_>>();
-        assert!(!files.is_empty());
+        assert_ne!(files, [] as [PathBuf; 0]);
         for file in &files {
             fs::write(file, b"deliberately corrupt derived index data").unwrap();
         }
@@ -4335,7 +4335,7 @@ mod tests {
         let as_of = Date::from_calendar_date(2026, time::Month::December, 18).unwrap();
         let request = SearchRequest::new("测试资料登记记录", 5, as_of);
         let expected = workspace.search_hybrid(&request, &model).await.unwrap();
-        assert!(!expected.hits.is_empty());
+        assert_ne!(expected.hits, [] as [SearchHit; 0]);
         assert!(
             workspace
                 .rebuild_hybrid_index(&UnavailableEmbedding)
