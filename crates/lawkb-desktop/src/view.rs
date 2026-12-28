@@ -2526,37 +2526,56 @@ impl DesktopView {
             });
         let search = gpui_kit::Styled::h(search, px(layout.px(39.)));
         if layout.settings_compact {
+            // The prototype's normal compact toolbar gives remaining width to
+            // search; only its <=42rem width or <=33rem height rules use equal
+            // columns. A fixed 337.5px cap matched one 200% screenshot but
+            // left a large unused strip at ordinary narrow widths.
+            let equal_columns = layout.field_stacked || layout.settings_scroll_page;
+            let scale = layout.px(1.);
+            // Intrinsic prototype select geometry at 100% / 200% is 145.6 /
+            // 269.2 logical screen pixels; preserve the corresponding control
+            // proportions throughout the supported zoom range.
+            let select_width = layout.px(145.6 - 11.1 * (scale - 1.));
+            let select_height = layout.px(35.8 - 2.5 * (scale - 1.));
             return div()
                 .flex()
                 .items_center()
-                .when(layout.field_stacked, |el| el.flex_col().items_start())
-                .gap_3()
+                .gap(px(layout.px(12.8)))
                 .w_full()
                 .flex_shrink_0()
                 .bg(cx.theme().sidebar)
-                .px(px(layout.px(16.)))
-                .py(px(layout.px(9.5)))
-                .child(
-                    div()
-                        .flex_1()
-                        .min_w_0()
-                        .max_w(px(layout.px(337.5)))
-                        .child(search),
-                )
+                .px(px(layout.px(if layout.field_stacked { 12.8 } else { 16. })))
+                .py(px(layout.px(if layout.field_stacked { 8. } else { 9.5 })))
+                .child(div().flex_1().min_w_0().child(search))
                 .child(
                     div()
                         .flex()
                         .items_center()
-                        .gap_2()
-                        .child(Label::new("设置页签").text_size(px(layout.px(13.6))))
+                        .min_w_0()
+                        .gap(px(layout.px(7.2)))
+                        .when(equal_columns, |el| el.flex_1())
+                        // The prototype hides the visible caption in its
+                        // two-column narrow layout, but never drops the
+                        // combobox's accessible name.
+                        .when(!layout.field_stacked, |el| {
+                            el.child(Label::new("设置页签").text_size(px(layout.px(13.6))))
+                        })
                         .child(
-                            div().w(px(layout.px(134.5))).h(px(layout.px(33.))).child(
-                                Select::new(&self.settings_ui.category_select)
-                                    .id("settings-category-select")
-                                    .accessibility_label("设置页签")
-                                    .w(px(layout.px(134.5)))
-                                    .h(px(layout.px(33.))),
-                            ),
+                            div()
+                                .h(px(select_height))
+                                .when(layout.field_stacked, |el| el.flex_1().min_w_0())
+                                .when(!layout.field_stacked, |el| el.w(px(select_width)))
+                                .child(
+                                    Select::new(&self.settings_ui.category_select)
+                                        .id("settings-category-select")
+                                        .accessibility_label("设置页签")
+                                        .w_full()
+                                        .h(px(select_height))
+                                        // Eleven categories should fit when the viewport
+                                        // permits; GPUI still caps the popup to the
+                                        // available space and keeps shorter lists scrollable.
+                                        .menu_max_h(px(layout.px(400.))),
+                                ),
                         ),
                 );
         }
