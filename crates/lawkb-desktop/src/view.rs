@@ -35,6 +35,16 @@ use crate::settings_controls::{Editor, SettingsControls};
 pub struct DesktopView {
     settings_open: bool,
     rail_visible: bool,
+    rail_collapsed: bool,
+    rail_focus: FocusHandle,
+    _rail_boundary: Subscription,
+    reader_scope: FocusHandle,
+    reader_first: FocusHandle,
+    reader_last: FocusHandle,
+    reader_opener: FocusHandle,
+    _reader_boundary: Subscription,
+    rail_first: FocusHandle,
+    rail_last: FocusHandle,
     settings_ui: SettingsControls,
     _appearance_observer: Subscription,
     chat_ui: ChatUi,
@@ -71,6 +81,32 @@ pub struct DesktopView {
     _event_task: Task<()>,
 }
 
+// Store the last painted phase so a quick reversal starts exactly there.
+#[derive(Clone, Default)]
+struct ReaderTransition {
+    phase: f32,
+    opening: bool,
+    last: Option<std::time::Instant>,
+}
+
+impl ReaderTransition {
+    fn sample(&mut self, open: bool, animate: bool, now: std::time::Instant) -> f32 {
+        let target = if open { 1.0 } else { 0.0 };
+        if !animate {
+            self.phase = target;
+        } else if self.opening == open {
+            if let Some(last) = self.last {
+                // A delayed database response or slow render must not skip the slide.
+                let step = (now.saturating_duration_since(last).as_secs_f32() / 0.20).min(0.125);
+                self.phase = (self.phase + if open { step } else { -step }).clamp(0., 1.);
+            }
+        }
+        self.opening = open;
+        self.last = (self.phase != target).then_some(now);
+        self.phase * self.phase * (3. - 2. * self.phase)
+    }
+}
+
 #[derive(Clone)]
 struct ChatUi {
     reader_focus: FocusHandle,
@@ -82,6 +118,7 @@ struct ChatUi {
     query_input: Entity<TextareaState>,
     note_input: Entity<InputState>,
     reader_scroll: ScrollHandle,
+    reader_transition: ReaderTransition,
     reader_visible: bool,
     notes_open: bool,
     answer_focus: Vec<FocusHandle>,
@@ -136,6 +173,7 @@ impl ChatUi {
             result_focus: Vec::new(),
             chat_scroll: ScrollHandle::new(),
             reader_scroll: ScrollHandle::new(),
+            reader_transition: ReaderTransition::default(),
             reader_visible: false,
             notes_open: false,
             answer_focus: Vec::new(),
@@ -254,12 +292,47 @@ impl DesktopView {
             }
         });
         let chat_ui = ChatUi::new(window, cx);
-        let session_find = cx.new(|cx| InputState::new(window, cx).placeholder("查找会话"));
+        let session_find = cx.new(|cx| InputState::new(window, cx).placeholder("搜索对话"));
         let session_find_subscription =
             cx.subscribe(&session_find, |_, _, _: &InputEvent, cx| cx.notify());
+        // Also contain platform focus traversal that bypasses the key listener.
+        let rail_focus = cx.focus_handle();
+        let rail_boundary = cx.on_focus_out(&rail_focus, window, |view, event, window, cx| {
+            if !view.rail_visible || view.settings_open || window.focused(cx).is_none() {
+                return;
+            }
+            if event.blurred.upgrade().as_ref() == Some(&view.rail_first) {
+                view.rail_last.focus(window, cx);
+            } else {
+                view.rail_first.focus(window, cx);
+            }
+        });
+        let reader_scope = cx.focus_handle();
+        let reader_boundary = cx.on_focus_out(&reader_scope, window, |view, event, window, cx| {
+            if !view.reader_is_drawer(window) || window.focused(cx).is_none() {
+                return;
+            }
+            if view.presenter.selected_block.is_none() {
+                view.chat_ui.reader_focus.focus(window, cx);
+            } else if event.blurred.upgrade().as_ref() == Some(&view.reader_first) {
+                view.reader_last.focus(window, cx);
+            } else {
+                view.reader_first.focus(window, cx);
+            }
+        });
         Self {
             settings_open: false,
             rail_visible: false,
+            rail_collapsed: false,
+            rail_focus,
+            _rail_boundary: rail_boundary,
+            reader_scope,
+            reader_first: cx.focus_handle(),
+            reader_last: cx.focus_handle(),
+            reader_opener: cx.focus_handle(),
+            _reader_boundary: reader_boundary,
+            rail_first: cx.focus_handle(),
+            rail_last: cx.focus_handle(),
             settings_ui,
             _appearance_observer: appearance_observer,
             chat_ui,
@@ -540,6 +613,7 @@ impl DesktopView {
         self.chat_ui = ChatUi::new(window, cx);
         self.presenter.status = "新对话 · 仅检索本地资料".into();
         self.save_history();
+        self.rail_visible = false;
         self.ask_consent = false;
         self.session_find
             .update(cx, |input, cx| input.set_value("", window, cx));
@@ -562,6 +636,7 @@ impl DesktopView {
         let stored = match self.chats.switch(id, current) {
             Ok(next) | Err(next) => next,
         };
+        self.rail_visible = false;
         self.chat_ui = stored.ui;
         self.presenter.conversation = stored.display;
         self.invalidate_preview();
@@ -711,6 +786,8 @@ impl DesktopView {
             }));
         div()
             .id("chat-sessions")
+            .track_focus(&self.rail_focus)
+            .tab_stop(false)
             .flex()
             .flex_col()
             .h_full()
@@ -735,18 +812,16 @@ impl DesktopView {
                             .text_size(px(layout.px(26.)))
                             .child("LawKB"),
                     )
-                    .when(!layout.rail_docked, |el| {
-                        el.child(
-                            Button::new("rail-toggle")
-                                .ghost()
-                                .icon(crate::visual::icon("panel"))
-                                .accessibility_label("收起会话栏")
-                                .on_click(cx.listener(|view, _, _, cx| {
-                                    view.rail_visible = false;
-                                    cx.notify();
-                                })),
-                        )
-                    }),
+                    .child(
+                        Button::new("rail-toggle")
+                            .track_focus(&self.rail_first)
+                            .ghost()
+                            .child(crate::visual::icon("panel").size(px(layout.px(19.2))))
+                            .accessibility_label("收起会话栏")
+                            .on_click(cx.listener(move |view, _, window, cx| {
+                                view.hide_rail(layout.rail_docked, window, cx);
+                            })),
+                    ),
             )
             .child(
                 div()
@@ -860,6 +935,7 @@ impl DesktopView {
                             .pt_2()
                             .child(
                                 Button::new("switch-page")
+                                    .track_focus(&self.rail_last)
                                     .ghost()
                                     .label("设置")
                                     .icon(crate::visual::icon("gear"))
@@ -1407,6 +1483,34 @@ impl DesktopView {
         self.finish_page_switch(settings, window, cx);
     }
 
+    fn reader_is_drawer(&self, window: &Window) -> bool {
+        let viewport = window.viewport_size();
+        let width = f32::from(viewport.width);
+        let mut layout = crate::visual::Layout::new(
+            width,
+            f32::from(viewport.height),
+            self.settings_ui.ui.zoom_percent,
+        );
+        layout.rail_docked &= !self.rail_collapsed;
+        !self.settings_open
+            && !self.rail_visible
+            && self.chat_ui.reader_visible
+            && !layout.can_dock_reader(width)
+    }
+
+    fn hide_rail(&mut self, docked: bool, window: &mut Window, cx: &mut Context<Self>) {
+        self.rail_visible = false;
+        if docked {
+            self.rail_collapsed = true;
+        }
+        self.chat_ui
+            .query_input
+            .read(cx)
+            .focus_handle(cx)
+            .focus(window, cx);
+        cx.notify();
+    }
+
     fn navigation_key(
         &mut self,
         event: &KeyDownEvent,
@@ -1418,7 +1522,35 @@ impl DesktopView {
         }
         let key = &event.keystroke;
         let m = &key.modifiers;
-        if self.settings_open && (m.control || m.platform) && key.key == "s" {
+        let primary = if cfg!(target_os = "macos") {
+            m.platform && !m.control
+        } else {
+            m.control && !m.platform
+        };
+        if primary
+            && !m.shift
+            && !m.alt
+            && key.key == "n"
+            && !self.settings_open
+            && !self.ask_consent
+            && !self.reader_is_drawer(window)
+            && !self.session_find.read(cx).is_composing()
+            && !self.chat_ui.note_input.read(cx).is_composing()
+        {
+            self.new_chat(window, cx);
+        } else if self.reader_is_drawer(window)
+            && key.key == "f6"
+            && !m.control
+            && !m.platform
+            && !m.alt
+        {
+            self.chat_ui.reader_focus.focus(window, cx);
+        } else if !self.settings_open && self.rail_visible && key.key == "escape" {
+            if self.session_find.read(cx).is_composing() {
+                return;
+            }
+            self.hide_rail(false, window, cx);
+        } else if self.settings_open && (m.control || m.platform) && key.key == "s" {
             self.save_settings(window, cx);
         } else if self.settings_open && (m.control || m.platform) && key.key == "f" {
             self.settings_ui
@@ -1490,7 +1622,10 @@ impl DesktopView {
                 || key.key == "escape")
         {
             self.switch_page(false, window, cx);
-        } else if self.chat_ui.reader_focus.contains_focused(window, cx) && key.key == "escape" {
+        } else if self.reader_scope.contains_focused(window, cx) && key.key == "escape" {
+            if self.chat_ui.note_input.read(cx).is_composing() {
+                return;
+            }
             self.close_reader(window, cx);
         } else {
             return;
@@ -2874,6 +3009,11 @@ impl Render for DesktopView {
                                 )
                                 .child(
                                     Button::new("open-note-editor")
+                                        .when(!self.chat_ui.notes_open, |button| {
+                                            button.track_focus(&self.reader_last)
+                                        })
+                                        .flex_1()
+                                        .min_w_0()
                                         .icon(crate::visual::icon("note"))
                                         .label(if self.chat_ui.notes_open {
                                             "收起笔记"
@@ -2969,6 +3109,7 @@ impl Render for DesktopView {
                     )
                     .child(
                         Button::new("create-note")
+                            .track_focus(&self.reader_last)
                             .label("Create note")
                             .on_click(cx.listener(|view, _, _, cx| view.create_note(cx))),
                     ),
@@ -3462,6 +3603,21 @@ impl Render for DesktopView {
             .size_full()
             .id(page_id)
             .capture_key_down(cx.listener(|view, event: &KeyDownEvent, window, cx| {
+                if !view.settings_open
+                    && view.rail_visible
+                    && !view.session_find.read(cx).is_composing()
+                {
+                    let key = &event.keystroke;
+                    if key.key == "f6" {
+                        view.session_find
+                            .read(cx)
+                            .focus_handle(cx)
+                            .focus(window, cx);
+                        window.prevent_default();
+                        cx.stop_propagation();
+                        return;
+                    }
+                }
                 if event.is_held
                     && event.keystroke.key == "enter"
                     && view
@@ -3823,8 +3979,34 @@ impl Render for DesktopView {
                     ),
             );
         }
-        let rail_open = layout.rail_docked || self.rail_visible;
+        // A narrow overlay must not change the user's wide-window preference.
+        let wide = layout.rail_docked;
+        if wide {
+            self.rail_visible = false;
+        }
+        let rail_open = if wide {
+            !self.rail_collapsed
+        } else {
+            self.rail_visible
+        };
+        let mut layout = layout;
+        layout.rail_docked = wide && rail_open;
+        if !wide {
+            layout.rail_width = layout.px(304.).min(f32::from(viewport.width));
+        }
         let reader_open = self.chat_ui.reader_visible;
+        layout.reader_docked = layout.can_dock_reader(f32::from(viewport.width));
+        let reveal = self.chat_ui.reader_transition.sample(
+            reader_open,
+            layout.reader_docked && !cx.reduce_motion(),
+            std::time::Instant::now(),
+        );
+        if self.chat_ui.reader_transition.last.is_some() {
+            window.request_animation_frame();
+        }
+        if !layout.reader_docked {
+            layout.reader_width = layout.px(384.).min(f32::from(viewport.width));
+        }
         let paper =
             crate::visual::palette(cx.theme().mode.is_dark(), self.settings_ui.ui.high_contrast)
                 .paper;
@@ -3840,14 +4022,22 @@ impl Render for DesktopView {
             .px(px(layout.px(22.)))
             .border_b_1()
             .border_color(cx.theme().border)
-            .when(!layout.rail_docked, |el| {
+            .when(!rail_open, |el| {
                 el.child(
                     Button::new("show-chat-rail")
                         .ghost()
                         .icon(crate::visual::icon("panel"))
                         .accessibility_label("展开会话栏")
-                        .on_click(cx.listener(|view, _, _, cx| {
-                            view.rail_visible = !view.rail_visible;
+                        .on_click(cx.listener(move |view, _, window, cx| {
+                            if wide {
+                                view.rail_collapsed = false;
+                            } else {
+                                view.rail_visible = true;
+                            }
+                            view.session_find
+                                .read(cx)
+                                .focus_handle(cx)
+                                .focus(window, cx);
                             cx.notify();
                         })),
                 )
@@ -3870,17 +4060,19 @@ impl Render for DesktopView {
             .when(self.presenter.selected_block.is_some(), |el| {
                 el.child(
                     Button::new("show-authoritative-reader")
+                        .track_focus(&self.reader_opener)
                         .ghost()
                         .label("法条原文")
                         .icon(crate::visual::icon("book"))
                         .on_click(cx.listener(|view, _, window, cx| {
+                            view.chat_ui.citation_focus = Some(view.reader_opener.clone());
                             view.chat_ui.reader_visible = true;
                             view.chat_ui.reader_focus.focus(window, cx);
                             cx.notify();
                         })),
                 )
             })
-            .when(!layout.rail_docked && !rail_open, |el| {
+            .when(!rail_open, |el| {
                 el.child(
                     Button::new("switch-page")
                         .ghost()
@@ -4057,7 +4249,19 @@ impl Render for DesktopView {
                 hits.get(index + 1).map(|h| (h.block_id, h.version_id)),
             ))
         });
+        // The first enabled paging button varies with the selected citation.
+        let (has_prev, has_next) =
+            reader_paging
+                .as_ref()
+                .map_or((false, false), |(_, _, prev, next)| {
+                    (
+                        prev.is_some() && !self.global_busy,
+                        next.is_some() && !self.global_busy,
+                    )
+                });
         let reader_panel = div()
+            .track_focus(&self.reader_scope)
+            .tab_stop(false)
             .id("reader-panel")
             .flex()
             .flex_col()
@@ -4084,12 +4288,14 @@ impl Render for DesktopView {
                     .when_some(reader_paging, |el, (index, total, previous, next)| {
                         el.child(
                             Button::new("reader-previous")
+                                .when(has_prev, |button| button.track_focus(&self.reader_first))
                                 .ghost()
                                 .icon(crate::visual::icon("left"))
                                 .accessibility_label("上一条引用")
                                 .disabled(previous.is_none() || self.global_busy)
-                                .on_click(cx.listener(move |view, _, _, cx| {
+                                .on_click(cx.listener(move |view, _, window, cx| {
                                     if let Some((block, version)) = previous {
+                                        view.chat_ui.reader_focus.focus(window, cx);
                                         view.show_block(block, version, cx);
                                     }
                                 })),
@@ -4097,12 +4303,16 @@ impl Render for DesktopView {
                         .child(Label::new(format!("{} / {}", index + 1, total)).text_sm())
                         .child(
                             Button::new("reader-next")
+                                .when(!has_prev && has_next, |button| {
+                                    button.track_focus(&self.reader_first)
+                                })
                                 .ghost()
                                 .icon(crate::visual::icon("right"))
                                 .accessibility_label("下一条引用")
                                 .disabled(next.is_none() || self.global_busy)
-                                .on_click(cx.listener(move |view, _, _, cx| {
+                                .on_click(cx.listener(move |view, _, window, cx| {
                                     if let Some((block, version)) = next {
+                                        view.chat_ui.reader_focus.focus(window, cx);
                                         view.show_block(block, version, cx);
                                     }
                                 })),
@@ -4110,6 +4320,9 @@ impl Render for DesktopView {
                     })
                     .child(
                         Button::new("close-reader")
+                            .when(!has_prev && !has_next, |button| {
+                                button.track_focus(&self.reader_first)
+                            })
                             .ghost()
                             .icon(crate::visual::icon("close"))
                             .accessibility_label("关闭原文")
@@ -4149,14 +4362,54 @@ impl Render for DesktopView {
                 .when(layout.rail_docked, |el| {
                     el.child(self.session_panel(layout, cx))
                 })
+                .overflow_hidden()
                 .child(chat)
-                .when(reader_open, |el| {
-                    el.child(reader_panel.when(!layout.reader_docked, |panel| {
-                        panel.absolute().top_0().bottom_0().right_0().occlude()
-                    }))
+                .when(layout.reader_docked && reveal > 0., |el| {
+                    el.child(div().flex_shrink_0().w(px(layout.reader_width * reveal)))
+                })
+                .when(
+                    reader_open && !layout.reader_docked && !self.rail_visible,
+                    |el| {
+                        el.child(
+                            div()
+                                .id("reader-shade")
+                                .absolute()
+                                .inset_0()
+                                .bg(gpui_kit::rgba(0x10222440))
+                                .occlude()
+                                .on_click(
+                                    cx.listener(|view, _, window, cx| {
+                                        view.close_reader(window, cx)
+                                    }),
+                                ),
+                        )
+                    },
+                )
+                .when((reader_open || reveal > 0.) && !self.rail_visible, |el| {
+                    el.child(
+                        reader_panel
+                            .absolute()
+                            .top_0()
+                            .bottom_0()
+                            .right(px(-layout.reader_width * (1. - reveal)))
+                            .occlude(),
+                    )
                 })
                 .when(!layout.rail_docked && rail_open, |el| {
                     el.child(
+                        div()
+                            .id("rail-shade")
+                            .absolute()
+                            .inset_0()
+                            .bg(gpui_kit::rgba(0x10222440))
+                            .occlude()
+                            .on_click(
+                                cx.listener(|view, _, window, cx| {
+                                    view.hide_rail(false, window, cx)
+                                }),
+                            ),
+                    )
+                    .child(
                         div()
                             .absolute()
                             .top_0()
@@ -4174,6 +4427,29 @@ impl Render for DesktopView {
 mod tests {
     use super::{PathPicker, validate_picked_path};
     use std::fs;
+
+    #[test]
+    fn reader_motion_is_continuous_reversible_and_optional() {
+        let mut motion = super::ReaderTransition::default();
+        let time = |ms| std::time::Duration::from_millis(ms);
+        let start = std::time::Instant::now();
+        assert_eq!(motion.sample(true, true, start), 0.);
+        for ms in [25, 50, 75] {
+            motion.sample(true, true, start + time(ms));
+        }
+        let mid = motion.sample(true, true, start + time(100));
+        assert_eq!(mid, 0.5);
+        assert_eq!(motion.sample(false, true, start + time(115)), mid);
+        assert!(motion.sample(false, true, start + time(215)) > 0.3);
+        for ms in [240, 265, 290] {
+            motion.sample(false, true, start + time(ms));
+        }
+        assert_eq!(motion.phase, 0.);
+        assert!(motion.last.is_none());
+        assert_eq!(motion.sample(true, false, start + time(300)), 1.);
+        assert!(motion.last.is_none());
+        assert_eq!(motion.sample(false, false, start + time(310)), 0.);
+    }
 
     #[test]
     fn picked_import_supports_text_formats_and_rejects_other_files() {

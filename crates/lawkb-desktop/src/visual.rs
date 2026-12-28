@@ -141,6 +141,11 @@ impl Layout {
     pub fn px(self, value: f32) -> f32 {
         value * self.scale
     }
+    // Dock only when the text column can keep its full width throughout the transition.
+    pub fn can_dock_reader(self, viewport: f32) -> bool {
+        self.reader_docked && self.conversation_width(viewport, true) >= self.conversation_column
+    }
+
     pub fn conversation_width(self, viewport: f32, reader_visible: bool) -> f32 {
         let free = viewport
             - if self.rail_docked {
@@ -322,6 +327,12 @@ mod tests {
         let wide = Layout::new(1440., 920., 100);
         near(wide.rail_width, 260.);
         near(wide.reader_width, 374.4);
+        assert!(wide.can_dock_reader(1440.));
+        assert!(!Layout::new(1200., 920., 100).can_dock_reader(1200.));
+        assert!(!Layout::new(1440., 920., 125).can_dock_reader(1440.));
+        let mut collapsed = Layout::new(1200., 920., 100);
+        collapsed.rail_docked = false;
+        assert!(collapsed.can_dock_reader(1200.));
         near(wide.conversation_width(1440., true), 696.);
         near(wide.settings_width, 992.);
         near(wide.settings_inset, 40.);
