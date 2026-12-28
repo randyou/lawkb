@@ -9,6 +9,8 @@ mod chat;
 mod preferences;
 #[cfg(any(feature = "gpui-ui", test))]
 mod presenter;
+#[cfg(feature = "gpui-ui")]
+mod reader_text;
 #[cfg(any(feature = "gpui-ui", test))]
 mod retrieval_notices;
 #[cfg(any(feature = "gpui-ui", test))]

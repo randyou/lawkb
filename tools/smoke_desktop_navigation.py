@@ -149,6 +149,17 @@ def smoke(binaries, root, long_workspace=False):
         GPUI_KIT_DRIVER_SIZE="1200x800",
     )
     if os.name == "nt":
+        # Derive independent full source expectations from the CLI, not from
+        # snippets shown in the chat. The native test checks both citations.
+        expected = [
+            json.loads(subprocess.check_output(
+                [cli, "--workspace", uia_workspace, "show", hit["block_id"], "--json"],
+                env=env, cwd=cli.parent, timeout=60,
+            ))
+            for hit in result["hits"]
+        ]
+        reader_expectations = root / "reader-expectations.json"
+        reader_expectations.write_text(json.dumps(expected, ensure_ascii=False), encoding="utf-8")
         uia_preferences = root / "uia-preferences"
         uia_preferences.mkdir()
         (uia_preferences / "desktop.preferences.json").write_text(json.dumps({
@@ -166,8 +177,8 @@ def smoke(binaries, root, long_workspace=False):
                 uia = subprocess.run(
                     ["powershell.exe", "-NoProfile", "-ExecutionPolicy", "RemoteSigned", "-File",
                      ROOT / "scripts/test-desktop-uia.ps1", "-DesktopProcessId", str(child.pid),
-                     "-MultiEvidenceQuery", QUESTION],
-                    check=False, timeout=75, capture_output=True,
+                     "-MultiEvidenceQuery", QUESTION, "-ReaderExpectationsPath", str(reader_expectations)],
+                    check=False, timeout=100, capture_output=True,
                 )
             finally:
                 try:

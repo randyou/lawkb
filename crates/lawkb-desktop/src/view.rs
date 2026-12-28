@@ -3444,6 +3444,13 @@ impl Render for DesktopView {
                                         .child(Label::new("本地资料").text_sm())
                                         .child(
                                             div()
+                                                .id(format!(
+                                                    "reader-title-{}-{}",
+                                                    block.version_id, block.block_id
+                                                ))
+                                                .role(gpui_kit::Role::Heading)
+                                                .aria_level(1)
+                                                .aria_label(title.clone())
                                                 .text_size(px(25. * scale))
                                                 .font_weight(FontWeight::SEMIBOLD)
                                                 .child(title),
@@ -3456,17 +3463,23 @@ impl Render for DesktopView {
                         )
                         .child(
                             div()
+                                .id(format!(
+                                    "reader-heading-{}-{}",
+                                    block.version_id, block.block_id
+                                ))
+                                .role(gpui_kit::Role::Heading)
+                                .aria_level(2)
+                                .aria_label(heading.clone())
                                 .mt_3()
                                 .font_weight(FontWeight::SEMIBOLD)
                                 .text_size(px(18. * scale))
                                 .child(heading),
                         )
-                        .child(
-                            div()
-                                .whitespace_normal()
-                                .line_height(px(32. * scale))
-                                .child(block.text.clone()),
-                        )
+                        .child(crate::reader_text::body(
+                            format!("reader-body-{}-{}", block.version_id, block.block_id),
+                            block.text.clone(),
+                            px(32. * scale),
+                        ))
                         .child(
                             Label::new(format!(
                                 "版本 {} · 块 {} · 来源 {} · {}",

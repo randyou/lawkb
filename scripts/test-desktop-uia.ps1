@@ -1,5 +1,6 @@
 ﻿param([Parameter(Mandatory)][int]$DesktopProcessId,
-      [string]$MultiEvidenceQuery = '')
+      [string]$MultiEvidenceQuery = '',
+      [string]$ReaderExpectationsPath = '')
 $ErrorActionPreference = 'Stop'
 $app = Get-Process -Id $DesktopProcessId -ErrorAction Stop
 if ($app.ProcessName -ne 'lawkb-desktop') { throw 'Expected the desktop test process' }
@@ -124,12 +125,94 @@ if ($MultiEvidenceQuery) {
         } while ([DateTime]::UtcNow -lt $deadline)
         throw "Native value not retained for '$Name': expected '$Text', got '$actual'"
     }
+    function Get-ReaderContent([string]$PreviousBody = '') {
+        # Scope the native check to the source drawer. The chat's result
+        # excerpt often contains the same sentence and is not evidence that
+        # the original itself can be read.
+        $textPattern = [System.Windows.Automation.TextPattern]::Pattern
+        $walker = [System.Windows.Automation.TreeWalker]::ContentViewWalker
+        $deadline = [DateTime]::UtcNow.AddSeconds(15)
+        do {
+            $reader = @(Wait-LawKbControls '权威原文，按 Escape 返回引用' $control::Group)[0]
+            $names = @()
+            $bodies = @()
+            $node = $walker.GetFirstChild($reader)
+            while ($node) {
+                $info = $node.Current
+                if ($info.ControlType -eq $control::Text) {
+                    $names += $info.Name
+                    if ($info.IsKeyboardFocusable) { throw 'Reader text must not add a Tab stop' }
+                    $pattern = $null
+                    if ($node.TryGetCurrentPattern($textPattern, [ref]$pattern)) {
+                        $body = $pattern.DocumentRange.GetText(-1)
+                        $bodies += [pscustomobject]@{
+                            Body = $body
+                            Name = $info.Name
+                            RuntimeId = ($node.GetRuntimeId() -join ',')
+                            Pattern = $pattern
+                        }
+                    }
+                }
+                $node = $walker.GetNextSibling($node)
+            }
+            # AccessKit's platform tree updates asynchronously when paging.
+            if ($bodies.Count -eq 1 -and $bodies[0].Body -cne $PreviousBody) {
+                $actual = $bodies[0]
+                $expected = @($readerExpected | Where-Object { $_.text -ceq $actual.Body })
+                if ($expected.Count -eq 1) {
+                    $title = $expected[0].document_title
+                    $titleIndex = [Array]::IndexOf($names, $title)
+                    $bodyIndex = [Array]::IndexOf($names, $actual.Name)
+                    if ($titleIndex -lt 0 -or $bodyIndex -lt ($titleIndex + 2)) {
+                        throw 'Source title, heading and body must appear in reading order'
+                    }
+                    if ($actual.Name -cne $actual.Body) { throw 'Source body name/text mismatch' }
+                    $range = $actual.Pattern.DocumentRange.Clone()
+                    $range.ExpandToEnclosingUnit([System.Windows.Automation.Text.TextUnit]::Character)
+                    $null = $range.Move([System.Windows.Automation.Text.TextUnit]::Character, 1)
+                    if ($actual.Body.Length -gt 1 -and !$range.GetText(-1)) {
+                        throw 'Source TextPattern does not support character navigation'
+                    }
+                    return $actual
+                }
+            }
+            Start-Sleep -Milliseconds 150
+        } while ([DateTime]::UtcNow -lt $deadline)
+        throw 'Reader content did not expose one complete expected source via native TextPattern'
+    }
+    $readerExpected = @()
+    if ($ReaderExpectationsPath) {
+        $readerExpected = Get-Content -Raw -Encoding UTF8 -LiteralPath $ReaderExpectationsPath | ConvertFrom-Json
+        if ($readerExpected.Count -ne 2) { throw 'Expected two distinct synthetic source blocks' }
+    }
     Set-LawKbValue '输入法律问题' $MultiEvidenceQuery
     $search = @(Wait-LawKbControls '混合检索' $control::Button)[0]
     $search.GetCurrentPattern($invoke).Invoke()
     $null = @(Wait-LawKbControls '原文 2' $control::Button)[0]
     $first = @(Wait-LawKbControls '原文 1' $control::Button)[0]
     $first.GetCurrentPattern($invoke).Invoke()
+    if ($ReaderExpectationsPath) {
+        $original = Get-ReaderContent
+        $next = @(Wait-LawKbControls '下一条引用' $control::Button)[0]
+        $next.GetCurrentPattern($invoke).Invoke()
+        $second = Get-ReaderContent $original.Body
+        if ($second.RuntimeId -eq $original.RuntimeId) { throw 'Two source blocks share an accessibility ID' }
+        $previous = @(Wait-LawKbControls '上一条引用' $control::Button)[0]
+        $previous.GetCurrentPattern($invoke).Invoke()
+        $back = Get-ReaderContent $second.Body
+        if ($back.Body -cne $original.Body -or $back.RuntimeId -ne $original.RuntimeId) {
+            throw 'Source content or ID did not return to the original citation'
+        }
+        $close = @(Wait-LawKbControls '关闭原文' $control::Button)[0]
+        $close.GetCurrentPattern($invoke).Invoke()
+        $first = @(Wait-LawKbControls '原文 1' $control::Button)[0]
+        $first.GetCurrentPattern($invoke).Invoke()
+        $reopened = Get-ReaderContent
+        if ($reopened.Body -cne $original.Body -or $reopened.RuntimeId -ne $original.RuntimeId) {
+            throw 'Reopened source differs from its original native text content or ID'
+        }
+        Write-Output 'PASS: scoped UIA source title/heading, complete TextPattern, paging, reopen and non-focusable text'
+    }
     $note = @(Wait-LawKbControls '记笔记' $control::Button)[0]
     $note.GetCurrentPattern($invoke).Invoke()
     for ($i = 1; $i -le 2; $i++) {
