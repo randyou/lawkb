@@ -46,6 +46,7 @@ pub struct DesktopView {
     reader_last: FocusHandle,
     reader_opener: FocusHandle,
     _reader_boundary: Subscription,
+    reset_focus: FocusHandle,
     rail_first: FocusHandle,
     rail_last: FocusHandle,
     settings_ui: SettingsControls,
@@ -410,6 +411,7 @@ impl DesktopView {
             reader_last: cx.focus_handle(),
             reader_opener: cx.focus_handle(),
             _reader_boundary: reader_boundary,
+            reset_focus: cx.focus_handle(),
             rail_first: cx.focus_handle(),
             rail_last: cx.focus_handle(),
             settings_ui,
@@ -1427,6 +1429,7 @@ impl DesktopView {
         self.settings_ui.dirty(cx) || self.connection_draft(cx) != self.settings_ui.saved_model
     }
     pub(crate) fn settings_query_changed(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.settings_ui.confirm_reset = false;
         let query = self.settings_ui.search.read(cx).value();
         if query.trim().is_empty() {
             if let Some((category, offset)) = self.settings_search_origin.take() {
@@ -1475,6 +1478,7 @@ impl DesktopView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        self.settings_ui.confirm_reset = false;
         // Explicit navigation wins over restoration when clearing the filter.
         self.settings_search_origin = None;
         self.settings_ui.category = category;
@@ -1519,6 +1523,7 @@ impl DesktopView {
     }
 
     fn save_settings(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.settings_ui.confirm_reset = false;
         self.settings_ui.error_path = None;
         let connection = self.connection_draft(cx);
         if let Err(error) = connection.validate() {
@@ -1645,6 +1650,7 @@ impl DesktopView {
     }
 
     fn discard_settings(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.settings_ui.confirm_reset = false;
         self.settings_ui.ui = self.settings_ui.saved_ui.clone();
         self.settings_ui.sync_appearance(window, cx);
         let saved = self.settings_ui.saved_model.clone();
@@ -1665,6 +1671,7 @@ impl DesktopView {
     }
 
     fn finish_page_switch(&mut self, settings: bool, window: &mut Window, cx: &mut Context<Self>) {
+        self.settings_ui.confirm_reset = false;
         self.settings_open = settings;
         self.settings_was_dirty = false;
         self.chat_toast_timer = None;
@@ -1694,6 +1701,7 @@ impl DesktopView {
     }
 
     fn switch_page(&mut self, settings: bool, window: &mut Window, cx: &mut Context<Self>) {
+        self.settings_ui.confirm_reset = false;
         if self.settings_open == settings {
             return;
         }
@@ -1951,6 +1959,9 @@ impl DesktopView {
             stops[next].focus(window, cx);
         } else if (m.control || m.platform) && key.key == "," {
             self.switch_page(true, window, cx);
+        } else if self.settings_open && self.settings_ui.confirm_reset && key.key == "escape" {
+            self.settings_ui.confirm_reset = false;
+            cx.notify();
         } else if self.settings_open
             && ((m.alt && key.key == "left")
                 || (m.platform && key.key == "[")
@@ -2454,7 +2465,7 @@ impl DesktopView {
                     .text_color(cx.theme().muted_foreground),
                 )
             });
-        let search = gpui_kit::Styled::h(search, px(layout.px(38.)));
+        let search = gpui_kit::Styled::h(search, px(layout.px(39.)));
         if layout.settings_compact {
             return div()
                 .flex()
@@ -2465,7 +2476,7 @@ impl DesktopView {
                 .flex_shrink_0()
                 .bg(cx.theme().sidebar)
                 .px(px(layout.px(16.)))
-                .py(px(layout.px(10.)))
+                .py(px(layout.px(9.5)))
                 .child(
                     div()
                         .flex_1()
@@ -2516,7 +2527,9 @@ impl DesktopView {
                             .gap_x(px(layout.px(11.2)))
                             .text_size(px(layout.px(14.)))
                             .when(selected == category, |item| {
-                                item.border_l_2().border_color(cx.theme().accent_foreground)
+                                item.border_l(px(layout.px(3.)))
+                                    .pl(px(layout.px(9.)))
+                                    .border_color(cx.theme().accent_foreground)
                             })
                             .icon(
                                 crate::visual::icon(match category {
@@ -2570,7 +2583,7 @@ impl DesktopView {
                 div()
                     .px(px(layout.px(16.)))
                     .pt(px(layout.px(22.)))
-                    .pb(px(layout.px(11.)))
+                    .pb(px(layout.px(10.)))
                     .child(search),
             )
             .when(empty, |el| el.child(Label::new("没有匹配的设置分类")))
@@ -2994,42 +3007,15 @@ impl DesktopView {
                 .child(Button::new("export-tuning").label("导出差异（不覆盖）").on_click(cx.listener(|view,_,_,cx|view.export_tuning(cx))))
                 .child(Button::new("reveal-tuning-dir").label("定位配置目录").on_click(cx.listener(|view,_,_,cx|{if let Some(dir)=&view.settings_ui.directory{if let Err(error)=fs::create_dir_all(dir){view.settings_ui.notice=Some(error.to_string());}else{cx.reveal_path(dir);}}cx.notify();}))));
         if let Some(form) = &self.settings_ui.tuning {
-            panel =
-                panel
-                    .child(Label::new(format!(
-                        "基准策略：{} · {}",
-                        form.file.preset().defaults().evidence.id,
-                        if form.file.preset().evidence_locked() {
-                            "显式策略（锁定）"
-                        } else {
-                            "普通桌面预设"
-                        }
-                    )))
-                    .child(
-                        div()
-                            .flex()
-                            .flex_wrap()
-                            .gap_2()
-                            .child(
-                                Button::new("reset-tuning")
-                                    .label(if self.settings_ui.confirm_reset {
-                                        "确认还原调优"
-                                    } else {
-                                        "还原预设（可撤销）"
-                                    })
-                                    .on_click(cx.listener(|view, _, window, cx| {
-                                        view.reset_tuning(window, cx)
-                                    })),
-                            )
-                            .child(
-                                Button::new("undo-tuning")
-                                    .label("撤销还原")
-                                    .disabled(!form.file.can_undo())
-                                    .on_click(cx.listener(|view, _, window, cx| {
-                                        view.undo_tuning(window, cx)
-                                    })),
-                            ),
-                    );
+            panel = panel.child(Label::new(format!(
+                "基准策略：{} · {}",
+                form.file.preset().defaults().evidence.id,
+                if form.file.preset().evidence_locked() {
+                    "显式策略（锁定）"
+                } else {
+                    "普通桌面预设"
+                }
+            )));
             match form.delta(cx) {
                 Ok(delta) => panel = panel.child(div().whitespace_normal().child(delta)),
                 Err(error) => {
@@ -3101,14 +3087,9 @@ impl DesktopView {
         cx.notify();
     }
     fn reset_tuning(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if !self.settings_ui.confirm_reset {
-            self.settings_ui.confirm_reset = true;
-            self.settings_ui.notice =
-                Some("再次确认还原将放弃未保存调优草稿，仅还原调优；已保存差异可撤销。".into());
-            cx.notify();
+        if !std::mem::take(&mut self.settings_ui.confirm_reset) {
             return;
         }
-        self.settings_ui.confirm_reset = false;
         if let Some(form) = &mut self.settings_ui.tuning {
             match form.file.reset() {
                 Ok(()) => {
@@ -4608,72 +4589,111 @@ impl Render for DesktopView {
                     }
                     .into()
                 });
-            let footer =
-                div()
-                    .w_full()
-                    .flex_shrink_0()
-                    .border_t_1()
-                    .border_color(cx.theme().border)
-                    .bg(cx.theme().background)
-                    .child(
-                        div()
-                            .flex()
-                            .items_center()
-                            .flex_wrap()
-                            .gap(px(layout.px(if compact { 6.4 } else { 9.6 })))
-                            .max_w(px(layout.settings_width))
-                            .w_full()
-                            .mx_auto()
-                            .px(px(layout.settings_inset))
-                            .py(px(layout.px(if compact { 10. } else { 16. })))
-                            .child(
-                                Button::new("reset-all-tuning")
-                                    .ghost()
-                                    .text_color(cx.theme().accent_foreground)
-                                    .icon(crate::visual::icon("undo"))
-                                    .label(if self.settings_ui.confirm_reset {
-                                        "确认还原全部调优"
-                                    } else {
-                                        "还原全部调优预设"
-                                    })
-                                    .disabled(
-                                        selected == Category::Appearance
-                                            || self.settings_ui.tuning.is_none(),
-                                    )
+            let confirming = self.settings_ui.confirm_reset;
+            let can_undo = selected != Category::Appearance
+                && self
+                    .settings_ui
+                    .tuning
+                    .as_ref()
+                    .is_some_and(|form| form.file.can_undo());
+            let state_text = if confirming {
+                "仅还原调优，未保存的调优草稿将丢失。".to_owned()
+            } else {
+                state_text
+            };
+            let footer = div()
+                .w_full()
+                .flex_shrink_0()
+                .border_t_1()
+                .border_color(cx.theme().border)
+                .bg(cx.theme().background)
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .flex_wrap()
+                        .gap(px(layout.px(if compact { 6.4 } else { 9.6 })))
+                        .max_w(px(layout.settings_width))
+                        .w_full()
+                        .mx_auto()
+                        .px(px(layout.settings_inset))
+                        .py(px(layout.px(if compact { 10. } else { 16. })))
+                        .child(
+                            Button::new("reset-all-tuning")
+                                .track_focus(&self.reset_focus)
+                                .ghost()
+                                .text_color(cx.theme().accent_foreground)
+                                .icon(crate::visual::icon("undo"))
+                                .h(px(layout.px(38.4)))
+                                .label(if confirming {
+                                    "取消还原"
+                                } else {
+                                    "还原全部调优预设"
+                                })
+                                .disabled(
+                                    selected == Category::Appearance
+                                        || self.settings_ui.tuning.is_none(),
+                                )
+                                .on_click(cx.listener(|view, _, window, cx| {
+                                    view.settings_ui.confirm_reset =
+                                        !view.settings_ui.confirm_reset;
+                                    view.reset_focus.focus(window, cx);
+                                    cx.notify();
+                                })),
+                        )
+                        .child(
+                            div()
+                                .id("settings-state")
+                                .accessibility_id("settings-state")
+                                .flex_1()
+                                .min_w_0()
+                                .h(px(layout.px(38.4)))
+                                .flex()
+                                .flex_col()
+                                .justify_center()
+                                .overflow_hidden()
+                                .when(layout.field_stacked, |el| el.flex_none().w_full())
+                                .tooltip({
+                                    let full = state_text.clone();
+                                    move |window, cx| {
+                                        gpui_kit::component::tooltip::Tooltip::new(full.clone())
+                                            .build(window, cx)
+                                    }
+                                })
+                                .child(
+                                    LiveRegion::new("settings-notice", state_text)
+                                        .text_sm()
+                                        .text_color(cx.theme().muted_foreground)
+                                        .w_full()
+                                        .truncate(),
+                                ),
+                        )
+                        .when(confirming, |bar| {
+                            bar.child(
+                                Button::new("confirm-reset-tuning")
+                                    .label("确认还原全部调优")
+                                    .h(px(layout.px(38.4)))
                                     .on_click(cx.listener(|view, _, window, cx| {
-                                        view.reset_tuning(window, cx)
+                                        view.reset_tuning(window, cx);
+                                        view.reset_focus.focus(window, cx);
                                     })),
                             )
-                            .child(
-                                div()
-                                    .id("settings-state")
-                                    .accessibility_id("settings-state")
-                                    .flex_1()
-                                    .min_w_0()
-                                    .h(px(layout.px(38.4)))
-                                    .flex()
-                                    .flex_col()
-                                    .justify_center()
-                                    .overflow_hidden()
-                                    .when(layout.field_stacked, |el| el.flex_none().w_full())
-                                    .tooltip({
-                                        let full = state_text.clone();
-                                        move |window, cx| {
-                                            gpui_kit::component::tooltip::Tooltip::new(full.clone())
-                                                .build(window, cx)
-                                        }
-                                    })
-                                    .child(
-                                        LiveRegion::new("settings-notice", state_text)
-                                            .text_sm()
-                                            .text_color(cx.theme().muted_foreground)
-                                            .w_full()
-                                            .truncate(),
-                                    ),
-                            )
+                        })
+                        .when(!confirming, |bar| {
+                            bar.when(can_undo, |bar| {
+                                bar.child(
+                                    Button::new("undo-tuning")
+                                        .label("撤销还原")
+                                        .h(px(layout.px(38.4)))
+                                        .on_click(cx.listener(|view, _, window, cx| {
+                                            view.undo_tuning(window, cx);
+                                            view.reset_focus.focus(window, cx);
+                                        })),
+                                )
+                            })
                             .child(
                                 Button::new("discard-settings")
-                                    .with_size(Size::Large)
+                                    .with_size(Size::Medium)
                                     .w(px(layout.px(68.)))
                                     .h(px(layout.px(38.4)))
                                     .text_size(px(layout.px(14.)))
@@ -4685,17 +4705,19 @@ impl Render for DesktopView {
                             )
                             .child(
                                 Button::new("save-settings")
-                                    .with_size(Size::Large)
+                                    .with_size(Size::Medium)
                                     .w(px(layout.px(96.)))
                                     .h(px(layout.px(38.4)))
                                     .text_size(px(layout.px(14.)))
                                     .primary()
+                                    .font_weight(FontWeight::SEMIBOLD)
                                     .label("保存更改")
                                     .on_click(cx.listener(|view, _, window, cx| {
                                         view.save_settings(window, cx)
                                     })),
-                            ),
-                    );
+                            )
+                        }),
+                );
             if layout.settings_scroll_page {
                 return page.child(
                     div()

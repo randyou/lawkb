@@ -71,6 +71,36 @@ def smoke(binaries, root):
     require(delta["overrides"] == {"/search/result_limit": 8, "/search/evidence_limit": 8},
             "Unexpected saved delta")
 
+    # A pending confirmation is scoped to this page. Escape and cancellation
+    # must preserve the draft, and navigation must not leave reset armed.
+    checks = drive(exe, env, open_settings()
+                   + edit("/search/result_limit", "10") + f"""
+click label:还原全部调优预设
+wait 150
+find label:取消还原
+key enter
+wait 150
+find id:tuning-search-result_limit
+click label:还原全部调优预设
+key escape
+wait 150
+find id:tuning-search-result_limit
+click label:还原全部调优预设
+key {mod}-f
+key {mod}-a
+type evidence
+wait 250
+find label:确认还原全部调优
+find label:还原全部调优预设
+quit
+""")
+    cancel = checks.pop(0)
+    require(len(cancel) == 1 and cancel[0].get("focused"), "Confirmation must focus cancel")
+    require([field_value(row) for row in checks[:2]] == ["10", "10"],
+            "Cancelling reset lost the numeric draft")
+    require(not checks[2] and len(checks[3]) == 1, "Reset stayed armed after navigation")
+    require(json.loads(tuning.read_bytes()) == delta, "Cancelled reset changed the saved file")
+
     drive(exe, env, open_settings() + f"""key {mod}-f
 key {mod}-a
 type tuning
@@ -79,8 +109,8 @@ click id:tuning-transfer-path
 type {json.dumps(str(exported), ensure_ascii=False)}
 click label:导出差异（不覆盖）
 wait 200
-click label:还原预设（可撤销）
-click label:确认还原调优
+click label:还原全部调优预设
+click label:确认还原全部调优
 wait 250
 click label:撤销还原
 wait 250
@@ -141,4 +171,4 @@ if __name__ == "__main__":
     args = parser.parse_args()
     with tempfile.TemporaryDirectory(prefix="lawkb-settings-smoke-") as directory:
         smoke(args.bin_dir.resolve(), Path(directory))
-    print("PASS: lookup, invalid/valid cross-field drafts, save in place, export, reset/undo, appearance isolation, leave confirmation")
+    print("PASS: lookup, invalid/valid cross-field drafts, save in place, export, reset cancel/focus/draft/navigation, undo, appearance isolation, leave confirmation")
