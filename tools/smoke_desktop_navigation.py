@@ -63,6 +63,10 @@ def check_reader_drawer(desktop, env):
     for (_, selector), matches in zip(steps, snapshots):
         require(len(matches) == 1 and matches[0].get("focused"),
                 f"Expected compact reader focus at {selector}")
+    log = Path(env["LAWKB_DESKTOP_STARTUP_LOG"]).read_text(encoding="utf-8")
+    require("drawer focus wrapped: reader reverse" in log and
+            "drawer focus wrapped: reader forward" in log,
+            "Reader endpoints must wrap before the platform Tab action")
     print("PASS: reader focus loop, paging, notes and return to both openers")
 
 

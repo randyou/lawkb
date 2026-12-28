@@ -4,7 +4,7 @@ use std::rc::Rc;
 
 use gpui_kit::component::Disableable as _;
 use gpui_kit::component::{
-    ActiveTheme, Sizable as _, Size, Theme, ThemeMode, WindowExt as _,
+    ActiveTheme, FocusTrapElement as _, Sizable as _, Size, Theme, ThemeMode, WindowExt as _,
     button::{Button, ButtonVariants},
     checkbox::Checkbox,
     dialog::DialogButtonProps,
@@ -37,9 +37,11 @@ pub struct DesktopView {
     rail_visible: bool,
     rail_collapsed: bool,
     rail_focus: FocusHandle,
+    rail_modal_scope: FocusHandle,
     composer_scope: FocusHandle,
     _rail_boundary: Subscription,
     reader_scope: FocusHandle,
+    reader_modal_scope: FocusHandle,
     reader_first: FocusHandle,
     reader_last: FocusHandle,
     reader_opener: FocusHandle,
@@ -352,6 +354,7 @@ impl DesktopView {
         scope_subscriptions
             .push(cx.on_focus_out(&composer_scope, window, |_, _, _, cx| cx.notify()));
         let rail_focus = cx.focus_handle();
+        let rail_modal_scope = cx.focus_handle();
         let rail_boundary = cx.on_focus_out(&rail_focus, window, |view, event, window, cx| {
             if !view.rail_visible || view.settings_open || window.focused(cx).is_none() {
                 return;
@@ -366,6 +369,7 @@ impl DesktopView {
             view.reconcile_resize_focus(window, cx);
         }));
         let reader_scope = cx.focus_handle();
+        let reader_modal_scope = cx.focus_handle();
         let reader_boundary = cx.on_focus_out(&reader_scope, window, |view, event, window, cx| {
             if !view.reader_is_drawer(window) || window.focused(cx).is_none() {
                 return;
@@ -378,14 +382,37 @@ impl DesktopView {
                 view.reader_first.focus(window, cx);
             }
         });
+        // Root dispatches its Tab actions before ordinary key-down listeners.
+        // Explicitly wrap the semantic first/last controls before that dispatch,
+        // with the framework trap containing all intermediate tab stops.
+        let window_handle = window.window_handle();
+        let weak_view = cx.entity().downgrade();
+        scope_subscriptions.push(cx.intercept_keystrokes(move |event, window, app| {
+            let key = &event.keystroke;
+            let m = &key.modifiers;
+            if window.window_handle() != window_handle
+                || key.key != "tab"
+                || m.control
+                || m.platform
+                || m.alt
+                || m.function
+            {
+                return;
+            }
+            let _ = weak_view.update(app, |view, cx| {
+                view.wrap_modal_tab(m.shift, window, cx);
+            });
+        }));
         Self {
             settings_open: false,
             rail_visible: false,
             rail_collapsed: false,
             rail_focus,
+            rail_modal_scope,
             composer_scope,
             _rail_boundary: rail_boundary,
             reader_scope,
+            reader_modal_scope,
             reader_first: cx.focus_handle(),
             reader_last: cx.focus_handle(),
             reader_opener: cx.focus_handle(),
@@ -1700,9 +1727,13 @@ impl DesktopView {
             && !rail_overlay
             && !layout.can_dock_reader(width)
             && !self.reader_scope.contains_focused(window, cx)
+            && !self.reader_modal_scope.contains_focused(window, cx)
         {
             self.chat_ui.reader_focus.focus(window, cx);
-        } else if !rail_will_be_visible && self.rail_focus.contains_focused(window, cx) {
+        } else if !rail_will_be_visible
+            && (self.rail_focus.contains_focused(window, cx)
+                || self.rail_modal_scope.contains_focused(window, cx))
+        {
             self.chat_ui
                 .query_input
                 .read(cx)
@@ -1737,6 +1768,41 @@ impl DesktopView {
             .focus_handle(cx)
             .focus(window, cx);
         cx.notify();
+    }
+
+    /// Wrap only modal endpoints and leave ordinary traversal to GPUI's Root.
+    /// Separate modal scopes are absent in the docked/wide layout, so an old
+    /// trap registration cannot capture normal navigation after a resize.
+    fn wrap_modal_tab(&self, reverse: bool, window: &mut Window, cx: &mut Context<Self>) {
+        let (first, last, _drawer) = if self.rail_visible
+            && !self.settings_open
+            && self.rail_modal_scope.contains_focused(window, cx)
+            && !self.session_find.read(cx).is_composing()
+        {
+            (&self.rail_first, &self.rail_last, "rail")
+        } else if self.reader_is_drawer(window)
+            && self.reader_modal_scope.contains_focused(window, cx)
+            && self.presenter.selected_block.is_some()
+            && !self.chat_ui.note_input.read(cx).is_composing()
+        {
+            (&self.reader_first, &self.reader_last, "reader")
+        } else {
+            return;
+        };
+        let target = if reverse && first.is_focused(window) {
+            last
+        } else if !reverse && last.is_focused(window) {
+            first
+        } else {
+            return;
+        };
+        target.focus(window, cx);
+        cx.stop_propagation();
+        #[cfg(feature = "driver")]
+        crate::startup_log(format!(
+            "drawer focus wrapped: {_drawer} {}",
+            if reverse { "reverse" } else { "forward" }
+        ));
     }
 
     fn navigation_key(
@@ -1854,7 +1920,10 @@ impl DesktopView {
                 || key.key == "escape")
         {
             self.switch_page(false, window, cx);
-        } else if self.reader_scope.contains_focused(window, cx) && key.key == "escape" {
+        } else if (self.reader_scope.contains_focused(window, cx)
+            || self.reader_modal_scope.contains_focused(window, cx))
+            && key.key == "escape"
+        {
             if self.chat_ui.note_input.read(cx).is_composing() {
                 return;
             }
@@ -4953,14 +5022,30 @@ impl Render for DesktopView {
                     },
                 )
                 .when((reader_open || reveal > 0.) && !self.rail_visible, |el| {
-                    el.child(
-                        reader_panel
-                            .absolute()
-                            .top_0()
-                            .bottom_0()
-                            .right(px(-layout.reader_width * (1. - reveal)))
-                            .occlude(),
-                    )
+                    let right = px(-layout.reader_width * (1. - reveal));
+                    if reader_open && !layout.reader_docked {
+                        el.child(
+                            div()
+                                .absolute()
+                                .top_0()
+                                .bottom_0()
+                                .right(right)
+                                .w(px(layout.reader_width.min(f32::from(viewport.width))))
+                                .occlude()
+                                .tab_stop(false)
+                                .child(reader_panel)
+                                .focus_trap("reader-drawer-trap", &self.reader_modal_scope),
+                        )
+                    } else {
+                        el.child(
+                            reader_panel
+                                .absolute()
+                                .top_0()
+                                .bottom_0()
+                                .right(right)
+                                .occlude(),
+                        )
+                    }
                 })
                 .when(!layout.rail_docked && rail_open, |el| {
                     el.child(
@@ -4983,7 +5068,9 @@ impl Render for DesktopView {
                             .bottom_0()
                             .left_0()
                             .occlude()
-                            .child(self.session_panel(layout, cx)),
+                            .tab_stop(false)
+                            .child(self.session_panel(layout, cx))
+                            .focus_trap("rail-drawer-trap", &self.rail_modal_scope),
                     )
                 }),
         )

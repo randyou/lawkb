@@ -175,7 +175,13 @@ def run(binaries,out):
                 check("docked note retains focus",n["value"]==note and n["focused"] and inside(n,*client(hwnd)),n)
                 form("note-selection");n=get("id:note-input")
                 check("note selection replacement",n["value"]=="note-selection",n)
-                cmd("key escape");cmd("wait 400")
+                cmd("key tab");save=get("id:create-note")
+                check("docked note save remains keyboard reachable",save["focused"],save)
+                cmd("key tab");outside=[]
+                for selector in ("id:rail-toggle","id:show-chat-rail","id:find-chat","id:search","label:新建会话","label:设置","label:输入法律问题","label:法条原文"):
+                    outside.extend(find(selector))
+                check("docked reader releases modal trap",any(x["focused"] for x in outside),outside)
+                cmd("click id:note-input");cmd("key escape");cmd("wait 400")
                 citer=get("label:\u539f\u6587 1")
                 check("reader close restores citation focus",citer["focused"],citer)
                 # Settings resize while search holds a selection.

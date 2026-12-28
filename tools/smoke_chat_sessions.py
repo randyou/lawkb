@@ -87,6 +87,10 @@ quit
         if not wide:
             for label, fields in zip(("reverse Tab", "forward Tab", "F6"), checks[3:6]):
                 require(len(fields) == 1 and fields[0]["focused"], f"Drawer focus escaped via {label}")
+            log = Path(env["LAWKB_DESKTOP_STARTUP_LOG"]).read_text(encoding="utf-8")
+            require("drawer focus wrapped: rail reverse" in log and
+                    "drawer focus wrapped: rail forward" in log,
+                    "Rail endpoints must wrap before the platform Tab action")
             del checks[3:6]
         require(len(checks) == 5, f"{size} rail driver response count")
         hidden, settings, shown, closed, draft = checks
