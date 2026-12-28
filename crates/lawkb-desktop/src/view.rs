@@ -3988,6 +3988,32 @@ fn authority_label(status: lawkb_app::AuthorityStatus) -> &'static str {
     }
 }
 
+/// Only the final sanitized text and its actually cited local references can
+/// leave the view. No excerpts, paths, credentials, raw stream or unverified IDs.
+fn copyable_answer(outcome: &lawkb_app::AnswerOutcome) -> Option<String> {
+    use std::fmt::Write as _;
+    let draft = outcome.draft.trim();
+    if draft.is_empty() {
+        return None;
+    }
+    let mut text = format!("{draft}\n\n引用资料（请核对原文，非法律意见）：");
+    let mut found = false;
+    for item in &outcome.retrieved_evidence {
+        if outcome.cited_evidence_ids.contains(&item.evidence_id) {
+            let _ = write!(
+                text,
+                "\n[{}] {} · 版本 {} · 原文 {}",
+                item.evidence_id, item.title, item.version_id, item.block_id
+            );
+            found = true;
+        }
+    }
+    if !found {
+        text.push_str("\n未包含可核对的本地引用。");
+    }
+    Some(text)
+}
+
 fn multiple_versions<T: PartialEq>(mut versions: impl Iterator<Item = T>) -> bool {
     versions
         .next()
@@ -5230,6 +5256,33 @@ impl Render for DesktopView {
                             .font_weight(FontWeight::SEMIBOLD),
                     )
                     .child(source_rows)
+                    .child(
+                        Button::new("copy-verified-answer")
+                            .ghost()
+                            .icon(crate::visual::icon("copy"))
+                            .label("复制回答及引用")
+                            .disabled(self.presenter.answer_streaming || self.global_busy)
+                            .on_click(cx.listener(|view, _, _, cx| {
+                                if view.presenter.answer_streaming || view.global_busy {
+                                    return;
+                                }
+                                if let Some(text) = view
+                                    .presenter
+                                    .answer_outcome
+                                    .as_ref()
+                                    .and_then(copyable_answer)
+                                {
+                                    cx.write_to_clipboard(gpui_kit::ClipboardItem::new_string(
+                                        text,
+                                    ));
+                                    // GPUI dispatches to the system but returns no receipt. Do
+                                    // not read the private clipboard back or promise OS success.
+                                    view.chat_feedback_seen.clear();
+                                    "已请求复制回答及引用".clone_into(&mut view.presenter.status);
+                                    cx.notify();
+                                }
+                            })),
+                    )
                 })
         } else {
             div()
@@ -6475,6 +6528,45 @@ mod composer_tests;
 mod tests {
     use super::{PathPicker, validate_picked_path};
     use std::fs;
+
+    #[test]
+    fn exported_answer_excludes_non_cited_sources_and_private_payloads() {
+        let evidence = |id: &str, title: &str| lawkb_app::AnswerEvidence {
+            evidence_id: id.into(),
+            title: title.into(),
+            excerpt: "不可复制的材料全文".into(),
+            block_id: "00000000-0000-4000-8000-000000000011".parse().unwrap(),
+            version_id: "00000000-0000-4000-8000-000000000012".parse().unwrap(),
+            source_url: Some("file:///private/source".into()),
+        };
+        let mut answer = lawkb_app::AnswerOutcome {
+            draft: "请核对合成原文 [E1]。".into(),
+            retrieved_evidence: vec![evidence("E1", "原文甲"), evidence("E2", "未引用的原文乙")],
+            cited_evidence_ids: vec!["E1".into()],
+            invalid_citations: vec!["E99".into()],
+            finish_reason: None,
+            usage: None,
+        };
+        let payload = super::copyable_answer(&answer).unwrap();
+        for part in [
+            "请核对合成原文 [E1]",
+            "原文甲",
+            "00000000-0000-4000-8000-000000000012",
+        ] {
+            assert!(payload.contains(part));
+        }
+        for hidden in ["E2", "E99", "原文乙", "材料全文", "file:///"] {
+            assert!(!payload.contains(hidden));
+        }
+        answer.cited_evidence_ids.clear();
+        assert!(
+            super::copyable_answer(&answer)
+                .unwrap()
+                .contains("未包含可核对的本地引用")
+        );
+        answer.draft.clear();
+        assert!(super::copyable_answer(&answer).is_none());
+    }
 
     #[test]
     fn reveal_citation_uses_minimal_scroll_and_leaves_visible_rows_unchanged() {
