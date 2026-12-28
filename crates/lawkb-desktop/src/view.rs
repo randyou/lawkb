@@ -787,7 +787,11 @@ impl DesktopView {
         cx.notify();
     }
 
-    fn history_context_panel(&self, cx: &Context<Self>) -> impl IntoElement + use<> {
+    fn history_context_panel(
+        &self,
+        col_width: f32,
+        cx: &Context<Self>,
+    ) -> impl IntoElement + use<> {
         let mut rows = div().flex().flex_col().gap_2();
         for (index, question) in self.chats.active_questions().iter().enumerate() {
             let submitted = self
@@ -803,13 +807,14 @@ impl DesktopView {
                     .child(
                         div().flex().justify_end().child(
                             div()
-                                .max_w(
-                                    px(520. * f32::from(self.settings_ui.ui.zoom_percent) / 100.),
-                                )
+                                .max_w(px((520. * f32::from(self.settings_ui.ui.zoom_percent)
+                                    / 100.)
+                                    .min(col_width)))
                                 .p_4()
                                 .rounded_lg()
                                 .bg(cx.theme().accent)
                                 .text_color(cx.theme().foreground)
+                                .whitespace_normal()
                                 .child(question.clone()),
                         ),
                     )
@@ -2065,24 +2070,20 @@ impl DesktopView {
         let Some(block) = &self.presenter.selected_block else {
             self.presenter.apply(WorkerEvent::Failed {
                 request_id: None,
-                message: "open a search result before creating a note".into(),
+                message: "请先打开一条引用原文".into(),
             });
             cx.notify();
             return;
         };
         let block_id = block.block_id;
         let body = self.chat_ui.note_input.read(cx).value().trim().to_owned();
-        self.send(
-            "Saving note revision...",
-            Command::CreateNote { block_id, body },
-            cx,
-        );
+        self.send("正在保存笔记…", Command::CreateNote { block_id, body }, cx);
     }
 
     fn append_note(&mut self, note_id: lawkb_app::NoteId, cx: &mut Context<Self>) {
         let body = self.chat_ui.note_input.read(cx).value().trim().to_owned();
         self.send(
-            "Appending immutable note revision...",
+            "正在追加笔记修订…",
             Command::AppendNote { note_id, body },
             cx,
         );
@@ -2980,6 +2981,22 @@ fn validate_picked_path(picker: PathPicker, path: &Path) -> Result<(), String> {
     Ok(())
 }
 
+fn reader_heading<'a>(title: &'a str, text: &str) -> &'a str {
+    let title = title.trim();
+    if title.is_empty() || title.split_whitespace().eq(text.split_whitespace()) {
+        return "原文";
+    }
+    // Imported paragraphs sometimes use a truncated first line as their title.
+    if title.chars().count() > 24 && text.trim_start().starts_with(title) {
+        let first = title.split_whitespace().next().unwrap_or_default();
+        if first.starts_with('第') && first.ends_with('条') && first.chars().count() <= 16 {
+            return first;
+        }
+        return "原文";
+    }
+    title
+}
+
 fn authority_label(status: lawkb_app::AuthorityStatus) -> &'static str {
     use lawkb_app::AuthorityStatus::*;
     match status {
@@ -3232,16 +3249,7 @@ impl Render for DesktopView {
                     } else {
                         block.document_title.clone()
                     };
-                    let heading = if block.title.trim().is_empty()
-                        || block
-                            .title
-                            .split_whitespace()
-                            .eq(block.text.split_whitespace())
-                    {
-                        "原文".to_owned()
-                    } else {
-                        block.title.clone()
-                    };
+                    let heading = reader_heading(&block.title, &block.text).to_owned();
                     div()
                         .flex()
                         .flex_col()
@@ -3354,6 +3362,10 @@ impl Render for DesktopView {
                                         .on_click(cx.listener(|view, _, window, cx| {
                                             view.chat_ui.notes_open = !view.chat_ui.notes_open;
                                             if view.chat_ui.notes_open {
+                                                // The editor is the last row. Scroll after layout includes it.
+                                                view.chat_ui.reader_scroll.scroll_to_bottom();
+                                                view.chat_toast = None;
+                                                view.chat_toast_timer = None;
                                                 view.chat_ui
                                                     .note_input
                                                     .read(cx)
@@ -3372,8 +3384,8 @@ impl Render for DesktopView {
         for (index, note) in self.presenter.selected_notes.iter().enumerate() {
             let note_id = note.id;
             let anchor = match note.status {
-                lawkb_app::AnchorStatus::Resolved => "resolved",
-                lawkb_app::AnchorStatus::NeedsReview => "needs review",
+                lawkb_app::AnchorStatus::Resolved => "已定位",
+                lawkb_app::AnchorStatus::NeedsReview => "待复核",
             };
             note_rows = note_rows.child(
                 div()
@@ -3394,14 +3406,14 @@ impl Render for DesktopView {
                             .gap_1()
                             .child(Label::new(format!("[{anchor}] {}", note.body)))
                             .child(
-                                Label::new(format!("Revision {}", note.revision_id))
+                                Label::new(format!("修订 {}", note.revision_id))
                                     .text_sm()
                                     .text_color(cx.theme().muted_foreground),
                             ),
                     )
                     .child(
                         Button::new(("append-note", index))
-                            .label("Append revision")
+                            .label("追加修订")
                             .on_click(cx.listener(move |view, _, _, cx| {
                                 view.append_note(note_id, cx);
                             })),
@@ -3416,11 +3428,9 @@ impl Render for DesktopView {
             .rounded_md()
             .border_1()
             .border_color(cx.theme().border)
-            .child(
-                Label::new("Notes anchored to this legal unit").font_weight(FontWeight::SEMIBOLD),
-            )
+            .child(Label::new("本条笔记").font_weight(FontWeight::SEMIBOLD))
             .child(Label::new(format!(
-                "Notes needing review across the workspace: {}",
+                "工作区待复核笔记 · {}",
                 self.presenter.review_notes.len()
             )))
             .child(note_rows)
@@ -4550,7 +4560,7 @@ impl Render for DesktopView {
                         .child(error.clone()),
                 )
             })
-            .child(self.history_context_panel(cx))
+            .child(self.history_context_panel(col_width, cx))
             .child(answer_panel)
             .child(
                 div()
@@ -4705,6 +4715,7 @@ impl Render for DesktopView {
             ))
         });
         // The first enabled paging button varies with the selected citation.
+        let has_reader_position = reader_paging.is_some();
         let (has_prev, has_next) =
             reader_paging
                 .as_ref()
@@ -4755,7 +4766,10 @@ impl Render for DesktopView {
                                     }
                                 })),
                         )
-                        .child(Label::new(format!("{} / {}", index + 1, total)).text_sm())
+                        .child(div().text_sm().child(LiveRegion::new(
+                            "reader-position",
+                            format!("{} / {}", index + 1, total),
+                        )))
                         .child(
                             Button::new("reader-next")
                                 .when(!has_prev && has_next, |button| {
@@ -4886,20 +4900,28 @@ impl Render for DesktopView {
                 .flex()
                 .justify_center()
                 .px(px(layout.px(16.)))
-                .when_some(self.chat_toast.as_ref(), |el, message| {
-                    el.child(
-                        div()
-                            .id("status-toast")
-                            .accessibility_id("status-toast")
-                            .max_w_full()
-                            .bg(cx.theme().foreground)
-                            .text_color(cx.theme().background)
-                            .rounded(px(layout.px(8.8)))
-                            .px(px(layout.px(16.)))
-                            .py(px(layout.px(10.4)))
-                            .child(LiveRegion::new("desktop-status", message.clone())),
-                    )
-                }),
+                .when_some(
+                    self.chat_toast.as_ref().filter(|message| {
+                        // The live page counter already signals successful navigation.
+                        !(reader_open
+                            && has_reader_position
+                            && message.as_str() == "已加载引用原文")
+                    }),
+                    |el, message| {
+                        el.child(
+                            div()
+                                .id("status-toast")
+                                .accessibility_id("status-toast")
+                                .max_w_full()
+                                .bg(cx.theme().foreground)
+                                .text_color(cx.theme().background)
+                                .rounded(px(layout.px(8.8)))
+                                .px(px(layout.px(16.)))
+                                .py(px(layout.px(10.4)))
+                                .child(LiveRegion::new("desktop-status", message.clone())),
+                        )
+                    },
+                ),
         )
     }
 }
@@ -4908,6 +4930,19 @@ impl Render for DesktopView {
 mod tests {
     use super::{PathPicker, validate_picked_path};
     use std::fs;
+
+    #[test]
+    fn reader_titles_preserve_independent_headings_and_shorten_auto_excerpts() {
+        let excerpt = "第二条 合成测试资料不包含任何个人信息。第1项仅供原文滚动测试。";
+        let text = format!("{excerpt}后续内容");
+        assert_eq!(super::reader_heading(excerpt, &text), "第二条");
+        assert_eq!(super::reader_heading(excerpt, "另一段正文"), excerpt);
+        assert_eq!(
+            super::reader_heading("实际标题", "实际标题 后续内容"),
+            "实际标题"
+        );
+        assert_eq!(super::reader_heading("相同 内容", "相同\n内容"), "原文");
+    }
 
     #[test]
     fn note_drafts_follow_exact_source_revisions() {

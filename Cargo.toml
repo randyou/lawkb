@@ -58,3 +58,11 @@ debug = 0
 [profile.test]
 debug = 0
 
+
+# GPUI rasterizes the reader illustration on the UI thread on first use.
+# Optimize just the rasterizer in development previews; keep app code debuggable.
+[profile.dev.package.tiny-skia]
+opt-level = 3
+
+[profile.dev.package.resvg]
+opt-level = 3

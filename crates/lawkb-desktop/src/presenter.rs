@@ -370,9 +370,9 @@ impl Presenter {
                     self.selected_notes = notes;
                 }
                 self.status = if note.status == lawkb_app::AnchorStatus::NeedsReview {
-                    "Note saved; its anchor needs review".into()
+                    "笔记已保存，引用位置待复核".into()
                 } else {
-                    format!("Note revision {} saved", note.revision_id)
+                    format!("笔记修订 {} 已保存", note.revision_id)
                 };
             }
             WorkerEvent::Answer { request_id, event } => {
