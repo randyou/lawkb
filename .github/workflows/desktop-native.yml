@@ -108,12 +108,21 @@ jobs:
       - name: Exercise settings center on Windows or macOS
         if: ${{ !cancelled() && steps.smoke-binaries.outcome == 'success' && runner.os != 'Linux' }}
         run: python tools/smoke_settings_center.py
+      - name: Exercise actual versioned citations on Windows or macOS
+        if: ${{ !cancelled() && steps.smoke-binaries.outcome == 'success' && runner.os != 'Linux' }}
+        run: python tools/smoke_versioned_reader.py --native-uia
       - name: Exercise Linux driver navigation with a software display
         if: runner.os == 'Linux'
         shell: bash
         run: |
           export XDG_RUNTIME_DIR="$(mktemp -d)" LIBGL_ALWAYS_SOFTWARE=1
           xvfb-run -a -s "-screen 0 1280x960x24" python tools/smoke_desktop_navigation.py
+      - name: Exercise actual versioned citations on Linux
+        if: ${{ !cancelled() && steps.smoke-binaries.outcome == 'success' && runner.os == 'Linux' }}
+        shell: bash
+        run: |
+          export XDG_RUNTIME_DIR="$(mktemp -d)" LIBGL_ALWAYS_SOFTWARE=1
+          xvfb-run -a -s "-screen 0 1600x1080x24" python tools/smoke_versioned_reader.py
       - name: Exercise Linux chat sessions with a software display
         if: ${{ !cancelled() && steps.smoke-binaries.outcome == 'success' && runner.os == 'Linux' }}
         shell: bash

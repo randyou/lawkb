@@ -275,6 +275,19 @@ if ($MultiEvidenceQuery) {
                         throw 'Source title, heading and body must appear in reading order'
                     }
                     if ($actual.Name -cne $actual.Body) { throw 'Source body name/text mismatch' }
+                    $record = $expected[0]
+                    $status = switch ($record.authority_status) {
+                        'effective' { '资料标记为有效' }
+                        'not_yet_effective' { '资料标记为尚未生效' }
+                        'repealed_or_amended' { '资料标记为已废止或修订' }
+                        'unknown' { '效力未知' }
+                        'conflicting' { '效力冲突' }
+                        default { throw 'Unexpected authority status in source expectations' }
+                    }
+                    $identifier = "版本 $($record.version_id) · 块 $($record.block_id) · 来源 $($record.source_id) · $status"
+                    if (@($names | Where-Object { $_ -ceq $identifier }).Count -ne 1) {
+                        throw 'Native source text did not match its exact version, block, source and authority status'
+                    }
                     $range = $actual.Pattern.DocumentRange.Clone()
                     $range.ExpandToEnclosingUnit([System.Windows.Automation.Text.TextUnit]::Character)
                     $null = $range.Move([System.Windows.Automation.Text.TextUnit]::Character, 1)
@@ -319,7 +332,7 @@ if ($MultiEvidenceQuery) {
         if ($reopened.Body -cne $original.Body -or $reopened.RuntimeId -ne $original.RuntimeId) {
             throw 'Reopened source differs from its original native text content or ID'
         }
-        Write-Output 'PASS: scoped UIA source title/heading, complete TextPattern, paging, reopen and non-focusable text'
+        Write-Output 'PASS: scoped UIA source title/heading, complete TextPattern, exact version/block/source/status, paging, reopen and non-focusable text'
     }
     $note = @(Wait-LawKbControls '记笔记' $control::Button)[0]
     $note.GetCurrentPattern($invoke).Invoke()

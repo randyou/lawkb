@@ -216,6 +216,7 @@ class ManifestTests(unittest.TestCase):
             "xvfb-run -a",
             "python tools/smoke_desktop_navigation.py",
             "python tools/smoke_chat_sessions.py",
+            "python tools/smoke_versioned_reader.py",
             "python tools/check_windows_desktop_manifest.py",
             "--min-stack-reserve-mib 16",
             "tools/stage_windows_desktop.py",
