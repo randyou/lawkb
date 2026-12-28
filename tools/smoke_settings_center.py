@@ -11,7 +11,7 @@ import tempfile
 import time
 
 from smoke_desktop_navigation import ROOT, require, stage
-from smoke_chat_sessions import drive, field_value
+from smoke_chat_sessions import NativeDriver, drive, field_value
 
 
 def remove_staged_exe(path):
@@ -91,53 +91,48 @@ quit
     # row. The short or highly zoomed layout uses equal columns instead.
     # Confirm the final category is actually selected; a driver click on a
     # clipped popup item can return success without changing selection.
-    for size, zoom, expected_search, expected_select in (
-        ("780x860", False, 527., 146.),
-        ("1440x920", True, 675., 269.),
-        ("780x860", True, 351., 351.),
-        ("780x520", True, 351., 351.),
-    ):
-        commands = open_settings()
-        if zoom:
-            if size.startswith("780"):
-                commands += "click id:settings-category-select\n"
-            commands += """click label:界面与无障碍
+    for size, zoom in (("780x860", False), ("1440x920", True), ("1024x720", True),
+                       ("780x860", True), ("780x520", True)):
+        with NativeDriver(exe, dict(env, GPUI_KIT_DRIVER_SIZE=size), root) as driver:
+            driver.run(open_settings())
+            width, height = driver.viewport()
+            if zoom:
+                if width <= 960 or height <= 544:
+                    driver.command("click id:settings-category-select")
+                driver.run("""click label:界面与无障碍
 click id:zoom-select
 click label:200%
 wait 250
-"""
-        commands += """find id:settings-search
+""")
+            search_box, category = driver.run("""find id:settings-search
 find id:settings-category-select
 click id:settings-category-select
 wait 150
-"""
-        if size == "780x520" and zoom:
-            # In a short 200% popup, use the list's scroll-aware keyboard
-            # selection rather than clicking an option outside its viewport.
-            commands += ("key down\nwait 50\n" * 10) + "key enter\n"
-            checks = drive(exe, dict(env, GPUI_KIT_DRIVER_SIZE=size), commands + """
-wait 250
-find id:settings-category-select
-quit
 """)
-            search_box, category, selected = checks
-        else:
-            checks = drive(exe, dict(env, GPUI_KIT_DRIVER_SIZE=size), commands + """
-find label:调优配置
-click label:调优配置
-wait 250
-find id:settings-category-select
-quit
-""")
-            search_box, category, last_option, selected = checks
-            require(any(e["visible"] for e in last_option),
-                    f"Final category should be visible in this popup: {size} zoom={zoom}")
+            # A virtualized list cannot expose the last option on short displays.
+            # Keep the direct pointer assertion whenever the full list should fit.
+            if zoom and height < 860:
+                driver.run(("key down\nwait 50\n" * 10) + "key enter")
+            else:
+                last_option = driver.command("find label:调优配置")
+                require(any(e["visible"] for e in last_option),
+                        f"Final category missing at {width}x{height}, zoom={zoom}")
+                driver.command("click label:调优配置")
+            driver.command("wait 250")
+            selected = driver.command("find id:settings-category-select")
         for control in (search_box, category):
             require(len(control) == 1 and control[0]["visible"],
                     f"Compact navigation control unavailable: {size} zoom={zoom}")
         require(field_value(selected) == "调优配置",
                 f"Last category was not actually selected: {size} zoom={zoom}")
         if os.name == "nt":
+            if zoom and width <= 1344:
+                # Two equal columns after 2 x 25.6 px padding and a 25.6 px gap.
+                expected_search = expected_select = (width - 76.8) / 2
+            elif zoom:
+                expected_search, expected_select = (width - 89.6) / 2, 269.
+            else:
+                expected_search, expected_select = width - 253., 146.
             require(abs(search_box[0]["bounds"]["width"] - expected_search) <= 4
                     and abs(category[0]["bounds"]["width"] - expected_select) <= 4,
                     f"Compact navigation geometry differs from prototype: {size} "

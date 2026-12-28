@@ -8,13 +8,12 @@ import argparse
 import json
 import os
 from pathlib import Path
-import queue
 import shutil
 import subprocess
 import tempfile
-import threading
 
 from smoke_desktop_navigation import ROOT, require, stage, uia_note_persistence
+from smoke_chat_sessions import NativeDriver as VersionDriver
 from smoke_settings_center import remove_staged_exe
 
 QUERY = "第一条 合成版本验收要求完整核对原文并保留版本。"
@@ -91,61 +90,6 @@ def assert_reader_version(items, record):
     metadata = f"版本 {record['version_id']} · 块 {record['block_id']} · 来源 {SOURCE} · {STATUSES[record['authority_status']]}"
     labels = [x.get("value") or x.get("label") or "" for x in items]
     require(labels.count(metadata) == 1, "Selected source must show its exact version, block and status")
-
-
-class VersionDriver:
-    """Single native driver process, allowing bounded viewport-aware scrolling."""
-
-    def __init__(self, exe, env, root):
-        self.exe, self.env, self.root = exe, env, root
-        self.replies = queue.Queue()
-
-    def __enter__(self):
-        self.stderr = (self.root / "driver-stderr.log").open("wb")
-        self.child = subprocess.Popen([self.exe], cwd=self.exe.parent, env=self.env,
-                                      stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=self.stderr)
-
-        def reader():
-            try:
-                for line in self.child.stdout:
-                    if line.startswith(b'{"'):
-                        self.replies.put(json.loads(line))
-            finally:
-                self.replies.put(None)
-
-        self.thread = threading.Thread(target=reader, daemon=True)
-        self.thread.start()
-        return self
-
-    def command(self, line):
-        require(self.child.poll() is None, f"Driver exited before {line!r}")
-        self.child.stdin.write((line + "\n").encode("utf-8"))
-        self.child.stdin.flush()
-        try:
-            result = self.replies.get(timeout=20)
-        except queue.Empty as error:
-            raise RuntimeError(f"Driver did not respond to {line!r}") from error
-        require(result is not None and result.get("ok"),
-                f"Driver command {line!r} failed: {(result or {}).get('error')}")
-        return result.get("elements", [])
-
-    def __exit__(self, exc_type, exc, tb):
-        try:
-            if self.child.poll() is None:
-                try:
-                    self.command("quit")
-                finally:
-                    try:
-                        self.child.wait(timeout=8)
-                    except subprocess.TimeoutExpired:
-                        self.child.kill()
-                        self.child.wait()
-        finally:
-            self.child.stdin.close()
-            self.child.stdout.close()
-            self.stderr.close()
-        if exc_type is None:
-            require(self.child.returncode == 0, f"Driver exited with {self.child.returncode}")
 
 
 def expose_chat_button(driver, selector, zoom):

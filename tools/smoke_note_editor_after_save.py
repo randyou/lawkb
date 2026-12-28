@@ -10,7 +10,7 @@ import sqlite3
 import sys
 import tempfile
 
-from smoke_chat_sessions import drive
+from smoke_chat_sessions import NativeDriver
 from smoke_desktop_navigation import ROOT, require, stage
 from smoke_settings_center import remove_staged_exe
 from smoke_versioned_reader import QUERY, make_environment, prepare_library, profile
@@ -28,8 +28,8 @@ def smoke(binaries, root):
                    LAWKB_DESKTOP_STARTUP_LOG=str(root / "startup.log"), GPUI_KIT_DRIVER="stdin",
                    GPUI_KIT_DRIVER_SIZE="1440x920")
     mod = "cmd" if sys.platform == "darwin" else "ctrl"
-    bottom = "scroll 1100 600 0 -1600\nwait 150\n" * 4
-    rows = drive(exe, run_env, f"""wait 900
+    with NativeDriver(exe, run_env, root) as driver:
+        driver.run(f"""wait 900
 click label:输入法律问题
 type {QUERY}
 key enter
@@ -37,7 +37,12 @@ wait 3600
 key f6
 key enter
 wait 650
-{bottom}click id:open-note-editor
+""")
+        width, height = driver.viewport()
+        # Inside the right-hand drawer even when the host clamps the window.
+        x, y = int(width - 340), int(height * .65)
+        driver.run(f"scroll {x} {y} 0 -1600\nwait 150\n" * 4)
+        rows = driver.run(f"""click id:open-note-editor
 wait 300
 type 合成笔记一
 find id:note-input
@@ -55,7 +60,6 @@ wait 650
 find id:note-input
 find id:create-note
 find label:追加修订
-quit
 """)
     require(len(rows) == 8, f"Expected eight before/after snapshots, got {len(rows)}")
     before_input, before_save, first_input, first_save, first_notes, second_input, second_save, second_notes = rows
@@ -67,8 +71,8 @@ quit
         for items in controls:
             element = items[0]
             bounds = element["bounds"]
-            require(element["visible"] and 0 <= bounds["x"] and bounds["x"] + bounds["width"] <= 1440
-                    and 128 <= bounds["y"] and bounds["y"] + bounds["height"] <= 920,
+            require(element["visible"] and 0 <= bounds["x"] and bounds["x"] + bounds["width"] <= width
+                    and 128 <= bounds["y"] and bounds["y"] + bounds["height"] <= height,
                     f"Focused note editor/save outside viewport {stage_name}: {bounds}")
     require(len(first_notes) == 1 and len(second_notes) == 2, "Expected distinct saved-note revision controls")
     with closing(sqlite3.connect((workspace / "library.sqlite3").resolve().as_uri() + "?mode=ro", uri=True)) as db:

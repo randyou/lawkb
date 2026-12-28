@@ -8,11 +8,86 @@ import argparse
 import json
 import os
 from pathlib import Path
+import queue
 import subprocess
+import threading
 import tempfile
 import sys
 
 from smoke_desktop_navigation import ROOT, require, stage
+
+
+class NativeDriver:
+    """Single native driver process, allowing bounded viewport-aware scrolling."""
+
+    def __init__(self, exe, env, root):
+        self.exe, self.env, self.root = exe, env, root
+        self.replies = queue.Queue()
+
+    def __enter__(self):
+        self.stderr = (self.root / "driver-stderr.log").open("wb")
+        self.child = subprocess.Popen([self.exe], cwd=self.exe.parent, env=self.env,
+                                      stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=self.stderr)
+
+        def reader():
+            try:
+                for line in self.child.stdout:
+                    if line.startswith(b'{"'):
+                        self.replies.put(json.loads(line))
+            finally:
+                self.replies.put(None)
+
+        self.thread = threading.Thread(target=reader, daemon=True)
+        self.thread.start()
+        return self
+
+    def _request(self, line):
+        require(self.child.poll() is None, f"Driver exited before {line!r}")
+        self.child.stdin.write((line + "\n").encode("utf-8"))
+        self.child.stdin.flush()
+        try:
+            result = self.replies.get(timeout=20)
+        except queue.Empty as error:
+            raise RuntimeError(f"Driver did not respond to {line!r}") from error
+        require(result is not None and result.get("ok"),
+                f"Driver command {line!r} failed: {(result or {}).get('error')}")
+        return result
+
+    def command(self, line):
+        return self._request(line).get("elements", [])
+
+    def viewport(self):
+        """Hosts may clamp the requested window to the available display."""
+        targets = [w for w in self._request("windows")["windows"] if w["target"]]
+        require(len(targets) == 1, f"Expected one driver target, got {targets}")
+        return targets[0]["width"], targets[0]["height"]
+
+    def run(self, script):
+        rows = []
+        for line in script.splitlines():
+            if line.strip():
+                reply = self._request(line)
+                if "elements" in reply:
+                    rows.append(reply["elements"])
+        return rows
+
+    def __exit__(self, exc_type, exc, tb):
+        try:
+            if self.child.poll() is None:
+                try:
+                    self.command("quit")
+                finally:
+                    try:
+                        self.child.wait(timeout=8)
+                    except subprocess.TimeoutExpired:
+                        self.child.kill()
+                        self.child.wait()
+        finally:
+            self.child.stdin.close()
+            self.child.stdout.close()
+            self.stderr.close()
+        if exc_type is None:
+            require(self.child.returncode == 0, f"Driver exited with {self.child.returncode}")
 
 
 def drive(exe, env, script):
