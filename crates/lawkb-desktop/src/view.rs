@@ -33,6 +33,12 @@ use crate::service::{
 use crate::settings::{self, Appearance, CATEGORIES, Category};
 use crate::settings_controls::{Editor, SettingsControls};
 
+/// Fully validated local import snapshot. Preview does not change the live draft.
+struct TuningImportPreview {
+    path: PathBuf,
+    before: std::collections::BTreeMap<String, String>,
+    values: std::collections::BTreeMap<String, String>,
+}
 pub struct DesktopView {
     settings_open: bool,
     rail_visible: bool,
@@ -48,6 +54,8 @@ pub struct DesktopView {
     reader_opener: FocusHandle,
     _reader_boundary: Subscription,
     reset_focus: FocusHandle,
+    import_cancel_focus: FocusHandle,
+    tuning_preview: Option<TuningImportPreview>,
     rail_first: FocusHandle,
     rail_last: FocusHandle,
     settings_ui: SettingsControls,
@@ -438,6 +446,8 @@ impl DesktopView {
             reader_opener: cx.focus_handle(),
             _reader_boundary: reader_boundary,
             reset_focus: cx.focus_handle(),
+            import_cancel_focus: cx.focus_handle(),
+            tuning_preview: None,
             rail_first: cx.focus_handle(),
             rail_last: cx.focus_handle(),
             settings_ui,
@@ -1575,6 +1585,7 @@ impl DesktopView {
         self.settings_ui.dirty(cx) || self.connection_draft(cx) != self.settings_ui.saved_model
     }
     pub(crate) fn settings_query_changed(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.tuning_preview = None;
         self.settings_ui.confirm_reset = false;
         let query = self.settings_ui.search.read(cx).value();
         if query.trim().is_empty() {
@@ -1624,6 +1635,7 @@ impl DesktopView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        self.tuning_preview = None;
         self.settings_ui.confirm_reset = false;
         // Explicit navigation wins over restoration when clearing the filter.
         self.settings_search_origin = None;
@@ -1669,6 +1681,13 @@ impl DesktopView {
     }
 
     fn save_settings(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.tuning_preview.is_some() {
+            self.settings_ui.notice = Some("正在预览导入。请先取消，或明确载入待保存草稿。".into());
+            self.import_cancel_focus.focus(window, cx);
+            cx.notify();
+            return;
+        }
+
         self.settings_ui.confirm_reset = false;
         self.settings_ui.error_path = None;
         let connection = self.connection_draft(cx);
@@ -1797,6 +1816,7 @@ impl DesktopView {
     }
 
     fn discard_settings(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.tuning_preview = None;
         self.settings_ui.confirm_reset = false;
         self.settings_ui.ui = self.settings_ui.saved_ui.clone();
         self.settings_ui.sync_appearance(window, cx);
@@ -1818,6 +1838,7 @@ impl DesktopView {
     }
 
     fn finish_page_switch(&mut self, settings: bool, window: &mut Window, cx: &mut Context<Self>) {
+        self.tuning_preview = None;
         self.settings_ui.confirm_reset = false;
         self.settings_open = settings;
         self.settings_was_dirty = false;
@@ -2150,6 +2171,11 @@ impl DesktopView {
             stops[next].focus(window, cx);
         } else if (m.control || m.platform) && key.key == "," {
             self.switch_page(true, window, cx);
+        } else if self.settings_open && self.tuning_preview.is_some() && key.key == "escape" {
+            if self.settings_ui.transfer_path.read(cx).is_composing() {
+                return;
+            }
+            self.cancel_tuning_import(window, cx);
         } else if self.settings_open && self.settings_ui.confirm_reset && key.key == "escape" {
             self.settings_ui.confirm_reset = false;
             cx.notify();
@@ -3410,7 +3436,11 @@ impl DesktopView {
                         .pt(px(layout.px(18.)))
                         .border_t_1()
                         .border_color(cx.theme().border)
-                        .child(heading("config-saved-heading", "已保存的用户差异")),
+                        .child(if self.tuning_preview.is_some() {
+                            heading("config-import-heading", "待导入差异")
+                        } else {
+                            heading("config-saved-heading", "已保存的用户差异")
+                        }),
                 )
                 .child(hint(
                     "config-base",
@@ -3479,6 +3509,18 @@ impl DesktopView {
                             .text_color(cx.theme().accent_foreground),
                         )
                 };
+                if let Some(preview) = &self.tuning_preview {
+                    if let (Some(from), Some(to)) = (
+                        preview.before.get(&row.field.path),
+                        preview.values.get(&row.field.path),
+                    ) {
+                        if from != to {
+                            saved_rows += 1;
+                            panel = panel.child(change_row("import", from, to));
+                        }
+                    }
+                    continue;
+                }
                 if *saved != preset {
                     saved_rows += 1;
                     panel = panel.child(change_row("saved", &preset, saved));
@@ -3487,76 +3529,109 @@ impl DesktopView {
                     pending.push(change_row("draft", saved, &value));
                 }
             }
-            if saved_rows == 0 {
-                panel = panel.child(hint(
-                    "config-empty",
-                    "未保存自定义差异，当前使用程序预设。".into(),
-                ));
-            }
-            if !pending.is_empty() {
-                panel = panel
-                    .child(heading("config-draft-heading", "待保存的差异"))
-                    .child(hint(
-                        "config-draft-help",
-                        "此处仅为当前草稿。预览导入不会保存，保存前仍会校验。".into(),
-                    ))
-                    .children(pending);
-            }
-            let raw = form.delta(cx);
-            let expanded = self.config_json_open;
-            panel = panel.child(
-                div().flex().child(
-                    Button::new("toggle-tuning-json")
-                        .ghost()
-                        .label(if expanded {
-                            "收起调优差异 JSON"
-                        } else {
-                            "查看调优差异 JSON"
-                        })
-                        .on_click(cx.listener(|view, _, _, cx| {
-                            view.config_json_open = !view.config_json_open;
-                            cx.notify();
-                        })),
-                ),
-            );
-            if expanded {
-                match settings::build_delta(form.file.preset(), &form.saved) {
-                    Ok(saved_json) => {
+            if self.tuning_preview.is_some() {
+                if saved_rows == 0 {
+                    panel = panel.child(hint(
+                        "config-import-empty",
+                        "所选配置与当前草稿一致，没有差异。".into(),
+                    ));
+                }
+                panel = panel.child(
+                    div()
+                        .flex()
+                        .w_full()
+                        .flex_wrap()
+                        .justify_between()
+                        .gap_2()
+                        .child(
+                            Button::new("cancel-tuning-import")
+                                .track_focus(&self.import_cancel_focus)
+                                .label("取消导入")
+                                .on_click(cx.listener(|view, _, window, cx| {
+                                    view.cancel_tuning_import(window, cx)
+                                })),
+                        )
+                        .child(
+                            Button::new("apply-tuning-import")
+                                .primary()
+                                .label("载入待保存草稿")
+                                .on_click(cx.listener(|view, _, window, cx| {
+                                    view.apply_tuning_import(window, cx)
+                                })),
+                        ),
+                );
+            } else {
+                if saved_rows == 0 {
+                    panel = panel.child(hint(
+                        "config-empty",
+                        "未保存自定义差异，当前使用程序预设。".into(),
+                    ));
+                }
+                if !pending.is_empty() {
+                    panel = panel
+                        .child(heading("config-draft-heading", "待保存的差异"))
+                        .child(hint(
+                            "config-draft-help",
+                            "此处仅为当前草稿。预览导入不会保存，保存前仍会校验。".into(),
+                        ))
+                        .children(pending);
+                }
+                let raw = form.delta(cx);
+                let expanded = self.config_json_open;
+                panel = panel.child(
+                    div().flex().child(
+                        Button::new("toggle-tuning-json")
+                            .ghost()
+                            .label(if expanded {
+                                "收起调优差异 JSON"
+                            } else {
+                                "查看调优差异 JSON"
+                            })
+                            .on_click(cx.listener(|view, _, _, cx| {
+                                view.config_json_open = !view.config_json_open;
+                                cx.notify();
+                            })),
+                    ),
+                );
+                if expanded {
+                    match settings::build_delta(form.file.preset(), &form.saved) {
+                        Ok(saved_json) => {
+                            panel = panel
+                                .child(heading("config-json-saved-title", "已保存的差异 JSON"))
+                                .child(
+                                    div()
+                                        .whitespace_normal()
+                                        .child(Label::new(saved_json).id("config-json-saved")),
+                                );
+                        }
+                        Err(error) => {
+                            panel = panel.child(
+                                Label::new(error.message)
+                                    .id("config-saved-error")
+                                    .text_color(cx.theme().danger),
+                            );
+                        }
+                    }
+                }
+                match raw {
+                    Ok(delta) if expanded && form.dirty(cx) => {
                         panel = panel
-                            .child(heading("config-json-saved-title", "已保存的差异 JSON"))
+                            .child(heading("config-json-draft-title", "待保存的差异 JSON"))
                             .child(
                                 div()
                                     .whitespace_normal()
-                                    .child(Label::new(saved_json).id("config-json-saved")),
+                                    .child(Label::new(delta).id("config-json-text")),
                             );
                     }
                     Err(error) => {
                         panel = panel.child(
                             Label::new(error.message)
-                                .id("config-saved-error")
+                                .id("config-error")
                                 .text_color(cx.theme().danger),
-                        );
+                        )
                     }
+                    _ => {}
                 }
-            }
-            match raw {
-                Ok(delta) if expanded && form.dirty(cx) => {
-                    panel = panel
-                        .child(heading("config-json-draft-title", "待保存的差异 JSON"))
-                        .child(
-                            div()
-                                .whitespace_normal()
-                                .child(Label::new(delta).id("config-json-text")),
-                        );
-                }
-                Err(error) => {
-                    panel = panel.child(
-                        Label::new(error.message)
-                            .id("config-error")
-                            .text_color(cx.theme().danger),
-                    )
-                }
-                _ => {}
             }
         }
         panel.child(div().flex().items_center().gap_3().p_4().rounded_lg().bg(cx.theme().accent)
@@ -3565,32 +3640,77 @@ impl DesktopView {
     }
 
     fn import_tuning(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let path = PathBuf::from(
-            self.settings_ui
-                .transfer_path
-                .read(cx)
-                .value()
-                .trim()
-                .to_owned(),
-        );
-        let result = (|| -> Result<(), String> {
-            let form = self.settings_ui.tuning.as_ref().ok_or("调优配置不可用")?;
+        let path = PathBuf::from(self.settings_ui.transfer_path.read(cx).value().trim());
+        // A failed second preview must never leave a previous apply button armed.
+        self.tuning_preview = None;
+        let result = (|| -> Result<TuningImportPreview, String> {
             use std::io::Read as _;
+            let form = self.settings_ui.tuning.as_ref().ok_or("调优配置不可用")?;
             let mut text = String::new();
-            fs::File::open(path)
+            fs::File::open(&path)
                 .map_err(|e| e.to_string())?
                 .take(1024 * 1024 + 1)
                 .read_to_string(&mut text)
                 .map_err(|e| e.to_string())?;
+            if text.len() > 1024 * 1024 {
+                return Err("配置差异超过 1 MiB 上限".into());
+            }
             let checked = form.file.preset().apply(&text)?;
-            let values = settings::values_from(&form.file.preset().fields(), &checked);
-            form.set_values(&values, window, cx);
-            Ok(())
+            Ok(TuningImportPreview {
+                path,
+                before: form.values(cx),
+                values: settings::values_from(&form.file.preset().fields(), &checked),
+            })
         })();
-        self.settings_ui.notice = Some(result.map_or_else(
-            |e| format!("导入预览失败，原草稿保留：{e}"),
-            |()| "预览已载入草稿；尚未保存".into(),
-        ));
+        match result {
+            Ok(preview) => {
+                self.tuning_preview = Some(preview);
+                self.settings_ui.notice =
+                    Some("已预览：当前草稿 → 导入值。未修改草稿或文件；载入后仍须保存。".into());
+                self.import_cancel_focus.focus(window, cx);
+            }
+            Err(error) => {
+                self.settings_ui.notice = Some(format!("导入预览失败，原草稿保留：{error}"));
+                self.settings_ui
+                    .transfer_path
+                    .read(cx)
+                    .focus_handle(cx)
+                    .focus(window, cx);
+            }
+        }
+        cx.notify();
+    }
+
+    fn cancel_tuning_import(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.tuning_preview = None;
+        self.settings_ui.notice = Some("已取消导入，原草稿未改变。".into());
+        self.settings_ui
+            .transfer_path
+            .read(cx)
+            .focus_handle(cx)
+            .focus(window, cx);
+        cx.notify();
+    }
+
+    fn apply_tuning_import(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(preview) = self.tuning_preview.take() else {
+            return;
+        };
+        let current_path = PathBuf::from(self.settings_ui.transfer_path.read(cx).value().trim());
+        if let Some(form) = &self.settings_ui.tuning {
+            if preview.path == current_path && form.values(cx) == preview.before {
+                // Apply the exact in-memory snapshot shown, never re-read changed disk contents.
+                form.set_values(&preview.values, window, cx);
+                self.settings_ui.notice = Some("已载入待保存草稿；尚未写入配置文件。".into());
+            } else {
+                self.settings_ui.notice = Some("路径或草稿已改变，请重新预览导入。".into());
+            }
+        }
+        self.settings_ui
+            .transfer_path
+            .read(cx)
+            .focus_handle(cx)
+            .focus(window, cx);
         cx.notify();
     }
     fn export_tuning(&mut self, cx: &mut Context<Self>) {
@@ -3625,6 +3745,7 @@ impl DesktopView {
         cx.notify();
     }
     fn reset_tuning(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.tuning_preview = None;
         if !std::mem::take(&mut self.settings_ui.confirm_reset) {
             return;
         }
@@ -5315,6 +5436,7 @@ impl Render for DesktopView {
                                     .w(px(layout.px(96.)))
                                     .h(px(layout.px(38.4)))
                                     .text_size(px(layout.px(14.)))
+                                    .disabled(self.tuning_preview.is_some())
                                     .primary()
                                     .font_weight(FontWeight::SEMIBOLD)
                                     .label("保存更改")
