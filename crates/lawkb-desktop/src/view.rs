@@ -2026,19 +2026,43 @@ impl DesktopView {
     }
 }
 
+// Round cumulative boundaries so fractional spacing doesn't drift over a list.
+// These are minimums: descriptions and validation messages can still wrap.
+fn settings_row_heights(layout: crate::visual::Layout) -> impl FnMut() -> gpui_kit::Pixels {
+    let padding = if layout.settings_compact { 16. } else { 19.84 };
+    let height = layout.px(24. + 4. + 20.8 + 2. * padding) + 1.;
+    let mut edge: f32 = 0.;
+    move || {
+        let top = edge.ceil();
+        edge += height;
+        px(edge.ceil() - top)
+    }
+}
+
 impl DesktopView {
-    fn appearance_panel(&self, cx: &Context<Self>) -> impl IntoElement + use<> {
+    fn appearance_panel(
+        &self,
+        layout: crate::visual::Layout,
+        cx: &Context<Self>,
+    ) -> impl IntoElement + use<> {
         let pref = &self.settings_ui.ui;
         let scale = f32::from(pref.zoom_percent) / 100.;
+        let control_height = if layout.settings_compact { 33. } else { 36. };
         let appearance_width = if scale < 1.5 { 112. } else { 92. };
         let zoom_width = if scale < 1.5 { 90. } else { 71. };
-        let row = |title: &str, desc: &str, control: gpui_kit::AnyElement| {
+        let mut row_height = settings_row_heights(layout);
+        let mut row = |title: &str, desc: &str, control: gpui_kit::AnyElement| {
             div()
                 .flex()
                 .items_center()
                 .justify_between()
                 .gap_3()
-                .py(px(19. * scale))
+                .min_h(row_height())
+                .py(px(layout.px(if layout.settings_compact {
+                    15.
+                } else {
+                    18.
+                })))
                 .border_b_1()
                 .border_color(cx.theme().border)
                 .child(
@@ -2048,10 +2072,16 @@ impl DesktopView {
                         .flex_1()
                         .min_w_0()
                         .gap_1()
-                        .child(Label::new(title.to_owned()).font_weight(FontWeight::SEMIBOLD))
+                        .child(
+                            Label::new(title.to_owned())
+                                .text_size(px(layout.px(15.)))
+                                .line_height(px(layout.px(24.)))
+                                .font_weight(FontWeight::SEMIBOLD),
+                        )
                         .child(
                             Label::new(desc.to_owned())
-                                .text_sm()
+                                .text_size(px(layout.px(13.)))
+                                .line_height(px(layout.px(20.8)))
                                 .text_color(cx.theme().muted_foreground),
                         ),
                 )
@@ -2060,19 +2090,24 @@ impl DesktopView {
         div()
             .flex()
             .flex_col()
+            .mt(px(layout.px(if layout.settings_compact {
+                11.5
+            } else {
+                12.
+            })))
             .child(row(
                 "外观",
                 "高对比度同时加强文字、边界与焦点。",
                 div()
                     .w(px(appearance_width * scale))
-                    .h(px(38. * scale))
+                    .h(px(control_height * scale))
                     .flex_shrink_0()
                     .child(
                         Select::new(&self.settings_ui.appearance_select)
                             .id("appearance-select")
                             .accessibility_label("外观")
                             .w(px(appearance_width * scale))
-                            .h(px(38. * scale)),
+                            .h(px(control_height * scale)),
                     )
                     .into_any_element(),
             ))
@@ -2081,14 +2116,14 @@ impl DesktopView {
                 "放大文字和控件，窄窗口自动切换为单栏。",
                 div()
                     .w(px(zoom_width * scale))
-                    .h(px(38. * scale))
+                    .h(px(control_height * scale))
                     .flex_shrink_0()
                     .child(
                         Select::new(&self.settings_ui.zoom_select)
                             .id("zoom-select")
                             .accessibility_label("界面缩放")
                             .w(px(zoom_width * scale))
-                            .h(px(38. * scale)),
+                            .h(px(control_height * scale)),
                     )
                     .into_any_element(),
             ))
@@ -2121,14 +2156,14 @@ impl DesktopView {
             ))
             .child(
                 div()
-                    .mt_4()
+                    .mt(px(layout.px(21.)))
                     .rounded_lg()
                     .bg(cx.theme().accent)
                     .text_color(cx.theme().accent_foreground)
                     .p_4()
                     .flex()
-                    .gap_2()
-                    .items_start()
+                    .gap(px(layout.px(11.2)))
+                    .items_center()
                     .child(crate::visual::icon("access"))
                     .child(
                         Label::new("键盘操作  F6 切换区域，Tab 移动焦点，Esc 逐层退出，返回对话。")
@@ -2146,7 +2181,9 @@ impl DesktopView {
             .id("settings-search")
             .accessibility_id("settings-search")
             .aria_label("搜索设置")
-            .prefix(crate::visual::icon("search"))
+            .prefix(crate::visual::icon("search").size(px(layout.px(19.2))))
+            .pl(px(layout.px(11.2)))
+            .gap(px(layout.px(8.8)))
             .when(!layout.settings_compact, |input| {
                 input.suffix(
                     Label::new(if cfg!(target_os = "macos") {
@@ -2154,7 +2191,7 @@ impl DesktopView {
                     } else {
                         "Ctrl F"
                     })
-                    .text_sm()
+                    .text_size(px(layout.px(12.)))
                     .text_color(cx.theme().muted_foreground),
                 )
             });
@@ -2182,14 +2219,14 @@ impl DesktopView {
                         .flex()
                         .items_center()
                         .gap_2()
-                        .child(Label::new("设置页签"))
+                        .child(Label::new("设置页签").text_size(px(layout.px(13.6))))
                         .child(
-                            div().w(px(layout.px(134.5))).h(px(layout.px(38.))).child(
+                            div().w(px(layout.px(134.5))).h(px(layout.px(33.))).child(
                                 Select::new(&self.settings_ui.category_select)
                                     .id("settings-category-select")
                                     .accessibility_label("设置页签")
                                     .w(px(layout.px(134.5)))
-                                    .h(px(layout.px(38.))),
+                                    .h(px(layout.px(33.))),
                             ),
                         ),
                 );
@@ -2215,21 +2252,28 @@ impl DesktopView {
                     .filter(|cat| cat.matches(query.as_ref(), &fields))
                     .map(|category| {
                         SidebarMenuItem::new(category.label())
+                            .min_h(px(layout.px(40.)))
+                            .px(px(layout.px(12.)))
+                            .gap_x(px(layout.px(11.2)))
+                            .text_size(px(layout.px(14.)))
                             .when(selected == category, |item| {
                                 item.border_l_2().border_color(cx.theme().accent_foreground)
                             })
-                            .icon(crate::visual::icon(match category {
-                                Category::Appearance => "access",
-                                Category::Workspace => "database",
-                                Category::Search => "tune",
-                                Category::Evidence => "shield",
-                                Category::Chinese | Category::Latin => "file",
-                                Category::Titles => "book",
-                                Category::Lexicons => "layers",
-                                Category::Models => "chat",
-                                Category::Index => "undo",
-                                Category::Tuning => "gear",
-                            }))
+                            .icon(
+                                crate::visual::icon(match category {
+                                    Category::Appearance => "access",
+                                    Category::Workspace => "database",
+                                    Category::Search => "tune",
+                                    Category::Evidence => "shield",
+                                    Category::Chinese | Category::Latin => "file",
+                                    Category::Titles => "book",
+                                    Category::Lexicons => "layers",
+                                    Category::Models => "chat",
+                                    Category::Index => "undo",
+                                    Category::Tuning => "gear",
+                                })
+                                .size(px(layout.px(19.))),
+                            )
                             .id(format!("setting-{}", category.label()))
                             .active(selected == category)
                             .on_click(cx.listener(move |view, _, window, cx| {
@@ -2241,8 +2285,12 @@ impl DesktopView {
                     None
                 } else {
                     Some(
-                        SidebarGroup::new(label)
-                            .child(SidebarMenu::new().gap(px(layout.px(14.))).children(items)),
+                        SidebarGroup::new(label).child(
+                            SidebarMenu::new()
+                                .gap(px(layout.px(2.2)))
+                                .mb(px(layout.px(16.4)))
+                                .children(items),
+                        ),
                     )
                 }
             })
@@ -2263,14 +2311,15 @@ impl DesktopView {
                 div()
                     .px(px(layout.px(16.)))
                     .pt(px(layout.px(22.)))
-                    .pb(px(layout.px(16.)))
+                    .pb(px(layout.px(11.)))
                     .child(search),
             )
             .when(empty, |el| el.child(Label::new("没有匹配的设置分类")))
             .when(!empty, |el| {
                 el.child(
-                    div().flex_1().min_h_0().child(
+                    div().flex_1().min_h_0().px(px(layout.px(4.))).child(
                         Sidebar::new("settings-categories")
+                            .border_r_0()
                             .w_full()
                             .children(groups),
                     ),
@@ -2305,17 +2354,18 @@ impl DesktopView {
                 div()
                     .flex()
                     .items_center()
-                    .gap_3()
-                    .mt_3()
-                    .mb_3()
+                    .gap(px(layout.px(16.)))
+                    .mt(px(layout.px(15.)))
+                    .mb(px(layout.px(6.)))
                     .child(Label::new("语义匹配").font_weight(FontWeight::SEMIBOLD))
                     .child(
                         Label::new(model)
-                            .text_sm()
+                            .text_size(px(layout.px(13.)))
                             .text_color(cx.theme().muted_foreground),
                     ),
             );
         }
+        let mut row_height = settings_row_heights(layout);
         let mut found = false;
         for (index, row) in form.rows.iter().enumerate() {
             if Category::of_field(&row.field.path) != Some(category) {
@@ -2414,18 +2464,25 @@ impl DesktopView {
                                 .flex()
                                 .items_center()
                                 .gap_2()
-                                .child(Label::new(title).font_weight(FontWeight::SEMIBOLD))
+                                .child(
+                                    Label::new(title)
+                                        .text_size(px(layout.px(15.)))
+                                        .line_height(px(layout.px(24.)))
+                                        .font_weight(FontWeight::SEMIBOLD),
+                                )
                                 .when(changed, |el| {
                                     el.child(
                                         Label::new("自定义")
-                                            .text_sm()
+                                            .text_size(px(layout.px(12.5)))
+                                            .font_weight(FontWeight::SEMIBOLD)
                                             .text_color(cx.theme().accent_foreground),
                                     )
                                 }),
                         )
                         .child(
                             Label::new(format!("{help} · 预设 {preset}"))
-                                .text_sm()
+                                .text_size(px(layout.px(13.)))
+                                .line_height(px(layout.px(20.8)))
                                 .text_color(cx.theme().muted_foreground),
                         )
                         .when(disabled, |el| {
@@ -2451,11 +2508,12 @@ impl DesktopView {
                     );
                     controls = controls.child(
                         div().w(px(layout.px(width))).child(
-                            Input::new(input)
+                            gpui_kit::Styled::h(Input::new(input), px(layout.px(39.)))
                                 .id(id.clone())
                                 .accessibility_id(id)
                                 .aria_label(row.field.accessible_label.clone())
-                                .with_size(Size::Large)
+                                .with_size(Size::Medium)
+                                .text_size(px(layout.px(15.)))
                                 .disabled(disabled),
                         ),
                     );
@@ -2465,7 +2523,12 @@ impl DesktopView {
                         .justify_between()
                         .gap_3()
                         .when(layout.field_stacked, |el| el.flex_col().items_start())
-                        .py(px(layout.px(21.8)))
+                        .when(!layout.field_stacked, |row| row.min_h(row_height()))
+                        .py(px(layout.px(if layout.settings_compact {
+                            16.
+                        } else {
+                            18.
+                        })))
                         .border_b_1()
                         .border_color(cx.theme().border)
                         .child(copy)
@@ -2572,16 +2635,21 @@ impl DesktopView {
         } else if category == Category::Evidence {
             content = content.child(
                 div()
-                    .mt_3()
+                    .mt(px(layout.px(21.)))
+                    .flex()
+                    .items_center()
+                    .gap(px(layout.px(11.2)))
                     .p_4()
                     .rounded_lg()
                     .bg(cx.theme().accent)
                     .text_color(cx.theme().accent_foreground)
+                    .child(crate::visual::icon("info").size(px(layout.px(19.))))
                     .child(
                         Label::new(
                             "调整阈值可能改变拒答结果。保存后仅对新问题生效，已有回答保持原样。",
                         )
-                        .text_sm(),
+                        .text_sm()
+                        .line_height(px(layout.px(22.4))),
                     ),
             );
         }
@@ -3708,7 +3776,7 @@ impl Render for DesktopView {
             "desktop-main-scroll"
         };
         let header = if self.settings_open {
-            let height = if layout.settings_compact { 48. } else { 64. };
+            let height = if layout.settings_compact { 48. } else { 65. };
             div()
                 .flex()
                 .items_center()
@@ -3722,7 +3790,12 @@ impl Render for DesktopView {
                         .flex()
                         .h_full()
                         .items_center()
-                        .px(px(layout.px(16.)))
+                        .pl(px(layout.px(if layout.settings_compact {
+                            11.2
+                        } else {
+                            17.6
+                        })))
+                        .when(layout.settings_compact, |el| el.w(px(layout.px(132.))))
                         .when(!layout.settings_compact, |el| {
                             el.w(px(layout.rail_width))
                                 .bg(cx.theme().sidebar)
@@ -3733,8 +3806,22 @@ impl Render for DesktopView {
                             div().flex().items_center().gap_1().child(
                                 Button::new("switch-page")
                                     .ghost()
-                                    .icon(crate::visual::icon("back"))
-                                    .label("返回对话")
+                                    .accessibility_label("返回对话")
+                                    .px(px(layout.px(8.)))
+                                    .child(
+                                        div()
+                                            .flex()
+                                            .items_center()
+                                            .gap(px(layout.px(11.2)))
+                                            .child(
+                                                crate::visual::icon("back")
+                                                    .size(px(layout.px(20.))),
+                                            )
+                                            .child(
+                                                Label::new("返回对话")
+                                                    .text_size(px(layout.px(15.36))),
+                                            ),
+                                    )
                                     .on_click(cx.listener(|view, _, window, cx| {
                                         view.switch_page(false, window, cx)
                                     })),
@@ -3750,9 +3837,16 @@ impl Render for DesktopView {
                             28.
                         })))
                         .when(layout.settings_compact, |el| {
-                            el.border_l_1().border_color(cx.theme().border)
+                            el.ml(px(layout.px(5.)))
+                                .border_l_1()
+                                .border_color(cx.theme().border)
                         })
-                        .child(Label::new("设置").text_xl().font_weight(FontWeight::BOLD)),
+                        .child(
+                            Label::new("设置")
+                                .text_size(px(layout.px(17.6)))
+                                .line_height(px(layout.px(28.)))
+                                .font_weight(FontWeight::BOLD),
+                        ),
                 )
         } else {
             div()
@@ -3975,7 +4069,7 @@ impl Render for DesktopView {
                 .child(maintenance_panel);
             let selected = self.settings_ui.category;
             let content = match selected {
-                Category::Appearance => self.appearance_panel(cx).into_any_element(),
+                Category::Appearance => self.appearance_panel(layout, cx).into_any_element(),
                 Category::Workspace => workspace.into_any_element(),
                 Category::Models => models.into_any_element(),
                 Category::Index => index.into_any_element(),
@@ -3996,7 +4090,7 @@ impl Render for DesktopView {
                 .max_w(px(layout.settings_width))
                 .mx_auto()
                 .px(px(layout.settings_inset))
-                .py(px(layout.px(if compact { 16. } else { 40. })))
+                .py(px(layout.px(if compact { 15. } else { 39. })))
                 .gap_3()
                 .child(
                     div()
@@ -4011,7 +4105,7 @@ impl Render for DesktopView {
                         )
                         .child(
                             Label::new(selected.description())
-                                .text_sm()
+                                .text_size(px(layout.px(14.56)))
                                 .text_color(cx.theme().muted_foreground),
                         ),
                 )
@@ -4047,7 +4141,7 @@ impl Render for DesktopView {
                             .flex()
                             .items_center()
                             .flex_wrap()
-                            .gap_2()
+                            .gap(px(layout.px(if compact { 6.4 } else { 9.6 })))
                             .max_w(px(layout.settings_width))
                             .w_full()
                             .mx_auto()
@@ -4056,6 +4150,7 @@ impl Render for DesktopView {
                             .child(
                                 Button::new("reset-all-tuning")
                                     .ghost()
+                                    .text_color(cx.theme().accent_foreground)
                                     .icon(crate::visual::icon("undo"))
                                     .label(if self.settings_ui.confirm_reset {
                                         "确认还原全部调优"
@@ -4083,6 +4178,9 @@ impl Render for DesktopView {
                             .child(
                                 Button::new("discard-settings")
                                     .with_size(Size::Large)
+                                    .w(px(layout.px(68.)))
+                                    .h(px(layout.px(38.4)))
+                                    .text_size(px(layout.px(14.)))
                                     .label("取消")
                                     .on_click(cx.listener(|view, _, window, cx| {
                                         view.discard_settings(window, cx);
@@ -4092,6 +4190,9 @@ impl Render for DesktopView {
                             .child(
                                 Button::new("save-settings")
                                     .with_size(Size::Large)
+                                    .w(px(layout.px(96.)))
+                                    .h(px(layout.px(38.4)))
+                                    .text_size(px(layout.px(14.)))
                                     .primary()
                                     .label("保存更改")
                                     .on_click(cx.listener(|view, _, window, cx| {
