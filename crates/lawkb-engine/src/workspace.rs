@@ -4047,7 +4047,7 @@ mod tests {
             )
             .await
             .unwrap();
-        assert!(no_source.hits.is_empty());
+        assert_eq!(no_source.hits, Vec::new());
         assert_eq!(no_source.evidence_status, EvidenceStatus::Insufficient);
 
         let excluded = workspace
