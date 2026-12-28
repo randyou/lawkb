@@ -2,6 +2,10 @@
 
 进度和未完成项见 [任务清单](../tasks/todo.md)。这里记录可重现的判断方法。经验变化时更新原条目，并链接测试或报告。
 
+## Windows 着色器编译成功后仍需打开真实窗口
+
+GPUI 的 Direct3D 11 管线要求 Windows SDK 的 FXC。将 GPUI_FXC_PATH 指向 DXC 可通过链接和静态验包，却在创建窗口时出现 Creating DirectX render pipelines 及 0x80070057。遇到驱动提示 no window is open 时先读启动日志，让 GPUI 自动查找 SDK 或显式指定 fxc.exe，再验证窗口响应和正常退出。见 [打包回归](../tools/test_cross_platform_packaging.py) 中的 test_windows_gpui_shader_compiler。
+
 ## Windows 桌面应用图标要验证最终 EXE
 
 仓库里有 ICO 或侧栏显示 SVG 时，资源管理器仍可能使用默认图标。GPUI 读取 EXE 的第 1 号图标组，Windows Shell 按索引 0 提取第一组。编译阶段嵌入 ICO，打包后通过 [资源检查](../tools/check_windows_desktop_manifest.py) 比较图标组和逐层数据，再用 ExtractIconExW 核对大小图标。只读资源检查不能代替启动后任务栏的目检。见 [品牌验收](../reports/acceptance/v0.2.0/desktop-brand-windows.md)。

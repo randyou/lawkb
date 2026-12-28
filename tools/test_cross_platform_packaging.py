@@ -74,6 +74,17 @@ def verify(package_dir: Path, *extra: str) -> subprocess.CompletedProcess[str]:
 
 
 class CrossPlatformPackagingTests(unittest.TestCase):
+    def test_windows_gpui_shader_compiler(self):
+        for compiler in ("dxc", r"C:\tools\DXC.EXE", "sdk/x64/dxc.exe"):
+            with self.subTest(compiler=compiler), self.assertRaisesRegex(
+                package_release.PackagingError, "fxc.exe"
+            ):
+                package_release.check_windows_fxc({"GPUI_FXC_PATH": compiler})
+        for env in ({}, {"GPUI_FXC_PATH": "sdk/x64/fxc.exe"}):
+            expected = env.copy()
+            package_release.check_windows_fxc(env)
+            self.assertEqual(env, expected)
+
     @mock.patch("package_release.subprocess.run")
     def test_embedding_pack_build_enables_fastembed_worker(self, run) -> None:
         args = SimpleNamespace(

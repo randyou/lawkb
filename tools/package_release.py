@@ -165,25 +165,12 @@ def workspace_version(repo: Path) -> str:
     return match.group(1)
 
 
-def ensure_windows_dxc(env: dict[str, str]) -> None:
-    if env.get("GPUI_FXC_PATH"):
-        return
-    candidates: list[Path] = []
-    program_files_x86 = env.get("ProgramFiles(x86)")
-    if program_files_x86:
-        candidates.extend(
-            sorted(
-                Path(program_files_x86, "Windows Kits", "10", "bin").glob(
-                    "**/x64/dxc.exe"
-                ),
-                reverse=True,
-            )
-        )
-    candidates.append(Path("C:/tools/dxc/bin/x64/dxc.exe"))
-    for candidate in candidates:
-        if candidate.is_file():
-            env["GPUI_FXC_PATH"] = str(candidate)
-            return
+def check_windows_fxc(env: dict[str, str]) -> None:
+    # GPUI discovers the Windows SDK's FXC itself. DXC can produce a valid
+    # executable whose shader bytecode fails when D3D11 creates the window.
+    compiler = env.get("GPUI_FXC_PATH", "").replace("\\", "/").split("/")[-1]
+    if compiler.lower() in {"dxc", "dxc.exe"}:
+        fail("GPUI_FXC_PATH must point to Windows SDK fxc.exe, not dxc.exe")
 
 
 def build_binaries(repo: Path, args: argparse.Namespace, env: dict[str, str]) -> None:
@@ -206,7 +193,7 @@ def build_binaries(repo: Path, args: argparse.Namespace, env: dict[str, str]) ->
     if product == "cli":
         return
     if detect_platform(args.platform) == "windows":
-        ensure_windows_dxc(env)
+        check_windows_fxc(env)
     subprocess.run(
         [
             "cargo",
