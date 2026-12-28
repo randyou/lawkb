@@ -9,6 +9,7 @@ import xml.etree.ElementTree as ET
 
 from check_windows_desktop_manifest import inspect_manifest, read_pe_stack_reserve
 from smoke_chat_sessions import drive
+from stage_windows_desktop import enable_long_paths
 
 MANIFEST = b"""<assembly xmlns="urn:schemas-microsoft-com:asm.v1" manifestVersion="1.0">
 <trustInfo xmlns="urn:schemas-microsoft-com:asm.v3"><security><requestedPrivileges>
@@ -32,6 +33,15 @@ class ManifestTests(unittest.TestCase):
         self.assertEqual(errors, [])
         self.assertEqual(len(warnings), 1)
         self.assertIn("longPathAware", warnings[0])
+
+    def test_staging_is_idempotent_and_preserves_gpui_settings(self):
+        data = enable_long_paths(MANIFEST)
+        self.assertEqual(inspect_manifest(data), ([], []))
+        self.assertEqual(enable_long_paths(data), data)
+        with self.assertRaises(ValueError):
+            enable_long_paths(data.replace(b">true<", b">false<"))
+        with self.assertRaises(ValueError):
+            enable_long_paths(MANIFEST.replace(b"asInvoker", b"requireAdministrator"))
 
     def test_long_path_declaration(self):
         data = MANIFEST.replace(b"</windowsSettings>", b'<longPathAware xmlns="http://schemas.microsoft.com/SMI/2016/WindowsSettings">true</longPathAware></windowsSettings>')
