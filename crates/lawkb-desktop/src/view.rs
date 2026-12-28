@@ -2525,6 +2525,119 @@ impl DesktopView {
         cx.notify();
     }
 
+    fn quick_note(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(search) = self.presenter.search.as_ref() else {
+            return;
+        };
+        if search.evidence_status != lawkb_app::EvidenceStatus::Sufficient
+            || self.requests.pending_search(self.chats.active())
+            || self.global_busy
+        {
+            return;
+        }
+        // Pin both revision identifiers that were actually shown. Never substitute
+        // a similarly titled result if another conversation or workspace is opened.
+        let selected = self.presenter.selected_block.as_ref();
+        let Some(hit) = search
+            .hits
+            .iter()
+            .find(|h| {
+                selected.is_some_and(|b| b.block_id == h.block_id && b.version_id == h.version_id)
+            })
+            .or(search.hits.first())
+        else {
+            return;
+        };
+        let block = hit.block_id;
+        let version = hit.version_id;
+        let workspace = self.workspace_path.clone();
+        let session = self.chats.active();
+        let anchor = format!(
+            "{} · {} · 版本 {}。保存到此工作区的对应原文，不会发送给模型。",
+            hit.document_title, hit.title, version
+        );
+        let input = cx.new(|cx| {
+            TextareaState::new(window, cx)
+                .auto_grow(4, 6)
+                .placeholder("输入条文笔记")
+        });
+        let editor_focus = input.read(cx).focus_handle(cx);
+        let parent = cx.entity();
+        window.open_dialog(cx, move |dialog, _, _| {
+            let app = parent.clone();
+            let draft = input.clone();
+            let expected_workspace = workspace.clone();
+            dialog
+                .centered()
+                .width(px(480.))
+                .title("条文笔记")
+                .overlay_closable(false)
+                .child(
+                    div()
+                        .flex()
+                        .flex_col()
+                        .gap_2()
+                        .child(Label::new(anchor.clone()).id("quick-note-anchor").text_sm())
+                        .child(
+                            Textarea::new(&input)
+                                .accessibility_id("quick-note-input")
+                                .aria_label("条文笔记正文"),
+                        ),
+                )
+                .footer(
+                    DialogFooter::new()
+                        .child(
+                            Button::new("quick-note-cancel")
+                                .label("取消")
+                                .on_click(|_, window, cx| window.close_dialog(cx)),
+                        )
+                        .child(
+                            Button::new("quick-note-save")
+                                .primary()
+                                .label("保存本次笔记")
+                                .on_click(move |_, window, cx| {
+                                    let body = draft.read(cx).value().trim().to_owned();
+                                    if body.is_empty() {
+                                        draft.read(cx).focus_handle(cx).focus(window, cx);
+                                        return;
+                                    }
+                                    let saved = app.update(cx, |view, cx| {
+                                        let matches = view.workspace_path == expected_workspace
+                                            && view.chats.active() == session
+                                            && !view.global_busy
+                                            && !view.requests.pending_search(session)
+                                            && view.presenter.search.as_ref().is_some_and(|out| {
+                                                out.evidence_status
+                                                    == lawkb_app::EvidenceStatus::Sufficient
+                                                    && out.hits.iter().any(|h| {
+                                                        h.block_id == block
+                                                            && h.version_id == version
+                                                    })
+                                            });
+                                        if matches {
+                                            view.send(
+                                                "正在保存笔记…",
+                                                Command::CreateNote {
+                                                    block_id: block,
+                                                    body,
+                                                },
+                                                cx,
+                                            );
+                                        }
+                                        matches
+                                    });
+                                    if saved {
+                                        window.close_dialog(cx);
+                                    }
+                                }),
+                        ),
+                )
+                // Enter inside the multiline editor is never implicit permission to save.
+                .on_ok(|_, _, _| false)
+        });
+        window.on_next_frame(move |window, cx| editor_focus.focus(window, cx));
+    }
+
     fn create_note(&mut self, cx: &mut Context<Self>) {
         let Some(block) = &self.presenter.selected_block else {
             self.presenter.apply(WorkerEvent::Failed {
@@ -4247,7 +4360,17 @@ impl Render for DesktopView {
                             }),
                     );
                 }
-                results = results.child(citations);
+                results = results.child(citations).child(
+                    div().flex().child(
+                        Button::new("quick-note")
+                            .ghost()
+                            .icon(crate::visual::icon("note"))
+                            .label("记录引用笔记")
+                            .on_click(cx.listener(|view, _, window, cx| {
+                                view.quick_note(window, cx);
+                            })),
+                    ),
+                );
             }
         }
 

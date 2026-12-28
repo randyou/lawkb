@@ -4,11 +4,13 @@ Two same-title authority records have different explicit version identities and
 status/effectivity dates. This tests display and binding, not work aggregation
 or the correctness of real legal advice. Run with desktop driver, CLI and worker.
 """
+from contextlib import closing
 import argparse
 import json
 import os
 from pathlib import Path
 import shutil
+import sqlite3
 import subprocess
 import sys
 import tempfile
@@ -230,6 +232,58 @@ def native_uia(exe, env, workspace, expected, root):
                 f"startup={startup!r}; synthetic note persistence={persistence}")
 
 
+def check_quick_note(exe, workspace, expected, root, env):
+    """Cancel writes nothing; saving explicitly binds to the selected revision."""
+    root.mkdir()
+    prefs = profile(root / "profile", workspace, "light", False, 100)
+    run_env = dict(env, GPUI_KIT_DRIVER="stdin", GPUI_KIT_DRIVER_SIZE="1440x920",
+                   LAWKB_DRIVER_CONFIG_DIR=str(prefs), LAWKB_DESKTOP_INSTANCE_LOCK=str(root / "lock"))
+    def records():
+        uri = (workspace / "library.sqlite3").as_uri() + "?mode=ro"
+        with closing(sqlite3.connect(uri, uri=True)) as db:
+            return set(db.execute("select n.id, a.version_id, r.body from notes n "
+                                  "join note_anchors a on a.note_id=n.id "
+                                  "join note_revisions r on r.note_id=n.id"))
+    before = records()
+    with VersionDriver(exe, run_env, root) as driver:
+        cmd = driver.command
+        cmd("wait 600")
+        cmd("click label:输入法律问题")
+        cmd("type " + json.dumps(QUERY, ensure_ascii=False))
+        cmd("key enter")
+        for _ in range(60):
+            cmd("wait 150")
+            if cmd('find "label:原文 1"'):
+                break
+        else:
+            raise RuntimeError("Expected versioned source was not available")
+        def open_note():
+            expose_chat_button(driver, "label:记录引用笔记", 100)
+            cmd("click id:quick-note")
+            cmd("wait 220")
+            require(cmd("find label:条文笔记正文"), "No accessible quick-note editor")
+            require(expected[0]["version_id"] in str(cmd("find id:quick-note-anchor")),
+                    "Note does not show the exact target revision")
+        open_note()
+        cmd("type 不保存的合成笔记")
+        cmd("key escape")
+        cmd("wait 250")
+        require(not cmd("find label:条文笔记正文") and records() == before,
+                "Cancelling a quick note wrote data or left the editor open")
+        open_note()
+        body = "核对试用期约定与解除理由。"
+        cmd("type " + body)
+        require(records() == before, "Editing must not write before confirmation")
+        cmd("click id:quick-note-save")
+        for _ in range(30):
+            cmd("wait 150")
+            new = records() - before
+            if new:
+                break
+        require(len(new) == 1 and next(iter(new))[1:] == (expected[0]["version_id"], body),
+                "One confirmed note must bind to the version that was displayed")
+
+
 def check_pending_index(exe, cli, workspace, root, env):
     """A real import after indexing should not be presented as fully covered."""
     root.mkdir()
@@ -288,6 +342,7 @@ def smoke(binaries, root, check_native_uia):
         driver_checks(exe, env, workspace, expected, root / name, size, appearance, contrast, zoom)
     if check_native_uia and os.name == "nt":
         native_uia(exe, env, workspace, expected, root / "uia")
+    check_quick_note(exe, workspace, expected, root / "quick-note", env)
     check_pending_index(exe, cli, workspace, root / "pending", env)
     if os.name == "nt":
         for directory, binary in ((cli.parent, cli), (exe.parent, exe)):
