@@ -128,6 +128,17 @@ def smoke(binaries, root):
                LAWKB_DESKTOP_STARTUP_LOG=str(root / "startup.log"),
                GPUI_KIT_DRIVER="stdin",
                GPUI_KIT_DRIVER_SIZE="1200x800")
+    for size in ("1440x920", "780x860", "760x520"):
+        welcome, folder = drive(exe, dict(env, GPUI_KIT_DRIVER_SIZE=size), """wait 550
+find label:选择工作区
+click label:选择工作区
+wait 250
+find id:workspace-input
+quit
+""")
+        require(len(welcome) == 1 and welcome[0]["visible"], f"{size} missing workspace entry")
+        require(len(folder) == 1 and folder[0]["focused"], f"{size} workspace entry lost focus")
+
     for size in ("1440x920", "780x860"):
         wide = size == "1440x920"
         first = "click label:收起会话栏" if wide else ""

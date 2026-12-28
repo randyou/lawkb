@@ -203,7 +203,7 @@ fn query_editor(window: &mut Window, cx: &mut Context<TextareaState>) -> Textare
     TextareaState::new(window, cx)
         .auto_grow(2, 6)
         .submit_on_enter(true)
-        .placeholder("例如：劳动合同解除后经济补偿如何计算")
+        .placeholder("继续追问，或提出新的法律问题…")
 }
 
 // Submit on the physical key event, not InputEvent::PressEnter: the latter
@@ -951,6 +951,88 @@ impl DesktopView {
                 .child(Label::new("历史问题和结果摘要 · 非当前有效证据；选中的历史问题仅用于下一次本地检索，外部生成不会自动使用。").text_sm().text_color(cx.theme().muted_foreground)))
     }
 
+    // Only the initial placeholder may be hidden. A second in-memory draft
+    // must remain reachable even before a workspace is opened.
+    fn first_session(&self) -> bool {
+        self.workspace_path.is_none()
+            && self.chats.active_questions().is_empty()
+            && self.chats.visible("").nth(1).is_none()
+    }
+
+    fn library_start(
+        &self,
+        layout: crate::visual::Layout,
+        width: f32,
+        height: f32,
+        cx: &Context<Self>,
+    ) -> impl IntoElement + use<> {
+        let welcome = self.workspace_path.is_none();
+        let short = height <= layout.px(528.);
+        let top = if short {
+            0.
+        } else if width <= layout.px(960.) {
+            layout.px(16.)
+        } else {
+            (height * 0.12).clamp(layout.px(16.), layout.px(144.))
+        };
+        div()
+            .flex()
+            .flex_col()
+            .items_start()
+            .w_full()
+            .max_w(px(layout.px(480.)))
+            .mx_auto()
+            .mt(px(top))
+            .when(!short, |el| {
+                el.child(
+                    div()
+                        .size(px(layout.px(51.2)))
+                        .mb(px(layout.px(29.)))
+                        .child(crate::visual::answer_mark().size_full()),
+                )
+            })
+            .child(
+                div()
+                    .text_size(px(layout.px(25.28)))
+                    .line_height(px(layout.px(38.)))
+                    .font_weight(FontWeight::BOLD)
+                    .child(if welcome {
+                        "打开本地知识库"
+                    } else {
+                        "在本地知识库中检索法律资料"
+                    }),
+            )
+            .child(
+                div()
+                    .mt(px(layout.px(8.)))
+                    .text_color(cx.theme().muted_foreground)
+                    .text_size(px(layout.px(16.)))
+                    .line_height(px(layout.px(28.)))
+                    .child(if welcome {
+                        "选择一个工作区，再导入需要检索的资料。成功打开后，下次启动会自动尝试重开。"
+                    } else {
+                        "引用以当前工作区的有效证据为准。证据不足时不会生成回答。"
+                    }),
+            )
+            .child(
+                div().mt(px(layout.px(24.))).child(
+                    Button::new("empty-library-settings")
+                        .when(welcome, |button| button.primary())
+                        .label(if welcome {
+                            "选择工作区"
+                        } else {
+                            "管理知识库"
+                        })
+                        .h(px(layout.px(36.)))
+                        .px(px(layout.px(14.)))
+                        .rounded(px(layout.px(7.)))
+                        .on_click(
+                            cx.listener(|view, _, window, cx| view.switch_page(true, window, cx)),
+                        ),
+                ),
+            )
+    }
+
     fn session_panel(
         &self,
         layout: crate::visual::Layout,
@@ -959,34 +1041,40 @@ impl DesktopView {
         let filter = self.session_find.read(cx).value();
         let active = self.chats.active();
         let disabled = !self.can_change_chat(cx);
+        let initial = self.first_session();
         let menu =
-            SidebarMenu::new().children(self.chats.visible(filter.as_ref()).map(|session| {
-                let id = session.id;
-                let selected = id == active;
-                SidebarMenuItem::new(session.title.clone())
-                    .icon(crate::visual::icon("chat").size(px(layout.px(16.))))
-                    .min_h(px(layout.px(42.)))
-                    .px(px(layout.px(10.4)))
-                    .when(selected, |item| {
-                        item.border_l(px(layout.px(3.)))
-                            .border_color(cx.theme().accent_foreground)
-                            .pl(px(layout.px(7.4)))
-                    })
-                    .gap_x(px(layout.px(11.2)))
-                    .text_size(px(layout.px(14.)))
-                    .rounded(px(layout.px(8.)))
-                    .id(format!("chat-{id}"))
-                    .accessibility_label(if selected {
-                        format!("当前会话：{}", session.title)
-                    } else {
-                        session.title.clone()
-                    })
-                    .active(selected)
-                    .disable(disabled)
-                    .on_click(
-                        cx.listener(move |view, _, window, cx| view.select_chat(id, window, cx)),
-                    )
-            }));
+            SidebarMenu::new().children(
+                self.chats
+                    .visible(filter.as_ref())
+                    .filter(|_| !initial)
+                    .map(|session| {
+                        let id = session.id;
+                        let selected = id == active;
+                        SidebarMenuItem::new(session.title.clone())
+                            .icon(crate::visual::icon("chat").size(px(layout.px(16.))))
+                            .min_h(px(layout.px(42.)))
+                            .px(px(layout.px(10.4)))
+                            .when(selected, |item| {
+                                item.border_l(px(layout.px(3.)))
+                                    .border_color(cx.theme().accent_foreground)
+                                    .pl(px(layout.px(7.4)))
+                            })
+                            .gap_x(px(layout.px(11.2)))
+                            .text_size(px(layout.px(14.)))
+                            .rounded(px(layout.px(8.)))
+                            .id(format!("chat-{id}"))
+                            .accessibility_label(if selected {
+                                format!("当前会话：{}", session.title)
+                            } else {
+                                session.title.clone()
+                            })
+                            .active(selected)
+                            .disable(disabled)
+                            .on_click(cx.listener(move |view, _, window, cx| {
+                                view.select_chat(id, window, cx)
+                            }))
+                    }),
+            );
         div()
             .id("chat-sessions")
             .track_focus(&self.rail_focus)
@@ -1083,16 +1171,21 @@ impl DesktopView {
                         px(layout.px(40.)),
                     ))
                     .child(
-                        Label::new("会话")
-                            .ml(px(layout.px(11.2)))
-                            .mt(px(layout.px(13.)))
-                            .text_size(px(layout.px(12.7)))
-                            .text_color(cx.theme().muted_foreground),
+                        Label::new(if initial {
+                            "暂时没有会话"
+                        } else {
+                            "会话"
+                        })
+                        .ml(px(layout.px(11.2)))
+                        .mt(px(layout.px(13.)))
+                        .text_size(px(layout.px(12.7)))
+                        .text_color(cx.theme().muted_foreground),
                     ),
             )
-            .when(self.chats.visible(filter.as_ref()).next().is_none(), |el| {
-                el.child(div().px_4().child(Label::new("没有匹配的会话")))
-            })
+            .when(
+                !initial && self.chats.visible(filter.as_ref()).next().is_none(),
+                |el| el.child(div().px_4().child(Label::new("没有匹配的会话"))),
+            )
             .child(
                 div().id("chat-list").flex_1().min_h_0().child(
                     Sidebar::new("session-sidebar")
@@ -1106,59 +1199,66 @@ impl DesktopView {
                     .flex_col()
                     .gap_2()
                     .px(px(layout.px(16.)))
-                    .child(
-                        Label::new(
-                            if self.history_file.as_ref().is_some_and(HistoryFile::enabled) {
-                                "会话 · 已开启保存"
-                            } else {
-                                "会话 · 仅本机内存"
-                            },
-                        )
-                        .text_sm()
-                        .text_color(cx.theme().muted_foreground),
-                    )
                     .when(
-                        self.history_file.as_ref().is_some_and(|f| !f.enabled()),
+                        self.history_file.is_some() || self.workspace_path.is_some(),
                         |el| {
                             el.child(
-                                Button::new("enable-local-history")
+                                Label::new(
+                                    if self.history_file.as_ref().is_some_and(HistoryFile::enabled)
+                                    {
+                                        "会话 · 已开启保存"
+                                    } else {
+                                        "会话 · 仅本机内存"
+                                    },
+                                )
+                                .text_sm()
+                                .text_color(cx.theme().muted_foreground),
+                            )
+                            .when(
+                                self.history_file.as_ref().is_some_and(|f| !f.enabled()),
+                                |el| {
+                                    el.child(
+                                        Button::new("enable-local-history")
+                                            .ghost()
+                                            .label("在此工作区保存历史")
+                                            .disabled(disabled)
+                                            .on_click(cx.listener(|view, _, _, cx| {
+                                                view.enable_history(cx)
+                                            })),
+                                    )
+                                },
+                            )
+                            .when(self.confirm_clear_history, |el| {
+                                el.child(Label::new(
+                                    "确认清除当前工作区历史？将结束本次会话且不可撤销。",
+                                ))
+                                .child(
+                                    Button::new("cancel-clear-history")
+                                        .label("取消清除")
+                                        .on_click(cx.listener(|view, _, _, cx| {
+                                            view.confirm_clear_history = false;
+                                            cx.notify();
+                                        })),
+                                )
+                            })
+                            .child(
+                                Button::new("clear-local-history")
                                     .ghost()
-                                    .label("在此工作区保存历史")
-                                    .disabled(disabled)
-                                    .on_click(
-                                        cx.listener(|view, _, _, cx| view.enable_history(cx)),
-                                    ),
+                                    .label(if self.confirm_clear_history {
+                                        "确认清除历史"
+                                    } else {
+                                        "清除会话历史"
+                                    })
+                                    .disabled(
+                                        disabled
+                                            || self.workspace_path.is_none()
+                                                && self.history_file.is_none(),
+                                    )
+                                    .on_click(cx.listener(|view, _, window, cx| {
+                                        view.clear_history(window, cx)
+                                    })),
                             )
                         },
-                    )
-                    .when(self.confirm_clear_history, |el| {
-                        el.child(Label::new(
-                            "确认清除当前工作区历史？将结束本次会话且不可撤销。",
-                        ))
-                        .child(
-                            Button::new("cancel-clear-history")
-                                .label("取消清除")
-                                .on_click(cx.listener(|view, _, _, cx| {
-                                    view.confirm_clear_history = false;
-                                    cx.notify();
-                                })),
-                        )
-                    })
-                    .child(
-                        Button::new("clear-local-history")
-                            .ghost()
-                            .label(if self.confirm_clear_history {
-                                "确认清除历史"
-                            } else {
-                                "清除会话历史"
-                            })
-                            .disabled(
-                                disabled
-                                    || self.workspace_path.is_none() && self.history_file.is_none(),
-                            )
-                            .on_click(
-                                cx.listener(|view, _, window, cx| view.clear_history(window, cx)),
-                            ),
                     )
                     .when_some(self.history_notice.as_ref(), |el, notice| {
                         el.child(Label::new(notice.clone()))
@@ -4957,7 +5057,9 @@ impl Render for DesktopView {
                     .child(
                         self.chats
                             .visible("")
-                            .find(|session| session.id == self.chats.active())
+                            .find(|session| {
+                                session.id == self.chats.active() && !self.first_session()
+                            })
                             .map(|session| session.title.clone())
                             .unwrap_or_else(|| "新对话".to_owned()),
                     ),
@@ -5008,25 +5110,20 @@ impl Render for DesktopView {
             .pt(px(layout.px(32.)))
             .pb(px(layout.px(24.)))
             .gap_3()
-            .when(!self.workspace_has_index, |el| {
-                el.child(
-                    div()
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .text_xl()
-                        .child("在本地知识库中检索法律资料"),
-                )
-                .child(Label::new(
-                    "检索及引用以当前工作区的有效证据为准。未获得有效证据时不生成回答。",
-                ))
-                .child(
-                    Button::new("empty-library-settings")
-                        .ghost()
-                        .label("管理知识库")
-                        .on_click(
-                            cx.listener(|view, _, window, cx| view.switch_page(true, window, cx)),
-                        ),
-                )
-            })
+            .when(
+                !self.workspace_has_index
+                    || (self.chats.active_questions().is_empty()
+                        && self.presenter.selected_block.is_none()
+                        && self.presenter.error.is_none()),
+                |el| {
+                    el.child(self.library_start(
+                        layout,
+                        f32::from(viewport.width),
+                        f32::from(viewport.height),
+                        cx,
+                    ))
+                },
+            )
             .when_some(calibration, |el, notice| {
                 el.child(
                     Label::new(notice)
@@ -5130,7 +5227,11 @@ impl Render for DesktopView {
                                     .gap_1()
                                     .text_color(cx.theme().accent_foreground)
                                     .child(crate::visual::icon("database"))
-                                    .child("本地知识库"),
+                                    .child(if self.workspace_path.is_none() {
+                                        "尚未选择"
+                                    } else {
+                                        "本地知识库"
+                                    }),
                             )
                             .child(div().flex_1())
                             .when(!narrow_dock, |el| {
