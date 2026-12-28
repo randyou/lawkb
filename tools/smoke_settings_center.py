@@ -88,6 +88,9 @@ quit
             "Backup/index UI localization did not retain the restore safety guarantee")
     print("PASS: Chinese workspace, model/privacy and backup/index labels retain technical and safety details")
 
+    from smoke_lexicon_editor import check_lexicon_editor
+    check_lexicon_editor(exe, env, root)
+
     # The approved compact toolbar expands search to fill the normal narrow
     # row. The short or highly zoomed layout uses equal columns instead.
     # Confirm the final category is actually selected; a driver click on a

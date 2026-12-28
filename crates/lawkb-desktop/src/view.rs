@@ -70,6 +70,7 @@ pub struct DesktopView {
     limit_focus: FocusHandle,
     settings_scroll: [ScrollHandle; CATEGORIES.len()],
     settings_search_scroll: ScrollHandle,
+    expanded_lists: std::collections::BTreeSet<String>,
     settings_search_origin: Option<(Category, gpui_kit::Point<gpui_kit::Pixels>)>,
     workspace_input: Entity<InputState>,
     embedding_pack_input: Entity<InputState>,
@@ -458,6 +459,7 @@ impl DesktopView {
             limit_focus: cx.focus_handle(),
             settings_scroll: std::array::from_fn(|_| ScrollHandle::new()),
             settings_search_scroll: ScrollHandle::new(),
+            expanded_lists: Default::default(),
             settings_search_origin: None,
             workspace_input,
             embedding_pack_input,
@@ -1700,6 +1702,7 @@ impl DesktopView {
                                     input.set_value(filter, window, cx);
                                 });
                                 if matches!(&row.editor, Editor::List { .. }) {
+                                    self.expanded_lists.insert(row.field.path.clone());
                                     self.settings_search_scroll.scroll_to_bottom();
                                 }
                                 match &row.editor {
@@ -2114,7 +2117,7 @@ impl DesktopView {
                     }) {
                         stops.push(match &row.editor {
                             Editor::Scalar { input, .. } => input.read(cx).focus_handle(cx),
-                            Editor::List { raw, .. } => raw.read(cx).focus_handle(cx),
+                            Editor::List { add, .. } => add.read(cx).focus_handle(cx),
                         });
                     }
                 }
@@ -2883,27 +2886,23 @@ impl DesktopView {
             found = true;
             let disabled = locked && row.field.scope == lawkb_app::tuning::Scope::Evidence;
             let preset = settings::display_value(row.field.kind, &row.field.preset);
-            let saved = form.saved.get(&row.field.path).map_or("", String::as_str);
             let mut card = div()
                 .flex()
                 .flex_col()
-                .gap_2()
-                .rounded_md()
-                .border_1()
+                .gap(px(layout.px(10.)))
+                .py(px(layout.px(20.)))
+                .border_b_1()
                 .border_color(cx.theme().border)
-                .p_3()
                 .child(
                     Label::new(row.field.accessible_label.clone())
-                        .font_weight(FontWeight::SEMIBOLD),
+                        .id(format!("list-title-{index}"))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_size(px(layout.px(15.))),
                 )
-                .child(
-                    Label::new(row.field.path.clone())
-                        .text_sm()
-                        .text_color(cx.theme().muted_foreground),
-                )
-                .child(Label::new(format!("预设：{preset} · 已保存：{saved}")).text_sm())
                 .when(disabled, |el| {
-                    el.child(Label::new("显式证据策略锁定，不能覆盖。"))
+                    el.child(
+                        Label::new("显式证据策略锁定，不能覆盖。").id(format!("locked-{index}")),
+                    )
                 });
             if self.settings_ui.error_path.as_ref() == Some(&row.field.path) {
                 card = card.child(Label::new("此处需要修正").text_color(cx.theme().danger));
@@ -3036,93 +3035,154 @@ impl DesktopView {
                         lawkb_app::tuning::parse_unique_value(raw.read(cx).value().as_ref())
                             .ok()
                             .and_then(|v| v.as_array().cloned());
-                    card = card
-                        .child(Label::new(
-                            "词表按顺序编辑；修改只在保存并通过完整校验后生效。",
-                        ))
-                        .child(
-                            div()
-                                .flex()
-                                .flex_wrap()
-                                .gap_2()
-                                .child(
-                                    Input::new(add)
-                                        .aria_label(format!("新增 {}", row.field.accessible_label))
-                                        .disabled(disabled),
-                                )
-                                .when_some(aliases.as_ref(), |el, aliases| {
-                                    el.child(
+                    let path = row.field.path.clone();
+                    let failed = self.settings_ui.error_path.as_ref() == Some(&path);
+                    let forced = failed || maybe_array.is_none();
+                    let expanded = self.expanded_lists.contains(&path) || forced;
+                    let count = maybe_array.as_ref().map_or(0, Vec::len);
+                    let defaults = row.field.preset.as_array().map_or(0, Vec::len);
+                    let add_id = format!("term-add-{index}");
+                    card = card.child(
+                        Label::new(format!("{path} · 当前 {count} 项 · 预设 {defaults} 项。修改仅在保存并通过完整校验后生效。"))
+                            .id(format!("list-summary-{index}"))
+                            .text_color(cx.theme().muted_foreground)
+                            .text_size(px(layout.px(13.))),
+                    );
+                    if let Some(array) = maybe_array {
+                        let mut entry = div()
+                            .flex()
+                            .items_center()
+                            .gap_2()
+                            .w_full()
+                            .when(layout.field_stacked, |el| el.flex_col().items_start())
+                            .child(
+                                div()
+                                    .flex_1()
+                                    .min_w_0()
+                                    .when(layout.field_stacked, |el| el.flex_none().w_full())
+                                    .child(
+                                        gpui_kit::Styled::h(Input::new(add), px(layout.px(42.)))
+                                            .id(add_id.clone())
+                                            .accessibility_id(add_id)
+                                            .aria_label(format!(
+                                                "新增 {}",
+                                                row.field.accessible_label
+                                            ))
+                                            .disabled(disabled),
+                                    ),
+                            );
+                        if let Some(aliases) = aliases {
+                            entry = entry.child(
+                                div()
+                                    .flex_1()
+                                    .min_w_0()
+                                    .when(layout.field_stacked, |el| el.flex_none().w_full())
+                                    .child(
                                         Input::new(aliases)
+                                            .id(format!("aliases-{index}"))
                                             .aria_label("法域别名")
                                             .disabled(disabled),
-                                    )
-                                })
-                                .child(
-                                    Button::new(("add-term", index))
-                                        .label("添加")
-                                        .disabled(disabled)
-                                        .on_click(cx.listener(move |view, _, window, cx| {
-                                            view.edit_list(index, None, 0, window, cx)
-                                        })),
-                                ),
+                                    ),
+                            );
+                        }
+                        card = card.child(
+                            entry.child(
+                                Button::new(format!("add-term-{index}"))
+                                    .label("添加")
+                                    .accessibility_label(format!(
+                                        "添加到{}",
+                                        row.field.accessible_label
+                                    ))
+                                    .disabled(disabled)
+                                    .on_click(cx.listener(move |view, _, window, cx| {
+                                        view.edit_list(index, None, 0, window, cx)
+                                    })),
+                            ),
                         );
-                    if let Some(array) = maybe_array {
                         let mut list = div()
                             .id(("terms", index))
-                            .max_h(px(190.))
-                            .overflow_y_scroll()
                             .flex()
-                            .flex_col()
-                            .gap_1();
+                            .flex_wrap()
+                            .gap(px(layout.px(8.)))
+                            .w_full();
                         for (n, item) in array.iter().enumerate() {
                             let label = item
                                 .as_str()
                                 .map_or_else(|| item.to_string(), str::to_owned);
-                            list = list.child(
-                                div()
-                                    .flex()
-                                    .flex_wrap()
-                                    .gap_1()
-                                    .items_center()
-                                    .child(Label::new(label).id(format!("term-label-{index}-{n}")))
-                                    .child(
-                                        Button::new(format!("term-{index}-{n}-up"))
-                                            .label("上移")
-                                            .disabled(disabled || n == 0)
-                                            .on_click(cx.listener(move |view, _, window, cx| {
-                                                view.edit_list(index, Some(n), -1, window, cx)
-                                            })),
-                                    )
-                                    .child(
-                                        Button::new(format!("term-{index}-{n}-down"))
-                                            .label("下移")
-                                            .disabled(disabled || n + 1 == array.len())
-                                            .on_click(cx.listener(move |view, _, window, cx| {
-                                                view.edit_list(index, Some(n), 1, window, cx)
-                                            })),
-                                    )
-                                    .child(
-                                        Button::new(format!("term-{index}-{n}-remove"))
-                                            .label("删除")
-                                            .disabled(disabled)
-                                            .on_click(cx.listener(move |view, _, window, cx| {
-                                                view.edit_list(index, Some(n), 2, window, cx)
-                                            })),
+                            let mut chip = div()
+                                .flex()
+                                .items_center()
+                                .max_w_full()
+                                .when(label.chars().count() <= 5, |el| el.w(px(layout.px(149.))))
+                                .when(label.chars().count() > 5, |el| el.w_full())
+                                .pl(px(layout.px(10.)))
+                                .pr(px(layout.px(4.)))
+                                .py(px(layout.px(5.)))
+                                .rounded(px(layout.px(6.)))
+                                .bg(cx.theme().sidebar)
+                                .child(
+                                    div().flex_1().min_w_0().child(
+                                        Label::new(label.clone())
+                                            .id(format!("term-label-{index}-{n}"))
+                                            .text_size(px(layout.px(13.))),
                                     ),
-                            );
+                                );
+                            for (key, name, glyph, action, edge) in [
+                                ("up", "上移", "↑", -1, n == 0),
+                                ("down", "下移", "↓", 1, n + 1 == array.len()),
+                                ("remove", "删除", "×", 2, false),
+                            ] {
+                                chip = chip.child(
+                                    Button::new(format!("term-{index}-{n}-{key}"))
+                                        .ghost()
+                                        .label(glyph)
+                                        .accessibility_label(format!("{name}词条 {label}"))
+                                        .tooltip(name)
+                                        .w(px(layout.px(26.)))
+                                        .h(px(layout.px(28.)))
+                                        .px_0()
+                                        .disabled(disabled || edge)
+                                        .on_click(cx.listener(move |view, _, window, cx| {
+                                            view.edit_list(index, Some(n), action, window, cx)
+                                        })),
+                                );
+                            }
+                            list = list.child(chip);
                         }
                         card = card.child(list);
                     } else {
                         card = card.child(
-                            Label::new("高级 JSON 草稿无效，先修正后使用列表操作。")
+                            Label::new("高级 JSON 草稿无效，请先修正后再编辑词条。")
                                 .text_color(cx.theme().danger),
                         );
                     }
-                    card = card.child(Label::new("高级 JSON 编辑（同样校验）")).child(
-                        Textarea::new(raw)
-                            .aria_label(format!("{} 高级 JSON", row.field.accessible_label))
-                            .disabled(disabled),
-                    );
+                    if !forced {
+                        card = card.child(
+                            div().flex().child(
+                                Button::new(format!("toggle-json-{index}"))
+                                    .ghost()
+                                    .label(if expanded {
+                                        "收起 JSON 编辑"
+                                    } else {
+                                        "查看或编辑 JSON"
+                                    })
+                                    .on_click(cx.listener(move |view, _, _, cx| {
+                                        if !view.expanded_lists.remove(&path) {
+                                            view.expanded_lists.insert(path.clone());
+                                        }
+                                        cx.notify();
+                                    })),
+                            ),
+                        );
+                    }
+                    if expanded {
+                        card = card.child(
+                            Textarea::new(raw)
+                                .accessibility_id(format!("json-{index}"))
+                                .aria_label(format!("{} 高级 JSON", row.field.accessible_label))
+                                .disabled(disabled),
+                        );
+                    }
                 }
             }
             content = content.child(card);
@@ -3184,7 +3244,15 @@ impl DesktopView {
         match (item, action) {
             (None, 0) => {
                 let value = add.read(cx).value().trim().to_owned();
-                if value.is_empty() {
+                if value.is_empty()
+                    || array.iter().any(|v| {
+                        v.as_str() == Some(&value)
+                            || v.get("code").and_then(|code| code.as_str()) == Some(&value)
+                    })
+                {
+                    self.settings_ui.notice = Some("请填写未重复的词条或法域代码".into());
+                    add.read(cx).focus_handle(cx).focus(window, cx);
+                    cx.notify();
                     return;
                 }
                 if let Some(aliases) = aliases {
@@ -3218,6 +3286,10 @@ impl DesktopView {
         }
         if item.is_none() {
             add.update(cx, |input, cx| input.set_value("", window, cx));
+            if let Some(alias_input) = aliases {
+                alias_input.update(cx, |input, cx| input.set_value("", window, cx));
+            }
+            add.read(cx).focus_handle(cx).focus(window, cx);
         }
         cx.notify();
     }
