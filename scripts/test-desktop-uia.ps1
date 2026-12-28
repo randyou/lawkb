@@ -79,12 +79,120 @@ function Wait-LawKbPage([string]$Button, [string]$InputName, [string]$HiddenInpu
     throw "Expected active controls for $Button and $InputName, without $HiddenInput"
 }
 
-$settings = Wait-LawKbPage '设置' '输入法律问题' 'Workspace directory'
+# The UIA provider exposes an input's actual placeholder via HelpText,
+# separately from its localized accessible name and editable Value.
+function Find-LawKbEdit([string]$Name) {
+    $deadline = [DateTime]::UtcNow.AddSeconds(10)
+    do {
+        if ($app.HasExited) { throw "Desktop exited waiting for input '$Name'" }
+        $handle = [LawKbTestWindow]::Find($app)
+        if ($handle -ne [IntPtr]::Zero) {
+            $window = $element::FromHandle($handle)
+            if ($window -and $window.Current.ProcessId -eq $DesktopProcessId) {
+                foreach ($node in $window.FindAll($scope::Descendants, [System.Windows.Automation.Condition]::TrueCondition)) {
+                    $info = $node.Current
+                    if ($info.Name -eq $Name -and $info.ControlType -eq $control::Edit -and $info.IsKeyboardFocusable) {
+                        return $node
+                    }
+                }
+            }
+        }
+        Start-Sleep -Milliseconds 150
+    } while ([DateTime]::UtcNow -lt $deadline)
+    throw "Expected focusable input '$Name'"
+}
+
+function Set-LawKbPlaceholderDraft([string]$Name, [string]$Text) {
+    $patternId = [System.Windows.Automation.ValuePattern]::Pattern
+    (Find-LawKbEdit $Name).GetCurrentPattern($patternId).SetValue($Text)
+    $deadline = [DateTime]::UtcNow.AddSeconds(5)
+    do {
+        Start-Sleep -Milliseconds 150
+        $field = Find-LawKbEdit $Name
+        if ($field.GetCurrentPattern($patternId).Current.Value -eq $Text) { return }
+    } while ([DateTime]::UtcNow -lt $deadline)
+    throw "Synthetic draft for '$Name' did not settle"
+}
+
+function Assert-LawKbPlaceholder([string]$Name, [string]$Expected) {
+    $field = Find-LawKbEdit $Name
+    $patternId = [System.Windows.Automation.ValuePattern]::Pattern
+    $original = $field.GetCurrentPattern($patternId).Current.Value
+    # A filled input may not expose its placeholder. Clear only the synthetic
+    # test draft, never submit, then restore its exact original value.
+    $restore = ![string]::IsNullOrEmpty($original)
+    try {
+        if ($restore) { Set-LawKbPlaceholderDraft $Name '' }
+        $deadline = [DateTime]::UtcNow.AddSeconds(5)
+        do {
+            $actual = (Find-LawKbEdit $Name).Current.HelpText
+            if ($actual -eq $Expected) { return }
+            Start-Sleep -Milliseconds 150
+        } while ([DateTime]::UtcNow -lt $deadline)
+        throw "Input '$Name' has wrong placeholder: expected '$Expected', got '$actual'"
+    } finally {
+        if ($restore) { Set-LawKbPlaceholderDraft $Name $original }
+    }
+}
+
+function Invoke-LawKbCategory([string]$Name) {
+    $deadline = [DateTime]::UtcNow.AddSeconds(10)
+    do {
+        if ($app.HasExited) { throw "Desktop exited waiting for category '$Name'" }
+        $handle = [LawKbTestWindow]::Find($app)
+        if ($handle -ne [IntPtr]::Zero) {
+            $window = $element::FromHandle($handle)
+            if ($window -and $window.Current.ProcessId -eq $DesktopProcessId) {
+                foreach ($node in $window.FindAll($scope::Descendants, [System.Windows.Automation.Condition]::TrueCondition)) {
+                    $info = $node.Current
+                    if ($info.Name -ne $Name -or $info.ControlType -ne $control::TreeItem) { continue }
+                    $pattern = $null
+                    if ($node.TryGetCurrentPattern($invoke, [ref]$pattern)) {
+                        $pattern.Invoke()
+                        return
+                    }
+                    if ($node.TryGetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern, [ref]$pattern)) {
+                        $pattern.Select()
+                        return
+                    }
+                    throw "Category '$Name' has no native invoke or selection pattern"
+                }
+            }
+        }
+        Start-Sleep -Milliseconds 150
+    } while ([DateTime]::UtcNow -lt $deadline)
+    throw "Expected native settings category '$Name'"
+}
+
+$settings = Wait-LawKbPage '设置' '输入法律问题' '工作区目录'
+Assert-LawKbPlaceholder '输入法律问题' '例如：劳动合同解除后经济补偿如何计算'
+Assert-LawKbPlaceholder '查找会话' '搜索对话'
 $settings.GetCurrentPattern($invoke).Invoke()
-$back = Wait-LawKbPage '返回对话' 'Workspace directory' '输入法律问题'
+$null = Wait-LawKbPage '返回对话' '工作区目录' '输入法律问题'
+Assert-LawKbPlaceholder '搜索设置' '搜索设置'
+Assert-LawKbPlaceholder '工作区目录' '工作区目录（如 ./my-law-library）'
+Assert-LawKbPlaceholder '导入文件' '本地文档路径（如 .md 或 .txt）'
+Assert-LawKbPlaceholder '法域' '法域（如 cn）'
+Assert-LawKbPlaceholder '来源' '来源 ID（如 china-laws）'
+Assert-LawKbPlaceholder '包含标签' '包含标签（逗号分隔）'
+Assert-LawKbPlaceholder '排除标签' '排除标签（逗号分隔）'
+
+Invoke-LawKbCategory '模型与生成'
+Assert-LawKbPlaceholder '本地嵌入模型包目录' '嵌入模型包目录（选填，留空用默认）'
+Assert-LawKbPlaceholder '模型服务地址' 'OpenAI 兼容地址（如 https://api.example.com/v1）'
+Assert-LawKbPlaceholder '模型 ID' '模型 ID（按服务配置填写）'
+Assert-LawKbPlaceholder 'API 密钥环境变量名' '环境变量名（勿填 API 密钥）'
+
+Invoke-LawKbCategory '索引与备份'
+Assert-LawKbPlaceholder '备份父目录' '现有备份父目录（新建 lawkb-backup-…）'
+Assert-LawKbPlaceholder '待恢复备份目录' '待恢复的 lawkb-backup-… 目录'
+Assert-LawKbPlaceholder '恢复目标父目录' '现有恢复父目录（新建 lawkb-restored-…）'
+
+Invoke-LawKbCategory '工作区与资料'
+$back = Wait-LawKbPage '返回对话' '工作区目录' '输入法律问题'
 $back.GetCurrentPattern($invoke).Invoke()
-$null = Wait-LawKbPage '设置' '输入法律问题' 'Workspace directory'
-Write-Output 'PASS: UIA roles, focusability, isolation and InvokePattern round trip'
+$null = Wait-LawKbPage '设置' '输入法律问题' '工作区目录'
+Write-Output 'PASS: UIA roles, focusability, isolation, localized input placeholders and InvokePattern round trip'
 
 # Real UIA activation must remain safe after adding multiple dynamically rendered
 # citations and multiple notes. Driver-only finds do not activate AccessKit.
@@ -215,6 +323,7 @@ if ($MultiEvidenceQuery) {
     }
     $note = @(Wait-LawKbControls '记笔记' $control::Button)[0]
     $note.GetCurrentPattern($invoke).Invoke()
+    Assert-LawKbPlaceholder '条文笔记' '输入条文笔记或修订内容'
     for ($i = 1; $i -le 2; $i++) {
         $text = "隔离 UIA 合成笔记 $i"
         Set-LawKbValue '条文笔记' $text

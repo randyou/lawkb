@@ -254,46 +254,39 @@ enum PathPicker {
 
 impl DesktopView {
     pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let workspace_input = cx.new(|cx| {
-            InputState::new(window, cx).placeholder("Workspace directory, e.g. ./my-law-library")
-        });
+        let workspace_input = cx
+            .new(|cx| InputState::new(window, cx).placeholder("工作区目录（如 ./my-law-library）"));
         let embedding_pack_input = cx.new(|cx| {
-            InputState::new(window, cx)
-                .placeholder("Optional local embedding-pack directory; leave empty for default")
+            InputState::new(window, cx).placeholder("嵌入模型包目录（选填，留空用默认）")
         });
-        let import_input = cx.new(|cx| {
-            InputState::new(window, cx).placeholder("Path to a local .md or .txt document")
-        });
+        let import_input =
+            cx.new(|cx| InputState::new(window, cx).placeholder("本地文档路径（如 .md 或 .txt）"));
         let backup_parent_input = cx.new(|cx| {
-            InputState::new(window, cx)
-                .placeholder("Existing folder where a new lawkb-backup-… folder will be created")
+            InputState::new(window, cx).placeholder("现有备份父目录（新建 lawkb-backup-…）")
         });
-        let restore_source_input = cx.new(|cx| {
-            InputState::new(window, cx).placeholder("Existing lawkb-backup-… directory to restore")
-        });
+        let restore_source_input =
+            cx.new(|cx| InputState::new(window, cx).placeholder("待恢复的 lawkb-backup-… 目录"));
         let restore_parent_input = cx.new(|cx| {
-            InputState::new(window, cx).placeholder(
-                "Existing folder where a new lawkb-restored-… workspace will be created",
-            )
+            InputState::new(window, cx).placeholder("现有恢复父目录（新建 lawkb-restored-…）")
         });
         let jurisdiction_input =
-            cx.new(|cx| InputState::new(window, cx).placeholder("Jurisdiction, e.g. cn"));
+            cx.new(|cx| InputState::new(window, cx).placeholder("法域（如 cn）"));
         let source_id_input =
-            cx.new(|cx| InputState::new(window, cx).placeholder("Source ID, e.g. china-laws"));
+            cx.new(|cx| InputState::new(window, cx).placeholder("来源 ID（如 china-laws）"));
         let include_tags_input =
-            cx.new(|cx| InputState::new(window, cx).placeholder("Required tags (comma separated)"));
+            cx.new(|cx| InputState::new(window, cx).placeholder("包含标签（逗号分隔）"));
         let exclude_tags_input =
-            cx.new(|cx| InputState::new(window, cx).placeholder("Excluded tags (comma separated)"));
+            cx.new(|cx| InputState::new(window, cx).placeholder("排除标签（逗号分隔）"));
         let endpoint_input = cx.new(|cx| {
             InputState::new(window, cx)
-                .placeholder("OpenAI-compatible endpoint, e.g. https://api.example.com/v1")
+                .placeholder("OpenAI 兼容地址（如 https://api.example.com/v1）")
         });
         let model_input =
-            cx.new(|cx| InputState::new(window, cx).placeholder("Configured model ID"));
+            cx.new(|cx| InputState::new(window, cx).placeholder("模型 ID（按服务配置填写）"));
         let api_key_env_input = cx.new(|cx| {
             InputState::new(window, cx)
                 .default_value("LAWKB_API_KEY")
-                .placeholder("Environment variable name; never the key itself")
+                .placeholder("环境变量名（勿填 API 密钥）")
         });
         let (service, mut events) = DesktopService::start();
         let event_task = cx.spawn_in(window, async move |this, cx| {
@@ -3664,7 +3657,7 @@ impl Render for DesktopView {
                             Input::new(&self.backup_parent_input)
                                 .id("backup-parent-input")
                                 .accessibility_id("backup-parent-input")
-                                .aria_label("Backup parent directory"),
+                                .aria_label("备份父目录"),
                         ),
                     )
                     .child(
@@ -3691,7 +3684,7 @@ impl Render for DesktopView {
                             Input::new(&self.restore_source_input)
                                 .id("restore-source-input")
                                 .accessibility_id("restore-source-input")
-                                .aria_label("Restore backup source"),
+                                .aria_label("待恢复备份目录"),
                         ),
                     )
                     .child(
@@ -3713,7 +3706,7 @@ impl Render for DesktopView {
                             Input::new(&self.restore_parent_input)
                                 .id("restore-parent-input")
                                 .accessibility_id("restore-parent-input")
-                                .aria_label("Restore parent directory"),
+                                .aria_label("恢复目标父目录"),
                         ),
                     )
                     .child(
@@ -3884,9 +3877,9 @@ impl Render for DesktopView {
                     .flex()
                     .flex_row()
                     .gap_2()
-                    .child(div().flex_1().child(Input::new(&self.endpoint_input)))
-                    .child(div().flex_1().child(Input::new(&self.model_input)))
-                    .child(div().flex_1().child(Input::new(&self.api_key_env_input))),
+                    .child(div().flex_1().child(Input::new(&self.endpoint_input).aria_label("模型服务地址")))
+                    .child(div().flex_1().child(Input::new(&self.model_input).aria_label("模型 ID")))
+                    .child(div().flex_1().child(Input::new(&self.api_key_env_input).aria_label("API 密钥环境变量名"))),
             )
             .child(Label::new("模型服务配置在此页。返回对话后先完成本地检索，再预览并逐次确认外发。"));
         let preview_panel = div()
@@ -4241,7 +4234,7 @@ impl Render for DesktopView {
                                     Input::new(&self.workspace_input)
                                         .id("workspace-input")
                                         .accessibility_id("workspace-input")
-                                        .aria_label("Workspace directory"),
+                                        .aria_label("工作区目录"),
                                 ),
                             )
                             .child(Button::new("pick-workspace").label("选择文件夹…").on_click(
@@ -4267,7 +4260,7 @@ impl Render for DesktopView {
                                     Input::new(&self.import_input)
                                         .id("import-input")
                                         .accessibility_id("import-input")
-                                        .aria_label("Import document"),
+                                        .aria_label("导入文件"),
                                 ),
                             )
                             .child(Button::new("pick-import").label("选择文件…").on_click(
@@ -4362,7 +4355,7 @@ impl Render for DesktopView {
                                     Input::new(&self.embedding_pack_input)
                                         .id("embedding-pack-input")
                                         .accessibility_id("embedding-pack-input")
-                                        .aria_label("Embedding model pack"),
+                                        .aria_label("本地嵌入模型包目录"),
                                 ),
                             )
                             .child(
