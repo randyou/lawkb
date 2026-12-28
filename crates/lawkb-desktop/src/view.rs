@@ -909,6 +909,17 @@ impl DesktopView {
                 .active_responses()
                 .get(index)
                 .and_then(Option::as_deref);
+            let duplicated_by_current_answer = submitted.is_some_and(|response| {
+                is_rendered_current_answer(
+                    index,
+                    self.chats.active_questions().len(),
+                    response,
+                    self.presenter
+                        .answer_outcome
+                        .as_ref()
+                        .map(|answer| answer.draft.as_str()),
+                )
+            });
             rows = rows.child(
                 div()
                     .flex()
@@ -953,13 +964,20 @@ impl DesktopView {
                                         .child("对话记录"),
                                 ),
                         )
-                        .child(
-                            div()
-                                .whitespace_normal()
-                                .text_size(px(layout.px(16.)))
-                                .line_height(px(layout.px(31.2)))
-                                .child(response.to_owned()),
-                        )
+                        // The current final draft already has a dedicated, labeled
+                        // evidence panel below. Showing its raw text here duplicates
+                        // the answer outside its review warning. Earlier or restored
+                        // history is unchanged, even if it contains identical text.
+                        .when(!duplicated_by_current_answer, |el| {
+                            el.child(
+                                div()
+                                    .id(("history-response", index))
+                                    .whitespace_normal()
+                                    .text_size(px(layout.px(16.)))
+                                    .line_height(px(layout.px(31.2)))
+                                    .child(response.to_owned()),
+                            )
+                        })
                     })
                     .child(div().h(px(layout.px(8.))))
                     .child(
@@ -4025,6 +4043,16 @@ fn copyable_answer(outcome: &lawkb_app::AnswerOutcome) -> Option<String> {
     Some(text)
 }
 
+fn is_rendered_current_answer(
+    index: usize,
+    turn_count: usize,
+    history: &str,
+    final_current_draft: Option<&str>,
+) -> bool {
+    index.checked_add(1) == Some(turn_count)
+        && final_current_draft.is_some_and(|draft| !draft.is_empty() && draft == history)
+}
+
 fn multiple_versions<T: PartialEq>(mut versions: impl Iterator<Item = T>) -> bool {
     versions
         .next()
@@ -6546,6 +6574,16 @@ mod composer_tests;
 mod tests {
     use super::{PathPicker, validate_picked_path};
     use std::fs;
+
+    #[test]
+    fn only_the_exact_current_completed_draft_is_rendered_once() {
+        use super::is_rendered_current_answer as echo;
+        assert!(echo(2, 3, "reviewed", Some("reviewed")));
+        assert!(!echo(1, 3, "reviewed", Some("reviewed")));
+        assert!(!echo(2, 3, "retrieval summary", Some("reviewed")));
+        assert!(!echo(2, 3, "reviewed", None));
+        assert!(!echo(0, 1, "", Some("")));
+    }
 
     #[test]
     fn exported_answer_excludes_non_cited_sources_and_private_payloads() {
