@@ -4488,6 +4488,10 @@ impl Render for DesktopView {
             can_submit_query(&self.chat_ui.query_input.read(cx).value(), self.global_busy);
         let send_palette =
             crate::visual::palette(cx.theme().mode.is_dark(), self.settings_ui.ui.high_contrast);
+        // Match the prototype's 33rem-height / 42rem-width container queries.
+        // Keep native multiline auto-growth on standard-height windows.
+        let short_dock = f32::from(viewport.height) <= layout.px(528.);
+        let narrow_dock = f32::from(viewport.width) <= layout.px(672.);
         let composer = div()
             .max_w(px(col_width))
             .w_full()
@@ -4495,8 +4499,8 @@ impl Render for DesktopView {
             .flex_shrink_0()
             .flex()
             .flex_col()
-            .gap_2()
-            .pb(px(layout.px(16.)))
+            .gap(px(layout.px(10.4)))
+            .pb(px(layout.px(if short_dock { 5.6 } else { 15.4 })))
             .child(
                 div()
                     .id("compose-form")
@@ -4506,9 +4510,11 @@ impl Render for DesktopView {
                     .w_full()
                     .flex()
                     .flex_col()
-                    .gap_2()
-                    .px(px(layout.px(16.)))
-                    .py(px(layout.px(13.)))
+                    .gap(px(layout.px(6.72)))
+                    .px(px(layout.px(if short_dock { 12.8 } else { 16. })))
+                    // The native text input carries its own inset above the first baseline.
+                    .pt(px(layout.px(if short_dock { 8.32 } else { 10.4 })))
+                    .pb(px(layout.px(if short_dock { 8.32 } else { 12. })))
                     .rounded(px(layout.px(16.)))
                     .border_1()
                     .border_color(cx.theme().input)
@@ -4533,6 +4539,7 @@ impl Render for DesktopView {
                         Textarea::new(&self.chat_ui.query_input)
                             .accessibility_id("query-input")
                             .aria_label("输入法律问题")
+                            .when(short_dock, |input| input.h(px(layout.px(28.8))))
                             .appearance(false),
                     )
                     .child(
@@ -4550,11 +4557,13 @@ impl Render for DesktopView {
                                     .child("本地知识库"),
                             )
                             .child(div().flex_1())
-                            .child(
-                                Label::new("Shift + Enter 换行")
-                                    .text_sm()
-                                    .text_color(cx.theme().muted_foreground),
-                            )
+                            .when(!narrow_dock, |el| {
+                                el.child(
+                                    Label::new("Shift + Enter 换行")
+                                        .text_sm()
+                                        .text_color(cx.theme().muted_foreground),
+                                )
+                            })
                             .child(
                                 Button::new("search")
                                     .primary()
@@ -4575,13 +4584,15 @@ impl Render for DesktopView {
                             ),
                     ),
             )
-            .child(
-                div()
-                    .text_center()
-                    .text_size(px(layout.px(12.)))
-                    .text_color(cx.theme().muted_foreground)
-                    .child("答案和资料须核对权威原文。按 Enter 检索；输入法候选确认不发送。"),
-            );
+            .when(!short_dock, |el| {
+                el.child(
+                    div()
+                        .text_center()
+                        .text_size(px(layout.px(12.)))
+                        .text_color(cx.theme().muted_foreground)
+                        .child("答案和资料须核对权威原文。按 Enter 检索；输入法候选确认不发送。"),
+                )
+            });
         let chat = div()
             .flex()
             .flex_col()
