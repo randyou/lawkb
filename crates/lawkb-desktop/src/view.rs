@@ -5044,7 +5044,63 @@ impl Render for DesktopView {
                 .flex()
                 .flex_col()
                 .gap_3()
-                .pt(px(layout.px(if compact { 0. } else { 32. })))
+                .pt(px(layout.px(if compact {
+                    0.
+                } else if self.presenter.saved_workspace_failure.is_some() {
+                    12.
+                } else {
+                    32.
+                })))
+                .when_some(
+                    self.presenter.saved_workspace_failure.as_ref(),
+                    |el, detail| {
+                        let danger = cx.theme().danger;
+                        let wash = if cx.theme().mode.is_dark() {
+                            0x442a26
+                        } else {
+                            0xfff1ed
+                        };
+                        el.child(
+                            div()
+                                .flex()
+                                .items_start()
+                                .gap(px(layout.px(10.4)))
+                                .px(px(layout.px(17.92)))
+                                .py(px(layout.px(16.)))
+                                .mb(px(layout.px(22.)))
+                                .rounded(px(layout.px(10.4)))
+                                .bg(gpui_kit::rgb(wash))
+                                .when(self.settings_ui.ui.high_contrast, |el| {
+                                    el.border_2().border_color(danger)
+                                })
+                                .text_color(danger)
+                                .child(crate::visual::icon("info").size(px(layout.px(16.))))
+                                .child(
+                                    div()
+                                        .flex()
+                                        .flex_col()
+                                        .gap(px(layout.px(3.5)))
+                                        .flex_1()
+                                        .min_w_0()
+                                        .child(
+                                            Label::new("上次的工作区无法打开")
+                                                .id("saved-workspace-failure-title")
+                                                .text_size(px(layout.px(14.4)))
+                                                .line_height(px(layout.px(24.48)))
+                                                .text_color(danger)
+                                                .font_weight(FontWeight::SEMIBOLD),
+                                        )
+                                        .child(
+                                            Label::new(detail.clone())
+                                                .id("saved-workspace-failure-detail")
+                                                .text_size(px(layout.px(14.4)))
+                                                .line_height(px(layout.px(24.48)))
+                                                .text_color(danger),
+                                        ),
+                                ),
+                        )
+                    },
+                )
                 .child(caption("工作区目录"))
                 .when(!compact, |el| {
                     el.child(hint("打开成功后记住位置。下次启动时自动尝试打开。"))

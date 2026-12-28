@@ -79,6 +79,7 @@ pub enum WorkerEvent {
         info: lawkb_app::tuning::RequestInfo,
     },
     SavedWorkspace(PathBuf),
+    SavedWorkspaceUnavailable(String),
     PreferenceWarning(&'static str),
     Opened {
         path: PathBuf,
@@ -356,20 +357,22 @@ fn reopen_workspace(
             Some(WorkerEvent::Failed { message, .. }) => {
                 // Do not misreport an existing but locked library or a missing
                 // product resource as a disconnected storage device.
-                return failure(
-                    None,
-                    format!(
-                        "上次的工作区无法打开，原路径已保留。请按以下原因处理后在设置中重试：{message}"
-                    ),
-                );
+                return WorkerEvent::SavedWorkspaceUnavailable(format!(
+                    "上次的工作区无法打开，原路径已保留。请按以下原因处理后在设置中重试：{message}"
+                ));
             }
             _ => {}
         }
     }
-    failure(
-        None,
-        "上次的工作区暂时不可用。请连接存储设备或在设置中重新选择工作区。",
-    )
+    let detail = match std::fs::metadata(path) {
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            "找不到保存的目录。请检查移动磁盘是否已连接，或选择其他目录。".to_owned()
+        }
+        Err(error) => format!("无法读取保存的目录。请检查连接与读取权限。原始诊断：{error}"),
+        Ok(metadata) if !metadata.is_dir() => "保存的位置不是目录。请选择原工作区目录。".to_owned(),
+        Ok(_) => "未能访问此目录中的资料库文件。请检查目录、文件和读取权限。".to_owned(),
+    };
+    WorkerEvent::SavedWorkspaceUnavailable(format!("{detail}上次保存的位置已保留。"))
 }
 
 fn handle_command(
@@ -982,7 +985,15 @@ mod tests {
         let (tx, _rx) = tokio::sync::mpsc::unbounded_channel();
         for path in [dir.path().join("missing"), dir.path().to_owned()] {
             let event = super::reopen_workspace(&path, &mut None, &mut None, &runtime, &tx);
-            assert!(matches!(event, super::WorkerEvent::Failed { .. }));
+            let WorkerEvent::SavedWorkspaceUnavailable(reason) = event else {
+                panic!("expected a saved workspace diagnostic");
+            };
+            assert!(reason.contains("保存的位置已保留"));
+            assert!(reason.contains(if path == dir.path() {
+                "资料库文件"
+            } else {
+                "找不到保存的目录"
+            }));
             assert!(!path.join("library.sqlite3").exists());
         }
         assert!(dir.path().read_dir().unwrap().next().is_none());
@@ -1000,7 +1011,7 @@ mod tests {
         let mut app = None;
         let mut active = None;
         let event = super::reopen_workspace(dir.path(), &mut app, &mut active, &runtime, &tx);
-        let WorkerEvent::Failed { message, .. } = event else {
+        let WorkerEvent::SavedWorkspaceUnavailable(message) = event else {
             panic!("Expected saved workspace lock conflict");
         };
         assert!(message.contains("原路径已保留"));

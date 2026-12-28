@@ -59,6 +59,7 @@ pub struct Presenter {
     pub last_cleanup: Option<CleanupReport>,
     pub last_backup: Option<String>,
     pub last_restore: Option<String>,
+    pub saved_workspace_failure: Option<String>,
 }
 impl std::ops::Deref for Presenter {
     type Target = ConversationDisplay;
@@ -241,6 +242,12 @@ impl Presenter {
                 }
             }
             WorkerEvent::SavedWorkspace(_) => self.status = "正在打开上次的工作区…".into(),
+            WorkerEvent::SavedWorkspaceUnavailable(detail) => {
+                self.saved_workspace_failure = Some(detail.clone());
+                self.phase = Some(Phase::Error);
+                self.error = Some(detail);
+                self.status = "Operation failed".into();
+            }
             WorkerEvent::PreferenceWarning(message) => self.status = message.into(),
             WorkerEvent::Opened {
                 path: _,
@@ -251,6 +258,7 @@ impl Presenter {
                 maintenance,
             } => {
                 self.phase = Some(Phase::Ready);
+                self.saved_workspace_failure = None;
                 self.status = if rebuild_required {
                     "Workspace ready; embedding model differs from the active index — rebuild the index".into()
                 } else if active_generation {
@@ -331,6 +339,7 @@ impl Presenter {
                 self.phase = Some(Phase::Ready);
                 self.error = None;
                 self.status = format!("Backup restored and index rebuilt: {generation}");
+                self.saved_workspace_failure = None;
                 self.last_restore = Some(format!(
                     "已恢复 {} 个对象：{} → {} · 索引代际 {} · 嵌入模型 {}",
                     objects_restored,
