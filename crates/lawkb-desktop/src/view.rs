@@ -2838,7 +2838,10 @@ impl DesktopView {
         };
         let query = self.settings_ui.search.read(cx).value();
         let locked = form.file.preset().evidence_locked();
-        let mut content = div().flex().flex_col().gap_0();
+        let mut content = div().flex().flex_col().gap_0().when(
+            category != Category::Evidence && !layout.settings_compact,
+            |el| el.pt(px(layout.px(11.))),
+        );
         if category == Category::Evidence {
             let model = form
                 .rows
@@ -2962,6 +2965,7 @@ impl DesktopView {
                                 .gap_2()
                                 .child(
                                     Label::new(title)
+                                        .id(format!("tuning-title-{index}"))
                                         .text_size(px(layout.px(15.)))
                                         .line_height(px(layout.px(24.)))
                                         .font_weight(FontWeight::SEMIBOLD),
@@ -2977,6 +2981,7 @@ impl DesktopView {
                         )
                         .child(
                             Label::new(format!("{help} · 预设 {preset}"))
+                                .id(format!("tuning-help-{index}"))
                                 .text_size(px(layout.px(13.)))
                                 .line_height(px(layout.px(20.8)))
                                 .text_color(cx.theme().muted_foreground),
@@ -2987,7 +2992,13 @@ impl DesktopView {
                     if self.settings_ui.error_path.as_ref() == Some(&row.field.path) {
                         copy = copy.child(Label::new("此处需要修正").text_color(cx.theme().danger));
                     }
-                    let mut controls = div().flex().items_center().gap_3().flex_shrink_0();
+                    let stacked = layout.field_stacked || slider.is_none();
+                    let mut controls = div()
+                        .flex()
+                        .items_center()
+                        .gap_3()
+                        .flex_shrink_0()
+                        .when(slider.is_none(), |el| el.w_full());
                     if let Some(slider) = slider {
                         controls = controls.child(
                             div().w(px(layout.px(166.))).child(
@@ -2997,29 +3008,32 @@ impl DesktopView {
                             ),
                         );
                     }
-                    let width = if slider.is_some() { 86. } else { 225. };
+                    let numeric = slider.is_some();
                     let id = format!(
                         "tuning-{}",
                         row.field.path.trim_start_matches('/').replace('/', "-")
                     );
                     controls = controls.child(
-                        div().w(px(layout.px(width))).child(
-                            gpui_kit::Styled::h(Input::new(input), px(layout.px(39.)))
-                                .id(id.clone())
-                                .accessibility_id(id)
-                                .aria_label(row.field.accessible_label.clone())
-                                .with_size(Size::Medium)
-                                .text_size(px(layout.px(15.)))
-                                .disabled(disabled),
-                        ),
+                        div()
+                            .w_full()
+                            .when(numeric, |el| el.w(px(layout.px(86.))))
+                            .child(
+                                gpui_kit::Styled::h(Input::new(input), px(layout.px(39.)))
+                                    .id(id.clone())
+                                    .accessibility_id(id)
+                                    .aria_label(row.field.accessible_label.clone())
+                                    .with_size(Size::Medium)
+                                    .text_size(px(layout.px(15.)))
+                                    .disabled(disabled),
+                            ),
                     );
                     card = div()
                         .flex()
                         .items_center()
                         .justify_between()
                         .gap_3()
-                        .when(layout.field_stacked, |el| el.flex_col().items_start())
-                        .when(!layout.field_stacked, |row| row.min_h(row_height()))
+                        .when(stacked, |el| el.flex_col().items_start())
+                        .when(!stacked, |row| row.min_h(row_height()))
                         .py(px(layout.px(if layout.settings_compact {
                             16.
                         } else {
@@ -4894,8 +4908,8 @@ impl Render for DesktopView {
                     .flex()
                     .flex_col()
                     .gap_3()
-                    .child(self.limit_controls(cx))
                     .child(self.tuning_panel(selected, layout, cx))
+                    .child(self.limit_controls(cx))
                     .into_any_element(),
                 _ => self.tuning_panel(selected, layout, cx).into_any_element(),
             };
