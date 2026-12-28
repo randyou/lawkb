@@ -56,6 +56,10 @@ pub struct DesktopView {
     workspace_has_index: bool,
     history_file: Option<HistoryFile>,
     history_notice: Option<String>,
+    settings_was_dirty: bool,
+    chat_feedback_seen: String,
+    chat_toast: Option<String>,
+    chat_toast_timer: Option<Task<()>>,
     confirm_clear_history: bool,
     chat_focus: Option<FocusHandle>,
     limit_focus: FocusHandle,
@@ -346,6 +350,10 @@ impl DesktopView {
             workspace_has_index: false,
             history_file: None,
             history_notice: None,
+            settings_was_dirty: false,
+            chat_feedback_seen: String::new(),
+            chat_toast: None,
+            chat_toast_timer: None,
             confirm_clear_history: false,
             chat_focus: None,
             limit_focus: cx.focus_handle(),
@@ -622,6 +630,7 @@ impl DesktopView {
             display: std::mem::take(&mut self.presenter.conversation),
         });
         self.chat_ui = ChatUi::new(window, cx);
+        self.chat_feedback_seen.clear();
         self.presenter.status = "新对话 · 仅检索本地资料".into();
         self.save_history();
         self.rail_visible = false;
@@ -711,7 +720,11 @@ impl DesktopView {
         self.presenter.conversation = ConversationDisplay::default();
         self.chat_focus = None;
         self.ask_consent = false;
-        self.history_notice = Some("已清除当前工作区会话历史；后续仅本次使用。".into());
+        // A successful destructive action has confirmation feedback, not a persistent error row.
+        // Re-arm an identical success after a previous clear; the fixed live region replaces itself.
+        self.history_notice = None;
+        self.chat_feedback_seen.clear();
+        self.presenter.status = "已清除当前工作区会话历史；后续仅本次使用。".into();
         self.session_find
             .update(cx, |input, cx| input.set_value("", window, cx));
         self.chat_ui
@@ -1482,6 +1495,11 @@ impl DesktopView {
 
     fn finish_page_switch(&mut self, settings: bool, window: &mut Window, cx: &mut Context<Self>) {
         self.settings_open = settings;
+        self.settings_was_dirty = false;
+        self.chat_toast_timer = None;
+        self.chat_toast = None;
+        self.chat_feedback_seen = self.presenter.status.clone();
+        self.settings_ui.notice = None;
         if settings {
             self.chat_focus = window.focused(cx);
             self.settings_ui.category = Category::Workspace;
@@ -2936,6 +2954,46 @@ fn multiple_versions<T: PartialEq>(mut versions: impl Iterator<Item = T>) -> boo
 
 impl Render for DesktopView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        // The prototype has two status surfaces: a fixed chat toast and the settings footer.
+        // Schedule one expiry per changed event, not one timer per render or animation frame.
+        if self.settings_open {
+            let dirty = self.settings_dirty(cx);
+            if dirty && !self.settings_was_dirty {
+                self.settings_ui.notice = None;
+            }
+            self.settings_was_dirty = dirty;
+        }
+        if self.chat_feedback_seen != self.presenter.status {
+            self.chat_feedback_seen = self.presenter.status.clone();
+            self.chat_toast_timer = None;
+            self.chat_toast = None;
+            if !self.settings_open && !self.presenter.status.is_empty() {
+                self.chat_toast = Some(match self.presenter.search.as_ref() {
+                    Some(search)
+                        if self.presenter.status == format!("{} results", search.hits.len()) =>
+                    {
+                        format!("本地检索完成，共 {} 条结果", search.hits.len())
+                    }
+                    _ if self.presenter.selected_block.as_ref().is_some_and(|block| {
+                        self.presenter.status == format!("Showing {}", block.title)
+                    }) =>
+                    {
+                        "已加载引用原文".to_owned()
+                    }
+                    _ => self.presenter.status.clone(),
+                });
+                let delay = cx
+                    .background_executor()
+                    .timer(std::time::Duration::from_millis(3400));
+                self.chat_toast_timer = Some(cx.spawn_in(window, async move |this, cx| {
+                    delay.await;
+                    let _ = this.update_in(cx, |view, _, cx| {
+                        view.chat_toast = None;
+                        cx.notify();
+                    });
+                }));
+            }
+        }
         let mut results = div().flex().flex_col().gap_2();
         if let Some(outcome) = &self.presenter.search {
             let expanded = self.chat_ui.retrieval_details;
@@ -3736,11 +3794,6 @@ impl Render for DesktopView {
             div()
         };
 
-        let status_color = if self.presenter.phase == Some(Phase::Error) {
-            cx.theme().danger
-        } else {
-            cx.theme().muted_foreground
-        };
         let embedding_summary = match (
             self.presenter.embedding_pack.as_deref(),
             self.presenter.embedding_identity.as_deref(),
@@ -3852,6 +3905,7 @@ impl Render for DesktopView {
             div()
         };
         let page = div()
+            .relative()
             .flex()
             .flex_col()
             .size_full()
@@ -4109,18 +4163,6 @@ impl Render for DesktopView {
                                 .text_color(cx.theme().muted_foreground),
                         ),
                 )
-                .when_some(self.settings_ui.notice.as_ref(), |el, notice| {
-                    el.child(LiveRegion::new("settings-notice", notice.clone()))
-                })
-                .when(self.global_busy, |el| {
-                    el.child(LiveRegion::new(
-                        "desktop-status",
-                        self.presenter.status.clone(),
-                    ))
-                })
-                .when_some(self.presenter.error.as_ref(), |el, error| {
-                    el.child(Label::new(error.clone()).text_color(cx.theme().danger))
-                })
                 .child(content)
                 .when(self.presenter.answer_streaming, |el| {
                     el.child(
@@ -4128,6 +4170,22 @@ impl Render for DesktopView {
                             .label("停止生成")
                             .on_click(cx.listener(|view, _, _, cx| view.stop_answer(cx))),
                     )
+                });
+            // Reserve the same footer slot for dirty/saved, validation and worker messages.
+            // The full text is available to assistive technology and via hover, even in a narrow window.
+            let state_text = self
+                .settings_ui
+                .notice
+                .clone()
+                .or_else(|| self.presenter.error.clone())
+                .or_else(|| self.global_busy.then(|| self.presenter.status.clone()))
+                .unwrap_or_else(|| {
+                    if self.settings_dirty(cx) {
+                        "有未保存的更改"
+                    } else {
+                        "全部已保存"
+                    }
+                    .into()
                 });
             let footer =
                 div()
@@ -4166,15 +4224,32 @@ impl Render for DesktopView {
                                     })),
                             )
                             .child(
-                                Label::new(if self.settings_dirty(cx) {
-                                    "有未保存的更改"
-                                } else {
-                                    "全部已保存"
-                                })
-                                .text_sm()
-                                .text_color(cx.theme().muted_foreground),
+                                div()
+                                    .id("settings-state")
+                                    .accessibility_id("settings-state")
+                                    .flex_1()
+                                    .min_w_0()
+                                    .h(px(layout.px(38.4)))
+                                    .flex()
+                                    .flex_col()
+                                    .justify_center()
+                                    .overflow_hidden()
+                                    .when(layout.field_stacked, |el| el.flex_none().w_full())
+                                    .tooltip({
+                                        let full = state_text.clone();
+                                        move |window, cx| {
+                                            gpui_kit::component::tooltip::Tooltip::new(full.clone())
+                                                .build(window, cx)
+                                        }
+                                    })
+                                    .child(
+                                        LiveRegion::new("settings-notice", state_text)
+                                            .text_sm()
+                                            .text_color(cx.theme().muted_foreground)
+                                            .w_full()
+                                            .truncate(),
+                                    ),
                             )
-                            .child(div().flex_1())
                             .child(
                                 Button::new("discard-settings")
                                     .with_size(Size::Large)
@@ -4374,10 +4449,6 @@ impl Render for DesktopView {
                         ),
                 )
             })
-            .child(div().text_color(status_color).child(LiveRegion::new(
-                "desktop-status",
-                self.presenter.status.clone(),
-            )))
             .when_some(calibration, |el, notice| {
                 el.child(
                     Label::new(notice)
@@ -4675,6 +4746,32 @@ impl Render for DesktopView {
                             .left_0()
                             .occlude()
                             .child(self.session_panel(layout, cx)),
+                    )
+                }),
+        )
+        .child(
+            // Last child paints above drawers but has no occlusion, handlers or focus stop.
+            // This is the native equivalent of prototype.css #status (pointer-events:none).
+            div()
+                .absolute()
+                .left_0()
+                .right_0()
+                .bottom(px(layout.px(24.)))
+                .flex()
+                .justify_center()
+                .px(px(layout.px(16.)))
+                .when_some(self.chat_toast.as_ref(), |el, message| {
+                    el.child(
+                        div()
+                            .id("status-toast")
+                            .accessibility_id("status-toast")
+                            .max_w_full()
+                            .bg(cx.theme().foreground)
+                            .text_color(cx.theme().background)
+                            .rounded(px(layout.px(8.8)))
+                            .px(px(layout.px(16.)))
+                            .py(px(layout.px(10.4)))
+                            .child(LiveRegion::new("desktop-status", message.clone())),
                     )
                 }),
         )
