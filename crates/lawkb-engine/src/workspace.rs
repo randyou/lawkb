@@ -514,11 +514,40 @@ impl Workspace {
         })
     }
 
+    /// Rebuilds the index, replacing a previously published generation rather
+    /// than reporting success for its potentially damaged derived files.
+    /// The deterministic low-level retry path is retained for unfinished builds.
     pub async fn rebuild_hybrid_index(
         &mut self,
         model: &dyn EmbeddingModel,
     ) -> Result<GenerationId> {
-        let generation_id = self.planned_hybrid_generation_id(model)?;
+        let mut generation_id = self.planned_hybrid_generation_id(model)?;
+        let state: Option<String> = self
+            .connection
+            .query_row(
+                "SELECT status FROM index_generations WHERE id = ?1",
+                [generation_id.to_string()],
+                |row| row.get(0),
+            )
+            .optional()
+            .map_err(storage)?;
+        if matches!(state.as_deref(), Some("active" | "retired")) {
+            // Use a fresh deterministic epoch. The existing active row/table
+            // and its leases remain untouched until the replacement verifies
+            // and atomically activates. A failed build can resume this epoch.
+            let epoch = self
+                .generation_epoch()?
+                .checked_add(1)
+                .ok_or_else(|| KbError::Storage("index generation epoch overflow".into()))?;
+            self.connection
+                .execute(
+                    "INSERT INTO meta(key, value) VALUES('generation_epoch', ?1)
+                     ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+                    [epoch.to_string()],
+                )
+                .map_err(storage)?;
+            generation_id = self.planned_hybrid_generation_id(model)?;
+        }
         self.rebuild_hybrid_generation(generation_id, model).await
     }
 
@@ -4228,6 +4257,117 @@ mod tests {
         let bytes =
             object_store::read_and_verify(&workspace.root, &second_result.object_hash).unwrap();
         assert_eq!(bytes, b"shared");
+    }
+
+    #[tokio::test]
+    async fn explicit_rebuild_repairs_corrupted_published_index_without_reimport() {
+        let directory = tempdir().unwrap();
+        let mut workspace = Workspace::open(directory.path()).unwrap();
+        let imported = workspace
+            .import_document(&document(
+                "第一条 劳动合同解除\n用人单位解除劳动合同应当依法支付经济补偿。",
+            ))
+            .unwrap();
+        let model = LocalHashEmbedding::default();
+        let first = workspace.rebuild_hybrid_index(&model).await.unwrap();
+        let revision = workspace.library_revision().unwrap();
+        let as_of = Date::from_calendar_date(2026, time::Month::December, 18).unwrap();
+        let request = SearchRequest::new("劳动合同解除经济补偿", 5, as_of);
+        let expected = workspace.search_hybrid(&request, &model).await.unwrap();
+        assert!(!expected.hits.is_empty());
+        let old_table = workspace.active_generation().unwrap().unwrap().lance_table;
+        let lease = workspace
+            .acquire_generation_lease(first, "repair-test", 60)
+            .unwrap();
+        let data = directory
+            .path()
+            .join("index/lancedb")
+            .join(format!("{old_table}.lance"))
+            .join("data");
+        let files = fs::read_dir(&data)
+            .unwrap()
+            .map(|entry| entry.unwrap().path())
+            .filter(|path| {
+                path.extension()
+                    .is_some_and(|extension| extension == "lance")
+            })
+            .collect::<Vec<_>>();
+        assert!(!files.is_empty());
+        for file in &files {
+            fs::write(file, b"deliberately corrupt derived index data").unwrap();
+        }
+        assert!(workspace.search_hybrid(&request, &model).await.is_err());
+        let replacement = workspace.rebuild_hybrid_index(&model).await.unwrap();
+        assert_ne!(replacement, first);
+        assert_eq!(
+            workspace.active_generation().unwrap().unwrap().id,
+            replacement
+        );
+        let recovered = workspace.search_hybrid(&request, &model).await.unwrap();
+        assert_eq!(recovered.generation_id, Some(replacement));
+        assert_eq!(recovered.evidence_status, expected.evidence_status);
+        assert_eq!(recovered.hits[0].block_id, expected.hits[0].block_id);
+        assert_eq!(workspace.library_revision().unwrap(), revision);
+        assert_eq!(
+            workspace
+                .block(expected.hits[0].block_id)
+                .unwrap()
+                .unwrap()
+                .version_id,
+            imported.version_id
+        );
+        assert!(object_store::read_and_verify(&workspace.root, &imported.object_hash).is_ok());
+        assert!(files.iter().all(|file| file.is_file()));
+        let cleanup = workspace.sweep_retired_generations().await.unwrap();
+        assert!(cleanup.kept_by_lease.contains(&first));
+        assert!(workspace.release_generation_lease(lease.id).unwrap());
+    }
+
+    #[tokio::test]
+    async fn explicit_rebuild_failure_keeps_published_generation_and_retries_epoch() {
+        let directory = tempdir().unwrap();
+        let mut workspace = Workspace::open(directory.path()).unwrap();
+        workspace
+            .import_document(&document("第一条 测试资料用于登记记录。"))
+            .unwrap();
+        let model = LocalHashEmbedding::default();
+        let first = workspace.rebuild_hybrid_index(&model).await.unwrap();
+        let as_of = Date::from_calendar_date(2026, time::Month::December, 18).unwrap();
+        let request = SearchRequest::new("测试资料登记记录", 5, as_of);
+        let expected = workspace.search_hybrid(&request, &model).await.unwrap();
+        assert!(!expected.hits.is_empty());
+        assert!(
+            workspace
+                .rebuild_hybrid_index(&UnavailableEmbedding)
+                .await
+                .is_err()
+        );
+        assert_eq!(workspace.active_generation().unwrap().unwrap().id, first);
+        assert_eq!(
+            workspace
+                .search_hybrid(&request, &model)
+                .await
+                .unwrap()
+                .hits[0]
+                .block_id,
+            expected.hits[0].block_id
+        );
+        let pending = workspace.planned_hybrid_generation_id(&model).unwrap();
+        assert_ne!(pending, first);
+        assert_eq!(
+            workspace.rebuild_hybrid_index(&model).await.unwrap(),
+            pending
+        );
+        assert_eq!(workspace.active_generation().unwrap().unwrap().id, pending);
+        assert_eq!(
+            workspace
+                .search_hybrid(&request, &model)
+                .await
+                .unwrap()
+                .hits[0]
+                .block_id,
+            expected.hits[0].block_id
+        );
     }
 
     #[tokio::test]
