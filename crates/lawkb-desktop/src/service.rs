@@ -341,8 +341,8 @@ fn reopen_workspace(
     events: &tokio::sync::mpsc::UnboundedSender<WorkerEvent>,
 ) -> WorkerEvent {
     // Manual open can initialize a new library. Never do that for a stale preference.
-    if path.join("library.sqlite3").is_file()
-        && let Some(event @ WorkerEvent::Opened { .. }) = handle_command(
+    if path.join("library.sqlite3").is_file() {
+        match handle_command(
             Command::Open {
                 path: path.to_owned(),
                 embedding_pack: None,
@@ -351,9 +351,20 @@ fn reopen_workspace(
             active_path,
             runtime,
             events,
-        )
-    {
-        return event;
+        ) {
+            Some(event @ WorkerEvent::Opened { .. }) => return event,
+            Some(WorkerEvent::Failed { message, .. }) => {
+                // Do not misreport an existing but locked library or a missing
+                // product resource as a disconnected storage device.
+                return failure(
+                    None,
+                    format!(
+                        "上次的工作区无法打开，原路径已保留。请按以下原因处理后在设置中重试：{message}"
+                    ),
+                );
+            }
+            _ => {}
+        }
     }
     failure(
         None,
@@ -975,6 +986,31 @@ mod tests {
             assert!(!path.join("library.sqlite3").exists());
         }
         assert!(dir.path().read_dir().unwrap().next().is_none());
+    }
+
+    #[test]
+    fn saved_workspace_lock_failure_preserves_the_actual_diagnosis_and_can_retry() {
+        let dir = tempfile::tempdir().unwrap();
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+        let (tx, _rx) = tokio::sync::mpsc::unbounded_channel();
+        let owner = KbApp::open(dir.path()).unwrap();
+        let mut app = None;
+        let mut active = None;
+        let event = super::reopen_workspace(dir.path(), &mut app, &mut active, &runtime, &tx);
+        let WorkerEvent::Failed { message, .. } = event else {
+            panic!("Expected saved workspace lock conflict");
+        };
+        assert!(message.contains("原路径已保留"));
+        assert!(message.contains("another writer"), "{message}");
+        assert!(app.is_none() && active.is_none());
+        assert!(dir.path().join("library.sqlite3").is_file());
+        drop(owner);
+        let retried = super::reopen_workspace(dir.path(), &mut app, &mut active, &runtime, &tx);
+        assert!(matches!(retried, WorkerEvent::Opened { .. }));
+        assert!(app.is_some() && active.as_deref() == Some(dir.path()));
     }
 
     use super::*;
