@@ -10,6 +10,7 @@
 
 - [x] Windows 打包移除 DXC 回退并拒绝显式误配。相同驱动改用 SDK FXC 后恢复窗口，隔离采集 7/7。上一轮品牌预览仅做静态验证，不再作为启动基线。
 
+- [x] Windows 品牌资源构建新增 embed-resource 后重新生成锁定 Cargo SBOM（650→657，无删除；7 项许可证声明 MIT 或 MIT OR Apache-2.0），离线可重现及五专项通过。
 - [x] 工作树、逐功能提交、产物分类与交接要求已写入 AGENTS.md。
 - [x] 侧栏和 README 共用品牌素材，普通 Windows 包内图标 10 层与 Shell 大小图标通过，macOS 和 Linux 打包结构通过。见[品牌验收](../reports/acceptance/v0.2.0/desktop-brand-windows.md)。
 - [x] Python 独立 Windows 桌面打包前统一成品 PE 清单：longPathAware、图标、DPI、权限、栈、实启与专项/全套 Python 通过。见[Windows 清单暂存](../reports/acceptance/v0.2.0/windows-desktop-manifest-staging.md)。
