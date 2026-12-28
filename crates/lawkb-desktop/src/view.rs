@@ -37,6 +37,7 @@ pub struct DesktopView {
     rail_visible: bool,
     rail_collapsed: bool,
     rail_focus: FocusHandle,
+    composer_scope: FocusHandle,
     _rail_boundary: Subscription,
     reader_scope: FocusHandle,
     reader_first: FocusHandle,
@@ -266,7 +267,7 @@ impl DesktopView {
                 }
             }
         });
-        let scope_subscriptions = [
+        let mut scope_subscriptions: Vec<Subscription> = [
             &jurisdiction_input,
             &source_id_input,
             &include_tags_input,
@@ -307,6 +308,10 @@ impl DesktopView {
         let session_find_subscription =
             cx.subscribe(&session_find, |_, _, _: &InputEvent, cx| cx.notify());
         // Also contain platform focus traversal that bypasses the key listener.
+        let composer_scope = cx.focus_handle();
+        scope_subscriptions.push(cx.on_focus_in(&composer_scope, window, |_, _, cx| cx.notify()));
+        scope_subscriptions
+            .push(cx.on_focus_out(&composer_scope, window, |_, _, _, cx| cx.notify()));
         let rail_focus = cx.focus_handle();
         let rail_boundary = cx.on_focus_out(&rail_focus, window, |view, event, window, cx| {
             if !view.rail_visible || view.settings_open || window.focused(cx).is_none() {
@@ -336,6 +341,7 @@ impl DesktopView {
             rail_visible: false,
             rail_collapsed: false,
             rail_focus,
+            composer_scope,
             _rail_boundary: rail_boundary,
             reader_scope,
             reader_first: cx.focus_handle(),
@@ -4493,6 +4499,10 @@ impl Render for DesktopView {
             .pb(px(layout.px(16.)))
             .child(
                 div()
+                    .id("compose-form")
+                    .track_focus(&self.composer_scope)
+                    .tab_stop(false)
+                    .relative()
                     .w_full()
                     .flex()
                     .flex_col()
@@ -4503,6 +4513,22 @@ impl Render for DesktopView {
                     .border_1()
                     .border_color(cx.theme().input)
                     .bg(cx.theme().background)
+                    // The prototype #composer:focus-within outline is painted outside the form.
+                    // GPUI positions absolute children inside the 1 px border: 1 + 2 px gap + 3 px ring.
+                    // This noninteractive paint cannot alter geometry or consume tab stops.
+                    .when(self.composer_scope.contains_focused(window, cx), |el| {
+                        el.child(
+                            div()
+                                .absolute()
+                                .top(px(-6.))
+                                .bottom(px(-6.))
+                                .left(px(-6.))
+                                .right(px(-6.))
+                                .rounded(px(layout.px(16.) + 5.))
+                                .border(px(3.))
+                                .border_color(gpui_kit::rgb(send_palette.ring)),
+                        )
+                    })
                     .child(
                         Textarea::new(&self.chat_ui.query_input)
                             .accessibility_id("query-input")
