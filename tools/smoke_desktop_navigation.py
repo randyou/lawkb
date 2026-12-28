@@ -93,6 +93,9 @@ def smoke(binaries, root, long_workspace=False):
     require(result["evidence_status"] == "sufficient" and len(result["hits"]) == 2,
             "Expected two candidates before changing the desktop limit")
 
+    # Use a distinct isolated profile for real UIA on the two existing synthetic
+    # CLI candidates. The following driver scenario still imports its own library.
+    uia_workspace = workspace
     # The desktop must import and index by itself, without a CLI-prepared library.
     workspace = root / "desktop-workspace"
     if long_workspace:
@@ -110,15 +113,25 @@ def smoke(binaries, root, long_workspace=False):
         GPUI_KIT_DRIVER_SIZE="1200x800",
     )
     if os.name == "nt":
+        uia_preferences = root / "uia-preferences"
+        uia_preferences.mkdir()
+        (uia_preferences / "desktop.preferences.json").write_text(json.dumps({
+            "schema_version": 1, "workspace": str(uia_workspace),
+        }), encoding="utf-8")
+        uia_log = root / "uia-startup.log"
+        uia_env = dict(env, LAWKB_DRIVER_CONFIG_DIR=str(uia_preferences),
+                       LAWKB_DESKTOP_STARTUP_LOG=str(uia_log),
+                       LAWKB_DESKTOP_INSTANCE_LOCK=str(root / "uia-desktop.lock"))
         with subprocess.Popen(
-            [desktop], cwd=desktop.parent, env=env, stdin=subprocess.PIPE,
+            [desktop], cwd=desktop.parent, env=uia_env, stdin=subprocess.PIPE,
             stdout=subprocess.DEVNULL, stderr=subprocess.PIPE,
         ) as child:
             try:
                 uia = subprocess.run(
                     ["powershell.exe", "-NoProfile", "-ExecutionPolicy", "RemoteSigned", "-File",
-                     ROOT / "scripts/test-desktop-uia.ps1", "-DesktopProcessId", str(child.pid)],
-                    check=False, timeout=40, capture_output=True,
+                     ROOT / "scripts/test-desktop-uia.ps1", "-DesktopProcessId", str(child.pid),
+                     "-MultiEvidenceQuery", QUESTION],
+                    check=False, timeout=75, capture_output=True,
                 )
             finally:
                 try:
@@ -129,7 +142,7 @@ def smoke(binaries, root, long_workspace=False):
                     raise
             if uia.stdout:
                 print(uia.stdout.decode("utf-8", errors="replace"), end="")
-            startup = log.read_text(encoding="utf-8", errors="replace")[-2500:] if log.is_file() else "<missing>"
+            startup = uia_log.read_text(encoding="utf-8", errors="replace")[-2500:] if uia_log.is_file() else "<missing>"
             require(uia.returncode == 0 and child.returncode == 0,
                     f"UIA exit={uia.returncode}, desktop={child.returncode}; "
                     f"UIA stderr={uia.stderr.decode('utf-8', errors='replace')[-1800:]!r}; "

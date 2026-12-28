@@ -1,4 +1,5 @@
-﻿param([Parameter(Mandatory)][int]$DesktopProcessId)
+﻿param([Parameter(Mandatory)][int]$DesktopProcessId,
+      [string]$MultiEvidenceQuery = '')
 $ErrorActionPreference = 'Stop'
 $app = Get-Process -Id $DesktopProcessId -ErrorAction Stop
 if ($app.ProcessName -ne 'lawkb-desktop') { throw 'Expected the desktop test process' }
@@ -83,3 +84,63 @@ $back = Wait-LawKbPage '返回对话' 'Workspace directory' '输入法律问题'
 $back.GetCurrentPattern($invoke).Invoke()
 $null = Wait-LawKbPage '设置' '输入法律问题' 'Workspace directory'
 Write-Output 'PASS: UIA roles, focusability, isolation and InvokePattern round trip'
+
+# Real UIA activation must remain safe after adding multiple dynamically rendered
+# citations and multiple notes. Driver-only finds do not activate AccessKit.
+if ($MultiEvidenceQuery) {
+    $value = [System.Windows.Automation.ValuePattern]::Pattern
+    function Wait-LawKbControls([string]$Name, $Type, [int]$Minimum = 1) {
+        $deadline = [DateTime]::UtcNow.AddSeconds(15)
+        do {
+            if ($app.HasExited) { throw "Desktop exited waiting for '$Name'" }
+            $handle = [LawKbTestWindow]::Find($app)
+            if ($handle -ne [IntPtr]::Zero) {
+                $window = $element::FromHandle($handle)
+                if ($window -and $window.Current.ProcessId -eq $DesktopProcessId) {
+                    $matches = @()
+                    foreach ($node in $window.FindAll($scope::Descendants, [System.Windows.Automation.Condition]::TrueCondition)) {
+                        $info = $node.Current
+                        if ($info.Name -eq $Name -and $info.ControlType -eq $Type -and $info.IsEnabled) {
+                            $matches += $node
+                        }
+                    }
+                    if ($matches.Count -ge $Minimum) { return $matches }
+                }
+            }
+            Start-Sleep -Milliseconds 150
+        } while ([DateTime]::UtcNow -lt $deadline)
+        throw "Expected $Minimum native controls named '$Name'"
+    }
+    function Set-LawKbValue([string]$Name, [string]$Text) {
+        $field = @(Wait-LawKbControls $Name $control::Edit)[0]
+        $field.GetCurrentPattern($value).SetValue($Text)
+        # AccessKit dispatches the action to the GPUI thread asynchronously.
+        $deadline = [DateTime]::UtcNow.AddSeconds(3)
+        do {
+            Start-Sleep -Milliseconds 150
+            $field = @(Wait-LawKbControls $Name $control::Edit)[0]
+            $actual = $field.GetCurrentPattern($value).Current.Value
+            if ($actual -eq $Text) { return }
+        } while ([DateTime]::UtcNow -lt $deadline)
+        throw "Native value not retained for '$Name': expected '$Text', got '$actual'"
+    }
+    Set-LawKbValue '输入法律问题' $MultiEvidenceQuery
+    $search = @(Wait-LawKbControls '混合检索' $control::Button)[0]
+    $search.GetCurrentPattern($invoke).Invoke()
+    $null = @(Wait-LawKbControls '原文 2' $control::Button)[0]
+    $first = @(Wait-LawKbControls '原文 1' $control::Button)[0]
+    $first.GetCurrentPattern($invoke).Invoke()
+    $note = @(Wait-LawKbControls '记笔记' $control::Button)[0]
+    $note.GetCurrentPattern($invoke).Invoke()
+    for ($i = 1; $i -le 2; $i++) {
+        $text = "隔离 UIA 合成笔记 $i"
+        Set-LawKbValue '条文笔记' $text
+        $save = @(Wait-LawKbControls '保存笔记' $control::Button)[0]
+        $save.GetCurrentPattern($invoke).Invoke()
+        $null = @(Wait-LawKbControls '追加修订' $control::Button $i)
+    }
+    $close = @(Wait-LawKbControls '关闭原文' $control::Button)[0]
+    $close.GetCurrentPattern($invoke).Invoke()
+    $null = @(Wait-LawKbControls '原文 2' $control::Button)[0]
+    Write-Output 'PASS: live UIA multi-evidence tree, citation, two saved notes and return'
+}

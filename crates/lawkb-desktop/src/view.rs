@@ -2740,7 +2740,7 @@ impl DesktopView {
                                     .flex_wrap()
                                     .gap_1()
                                     .items_center()
-                                    .child(Label::new(label))
+                                    .child(Label::new(label).id(format!("term-label-{index}-{n}")))
                                     .child(
                                         Button::new(format!("term-{index}-{n}-up"))
                                             .label("上移")
@@ -3199,11 +3199,12 @@ impl Render for DesktopView {
                 };
                 results = results.child(Label::new(mode).text_sm());
             }
-            for notice in &outcome.notices {
+            for (index, notice) in outcome.notices.iter().enumerate() {
                 // Keep warnings and refusal reasons visible even when diagnostics are closed.
                 if expanded || !notice.starts_with("evidence sufficient:") {
                     results = results.child(
                         Label::new(notice.clone())
+                            .id(("retrieval-notice", index))
                             .text_sm()
                             .text_color(cx.theme().muted_foreground),
                     );
@@ -3304,6 +3305,7 @@ impl Render for DesktopView {
                                         } else {
                                             format!("来源 {} · {authority} · 节选", hit.source_id)
                                         })
+                                        .id(("result-source", index))
                                         .text_sm()
                                         .text_color(cx.theme().muted_foreground),
                                     ),
@@ -3493,9 +3495,13 @@ impl Render for DesktopView {
                             .min_w_0()
                             .flex_1()
                             .gap_1()
-                            .child(Label::new(format!("[{anchor}] {}", note.body)))
+                            .child(
+                                Label::new(format!("[{anchor}] {}", note.body))
+                                    .id(("note-body", index)),
+                            )
                             .child(
                                 Label::new(format!("修订 {}", note.revision_id))
+                                    .id(("note-revision", index))
                                     .text_sm()
                                     .text_color(cx.theme().muted_foreground),
                             ),
@@ -3893,9 +3899,10 @@ impl Render for DesktopView {
                         view.show_block(block, version, cx);
                         view.chat_ui.reader_focus.focus(window, cx);
                     }));
-                source_rows = source_rows
-                    .child(button)
-                    .child(Label::new(format!("版本 {}", evidence.version_id)));
+                source_rows = source_rows.child(button).child(
+                    Label::new(format!("版本 {}", evidence.version_id))
+                        .id(("answer-version", index)),
+                );
             }
             if outcome.invalid_citations.is_empty() {
                 "下列引用由本地检索独立获得；引用存在不代表法律结论正确。".to_owned()
