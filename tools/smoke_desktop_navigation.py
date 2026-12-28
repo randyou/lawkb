@@ -27,13 +27,19 @@ def stage(source, dest, product):
     return dest / f"lawkb-{product}{suffix}"
 
 
-def check_reader_drawer(desktop, env):
+def check_reader_drawer(desktop, env, policy_notice):
     # The first and last enabled buttons change with paging and note editing.
     # Cross each boundary, including Shift+Tab from the reader's F6 destination.
+    identity = policy_notice.split(" source=", 1)[0]
+    policy_id, fingerprint = identity.removeprefix("evidence policy override: ").split(" sha256:")
+    require(len(fingerprint) == 64, "Expected a canonical SHA-256 policy fingerprint")
+    policy_label = f"证据策略：{policy_id} · SHA-256 {fingerprint}"
     commands = [
         "wait 1400", "click label:输入法律问题", f"type {QUESTION}",
-        "key enter", "wait 1500", "click label:展开检索详情", "wait 200",
-        "click label:收起检索详情", "wait 200", 'click "label:原文 1"', "wait 500",
+        "key enter", "wait 1500", "find role:label", 'find "label:原文 1"',
+        "click label:展开检索详情", "wait 200", "find role:label",
+        "click label:收起检索详情", "wait 200", "find role:label", 'find "label:原文 1"',
+        'click "label:原文 1"', "wait 500",
     ]
     steps = [
         ("key shift-tab", "label:关闭原文"),
@@ -59,8 +65,25 @@ def check_reader_drawer(desktop, env):
     for index, reply in enumerate(replies):
         require(reply.get("ok"), f"Reader command {index + 1} failed: {reply.get('error')}")
     snapshots = [reply["elements"] for reply in replies if "elements" in reply]
-    require(len(snapshots) == len(steps), "Missing compact reader snapshots")
-    for (_, selector), matches in zip(steps, snapshots):
+    require(len(snapshots) == 5 + len(steps), "Missing retrieval or compact reader snapshots")
+    hidden, before, detail, closed, after = snapshots[:5]
+
+    # GPUI's Label carries its accessible text as a value, not an ARIA label.
+    def texts(elements):
+        return [e.get("value") or e.get("label") or "" for e in elements]
+
+    collapsed, expanded, recollapsed = map(texts, (hidden, detail, closed))
+    require(policy_label not in collapsed and policy_label not in recollapsed,
+            "Routine policy diagnostic escaped collapsed details")
+    require(not any("evidence policy override:" in t or "evidence-policy.json" in t
+                    for t in collapsed + expanded + recollapsed),
+            "Policy file path leaked into chat")
+    require(expanded.count(policy_label) == 1,
+            "Expanded retrieval details must retain policy ID and SHA-256")
+    require(len(before) == 1 and len(after) == 1 and before[0]["bounds"] == after[0]["bounds"],
+            "Closing detail changed the citation geometry")
+    print("PASS: packaged policy metadata stays in retrieval details without its local file path")
+    for (_, selector), matches in zip(steps, snapshots[5:]):
         require(len(matches) == 1 and matches[0].get("focused"),
                 f"Expected compact reader focus at {selector}")
     log = Path(env["LAWKB_DESKTOP_STARTUP_LOG"]).read_text(encoding="utf-8")
@@ -73,6 +96,11 @@ def check_reader_drawer(desktop, env):
 def smoke(binaries, root, long_workspace=False):
     cli = stage(binaries, root / "cli", "cli")
     desktop = stage(binaries, root / "desktop", "desktop")
+    # Reproduce the ordinary package's policy resolution, rather than testing
+    # only the embedded development default. Preserve its CLI audit contract.
+    for product in (cli, desktop):
+        shutil.copyfile(ROOT / "config" / "evidence-policy.json",
+                        product.parent / "evidence-policy.json")
     env = {
         k: v for k, v in os.environ.items()
         if not k.upper().startswith(("LAWKB_", "GPUI_KIT_DRIVER", "ORT_"))
@@ -96,6 +124,10 @@ def smoke(binaries, root, long_workspace=False):
     result = json.loads(query)
     require(result["evidence_status"] == "sufficient" and len(result["hits"]) == 2,
             "Expected two candidates before changing the desktop limit")
+    policy_notices = [n for n in result["notices"] if n.startswith("evidence policy override: ")]
+    require(len(policy_notices) == 1 and " source=" in policy_notices[0]
+            and "evidence-policy.json" in policy_notices[0],
+            "CLI must retain its original policy source audit notice")
 
     # Use a distinct isolated profile for real UIA on the two existing synthetic
     # CLI candidates. The following driver scenario still imports its own library.
@@ -236,7 +268,8 @@ quit
     prefs = root / "preferences" / "desktop.preferences.json"
     saved = json.loads(prefs.read_bytes())
     require(saved == {"schema_version": 1, "workspace": str(workspace)}, "Unexpected workspace preference")
-    check_reader_drawer(desktop, dict(env, LAWKB_DESKTOP_STARTUP_LOG=str(root / "reader.log")))
+    check_reader_drawer(desktop, dict(env, LAWKB_DESKTOP_STARTUP_LOG=str(root / "reader.log")),
+                        policy_notices[0])
     restart_log = root / "restart.log"
     env["LAWKB_DESKTOP_STARTUP_LOG"] = str(restart_log)
     resume = f"""wait 1400

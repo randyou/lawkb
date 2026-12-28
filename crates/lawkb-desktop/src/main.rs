@@ -10,6 +10,8 @@ mod preferences;
 #[cfg(any(feature = "gpui-ui", test))]
 mod presenter;
 #[cfg(any(feature = "gpui-ui", test))]
+mod retrieval_notices;
+#[cfg(any(feature = "gpui-ui", test))]
 mod service;
 #[cfg(any(feature = "gpui-ui", test))]
 mod settings;

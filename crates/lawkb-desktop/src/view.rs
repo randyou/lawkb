@@ -3269,10 +3269,18 @@ impl Render for DesktopView {
                 results = results.child(Label::new(mode).text_sm());
             }
             for (index, notice) in outcome.notices.iter().enumerate() {
-                // Keep warnings and refusal reasons visible even when diagnostics are closed.
-                if expanded || !notice.starts_with("evidence sufficient:") {
+                let presentation = crate::retrieval_notices::present(notice);
+                if let Some(summary) = presentation.summary {
                     results = results.child(
-                        Label::new(notice.clone())
+                        Label::new(summary)
+                            .id(("retrieval-warning", index))
+                            .text_sm()
+                            .text_color(cx.theme().muted_foreground),
+                    );
+                }
+                if expanded {
+                    results = results.child(
+                        Label::new(presentation.detail.into_owned())
                             .id(("retrieval-notice", index))
                             .text_sm()
                             .text_color(cx.theme().muted_foreground),
