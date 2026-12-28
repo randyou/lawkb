@@ -1377,6 +1377,18 @@ impl DesktopView {
         self.settings_search_origin
             .get_or_insert_with(|| (category, self.settings_scroll[category as usize].offset()));
         self.settings_search_scroll = ScrollHandle::new();
+        if let Some(path) = self.settings_ui.error_path.as_deref()
+            && self.settings_ui.tuning.as_ref().is_some_and(|form| {
+                form.rows.iter().any(|row| {
+                    row.field.path == path
+                        && row.field.accessible_label == query.as_ref()
+                        && matches!(&row.editor, Editor::List { .. })
+                })
+            })
+        {
+            // The failed field is the sole filtered row; its JSON editor is last.
+            self.settings_search_scroll.scroll_to_bottom();
+        }
         let fields = self
             .settings_ui
             .tuning
@@ -1468,10 +1480,17 @@ impl DesktopView {
                                 self.settings_ui.category = category;
                                 self.settings_ui.sync_category(window, cx);
                             }
-                            self.settings_ui
-                                .search
-                                .update(cx, |input, cx| input.set_value("", window, cx));
                             if let Some(row) = form.rows.iter().find(|row| row.field.path == path) {
+                                // Keep the exact failed field visible instead of restoring a
+                                // previously scrolled, unfiltered category around the focus.
+                                self.settings_search_origin = None;
+                                let filter = row.field.accessible_label.clone();
+                                self.settings_ui.search.update(cx, |input, cx| {
+                                    input.set_value(filter, window, cx);
+                                });
+                                if matches!(&row.editor, Editor::List { .. }) {
+                                    self.settings_search_scroll.scroll_to_bottom();
+                                }
                                 match &row.editor {
                                     Editor::Scalar { input, .. } => {
                                         input.read(cx).focus_handle(cx).focus(window, cx)
