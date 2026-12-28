@@ -3982,27 +3982,77 @@ impl Render for DesktopView {
                     ),
             );
 
+        let viewport = window.viewport_size();
+        let layout = crate::visual::Layout::new(
+            f32::from(viewport.width),
+            f32::from(viewport.height),
+            self.settings_ui.ui.zoom_percent,
+        );
+        let compact = layout.settings_compact;
+        // Label defaults to the call site's identity. Repeated calls through
+        // these helpers must remain distinct in the accessibility tree.
+        let form_input = |input: &Entity<InputState>| {
+            Input::new(input).when(!compact, |field| {
+                gpui_kit::Styled::h(field, px(layout.px(42.)))
+            })
+        };
+        let caption = |text: &'static str| {
+            Label::new(text)
+                .id(text)
+                .text_size(px(layout.px(14.)))
+                .font_weight(FontWeight::SEMIBOLD)
+        };
+        let hint = |text: &'static str| {
+            Label::new(text)
+                .id(text)
+                .text_size(px(layout.px(13.12)))
+                .text_color(cx.theme().muted_foreground)
+        };
+        let field = |label: &'static str, input: &Entity<InputState>, id: &'static str| {
+            div()
+                .flex()
+                .flex_col()
+                .min_w_0()
+                .gap(px(layout.px(7.)))
+                .child(caption(label))
+                .child(
+                    form_input(input)
+                        .id(id)
+                        .accessibility_id(id)
+                        .aria_label(label),
+                )
+        };
+        let pair = || {
+            div()
+                .flex()
+                .gap(px(layout.px(12.)))
+                .when(compact, |row| row.flex_col())
+        };
+        let stack = |row: gpui_kit::Div| {
+            row.flex_1()
+                .min_w_0()
+                .when(compact, |el| el.flex_none().w_full())
+        };
         let backup_panel = div()
             .flex()
             .flex_col()
             .gap_2()
-            .p_3()
-            .rounded_md()
-            .border_1()
-            .border_color(cx.theme().border)
-            .child(Label::new("备份与恢复").font_weight(FontWeight::SEMIBOLD))
-            .child(Label::new(
-                "备份保存权威数据库及资料对象；恢复始终创建新工作区并重建派生索引。",
+            .pt(px(layout.px(20.)))
+            .child(caption("备份与恢复"))
+            .child(hint(
+                "备份保存权威数据库及资料对象，恢复始终创建新工作区并重建派生索引。",
             ))
+            .child(caption("备份父目录"))
             .child(
                 div()
                     .flex()
                     .flex_row()
+                    .when(compact, |row| row.flex_col())
                     .items_center()
                     .gap_2()
                     .child(
-                        div().flex_1().child(
-                            Input::new(&self.backup_parent_input)
+                        stack(div()).child(
+                            form_input(&self.backup_parent_input)
                                 .id("backup-parent-input")
                                 .accessibility_id("backup-parent-input")
                                 .aria_label("备份父目录"),
@@ -4021,15 +4071,17 @@ impl Render for DesktopView {
                             .on_click(cx.listener(|view, _, _, cx| view.create_backup(cx))),
                     ),
             )
+            .child(caption("待恢复备份目录"))
             .child(
                 div()
                     .flex()
                     .flex_row()
+                    .when(compact, |row| row.flex_col())
                     .items_center()
                     .gap_2()
                     .child(
-                        div().flex_1().child(
-                            Input::new(&self.restore_source_input)
+                        stack(div()).child(
+                            form_input(&self.restore_source_input)
                                 .id("restore-source-input")
                                 .accessibility_id("restore-source-input")
                                 .aria_label("待恢复备份目录"),
@@ -4043,15 +4095,17 @@ impl Render for DesktopView {
                             })),
                     ),
             )
+            .child(caption("恢复目标父目录"))
             .child(
                 div()
                     .flex()
                     .flex_row()
+                    .when(compact, |row| row.flex_col())
                     .items_center()
                     .gap_2()
                     .child(
-                        div().flex_1().child(
-                            Input::new(&self.restore_parent_input)
+                        stack(div()).child(
+                            form_input(&self.restore_parent_input)
                                 .id("restore-parent-input")
                                 .accessibility_id("restore-parent-input")
                                 .aria_label("恢复目标父目录"),
@@ -4198,31 +4252,17 @@ impl Render for DesktopView {
                 ))
         };
 
-        let ask_panel = div()
-            .flex()
-            .flex_col()
-            .gap_2()
-            .p_3()
-            .rounded_md()
-            .border_1()
-            .border_color(cx.theme().border)
-            .child(
-                Label::new("外部模型生成（可选）")
-                    .font_weight(FontWeight::SEMIBOLD),
-            )
-            .child(Label::new(
-                "未明确同意时禁止外发生成。授权后，问题、选中的本地证据、协议提示词和模型参数将发送至下方服务地址。API 密钥从指定环境变量读取，绝不会存入此工作区。",
-            ))
-            .child(
-                div()
-                    .flex()
-                    .flex_row()
-                    .gap_2()
-                    .child(div().flex_1().child(Input::new(&self.endpoint_input).aria_label("模型服务地址")))
-                    .child(div().flex_1().child(Input::new(&self.model_input).aria_label("模型 ID")))
-                    .child(div().flex_1().child(Input::new(&self.api_key_env_input).aria_label("API 密钥环境变量名"))),
-            )
-            .child(Label::new("模型服务配置在此页。返回对话后先完成本地检索，再预览并逐次确认外发。"));
+        let ask_panel = div().flex().flex_col().gap(px(layout.px(if compact {12.} else {15.})))
+            .border_t_1().border_color(cx.theme().border).pt(px(layout.px(20.)))
+            .child(caption("外部模型生成（可选）"))
+            .child(hint("配置服务后仍需在对话中逐次核对发送内容。"))
+            .child(field("模型服务地址", &self.endpoint_input, "model-endpoint"))
+            .child(pair()
+                .child(stack(field("模型 ID", &self.model_input, "generation-model")))
+                .child(stack(field("API 密钥环境变量名", &self.api_key_env_input, "model-key-env"))))
+            .child(div().mt(px(layout.px(if compact {8.} else {20.}))).p(px(layout.px(16.))).rounded(px(layout.px(10.)))
+                .bg(cx.theme().accent).text_color(cx.theme().accent_foreground)
+                .child(Label::new("未明确同意时禁止外发生成。授权后，问题、选中的本地证据、协议提示词和模型参数将发送至上述服务地址。API 密钥从指定环境变量读取，绝不会存入此工作区。").text_size(px(layout.px(14.)))));
         let preview_panel = div()
             .flex()
             .flex_col()
@@ -4417,12 +4457,6 @@ impl Render for DesktopView {
             cx.theme().muted_foreground
         };
 
-        let viewport = window.viewport_size();
-        let layout = crate::visual::Layout::new(
-            f32::from(viewport.width),
-            f32::from(viewport.height),
-            self.settings_ui.ui.zoom_percent,
-        );
         let page_id = if self.settings_open {
             if layout.settings_scroll_page {
                 "settings-scroll"
@@ -4556,12 +4590,15 @@ impl Render for DesktopView {
             .when(self.settings_open, |el| el.child(header));
 
         if self.settings_open {
-            let compact = layout.settings_compact;
             let workspace = div()
                 .flex()
                 .flex_col()
                 .gap_3()
-                .child(Label::new("工作区与资料").font_weight(FontWeight::SEMIBOLD))
+                .pt(px(layout.px(if compact { 0. } else { 32. })))
+                .child(caption("工作区目录"))
+                .when(!compact, |el| {
+                    el.child(hint("打开成功后记住位置。下次启动时自动尝试打开。"))
+                })
                 .child(
                     div()
                         .flex()
@@ -4575,7 +4612,7 @@ impl Render for DesktopView {
                                 .min_w_0()
                                 .when(compact, |el| el.flex_none().w_full())
                                 .child(
-                                    Input::new(&self.workspace_input)
+                                    form_input(&self.workspace_input)
                                         .id("workspace-input")
                                         .accessibility_id("workspace-input")
                                         .aria_label("工作区目录"),
@@ -4598,6 +4635,29 @@ impl Render for DesktopView {
                                 )),
                         ),
                 )
+                .when(!compact, |el| {
+                    el.child(
+                        div()
+                            .pb(px(layout.px(34.)))
+                            .border_b_1()
+                            .border_color(cx.theme().border)
+                            .child(hint(if self.workspace_path.is_some() {
+                                "当前工作区已打开"
+                            } else {
+                                "尚未打开工作区"
+                            })),
+                    )
+                })
+                .child(
+                    div()
+                        .when(!compact, |el| el.pt(px(layout.px(9.))))
+                        .child(caption("导入文件")),
+                )
+                .when(!compact, |el| {
+                    el.child(hint(
+                        "支持本地 Markdown 和文本文件。索引完成后可在对话中检索。",
+                    ))
+                })
                 .child(
                     div()
                         .flex()
@@ -4611,7 +4671,7 @@ impl Render for DesktopView {
                                 .min_w_0()
                                 .when(compact, |el| el.flex_none().w_full())
                                 .child(
-                                    Input::new(&self.import_input)
+                                    form_input(&self.import_input)
                                         .id("import-input")
                                         .accessibility_id("import-input")
                                         .aria_label("导入文件"),
@@ -4645,58 +4705,65 @@ impl Render for DesktopView {
                         .flex()
                         .flex_col()
                         .gap_1()
-                        .child(Label::new("元数据筛选（可选）").font_weight(FontWeight::SEMIBOLD))
+                        .border_t_1()
+                        .border_color(cx.theme().border)
+                        .pt(px(layout.px(if compact { 12. } else { 26. })))
+                        .gap(px(layout.px(10.)))
+                        .child(caption("元数据筛选（可选）"))
                         .child(
                             div()
-                                .flex()
-                                .flex_row()
-                                .when(compact, |el| el.flex_col())
-                                .gap_2()
-                                .child(
-                                    div().flex_1().child(
-                                        Input::new(&self.jurisdiction_input)
-                                            .accessibility_id("filter-jurisdiction")
-                                            .aria_label("法域"),
-                                    ),
-                                )
-                                .child(
-                                    div().flex_1().child(
-                                        Input::new(&self.source_id_input)
-                                            .accessibility_id("filter-source")
-                                            .aria_label("来源"),
-                                    ),
-                                )
-                                .child(
-                                    div().flex_1().child(
-                                        Input::new(&self.include_tags_input)
-                                            .accessibility_id("filter-include-tags")
-                                            .aria_label("包含标签"),
-                                    ),
-                                )
-                                .child(
-                                    div().flex_1().child(
-                                        Input::new(&self.exclude_tags_input)
-                                            .accessibility_id("filter-exclude-tags")
-                                            .aria_label("排除标签"),
-                                    ),
-                                )
-                                .child(Button::new("clear-filters").label("清除筛选").on_click(
-                                    cx.listener(|view, _, window, cx| {
-                                        view.clear_search_filters(window, cx);
-                                    }),
-                                )),
+                                .when(!compact, |el| el.pb(px(layout.px(22.))))
+                                .child(hint("所有已填写条件同时生效。留空表示不限制。")),
+                        )
+                        .child(
+                            pair()
+                                .child(stack(field(
+                                    "法域",
+                                    &self.jurisdiction_input,
+                                    "filter-jurisdiction",
+                                )))
+                                .child(stack(field(
+                                    "来源",
+                                    &self.source_id_input,
+                                    "filter-source",
+                                ))),
+                        )
+                        .child(
+                            pair()
+                                .child(stack(field(
+                                    "包含标签",
+                                    &self.include_tags_input,
+                                    "filter-include-tags",
+                                )))
+                                .child(stack(field(
+                                    "排除标签",
+                                    &self.exclude_tags_input,
+                                    "filter-exclude-tags",
+                                ))),
+                        )
+                        .child(
+                            div().flex().child(
+                                Button::new("clear-filters")
+                                    .ghost()
+                                    .label("清除筛选")
+                                    .on_click(cx.listener(|view, _, window, cx| {
+                                        view.clear_search_filters(window, cx)
+                                    })),
+                            ),
                         ),
                 )
                 .when(self.presenter.selected_block.is_some(), |el| {
                     el.child(Label::new("当前引用笔记")).child(note_panel)
                 });
-            let models=div().flex().flex_col().gap_3().child(Label::new("模型与生成"))
+            let models = div().flex().flex_col().gap_3()
+                .pt(px(layout.px(if compact { 0. } else { 32. })))
+                .child(caption("本地嵌入模型"))
             .child(
                 div()
                     .flex()
                     .flex_col()
-                    .gap_1()
-                    .child(Label::new(
+                    .gap(px(layout.px(if compact {4.} else {13.})))
+                    .child(hint(
                         "嵌入模型包（可选本地目录）。留空则使用默认模型包或 LAWKB_EMBEDDING_PACK 指定目录。",
                     ))
                     .child(
@@ -4712,7 +4779,7 @@ impl Render for DesktopView {
                                     .min_w_0()
                                     .when(compact, |el| el.flex_none().w_full())
                                     .child(
-                                        Input::new(&self.embedding_pack_input)
+                                        form_input(&self.embedding_pack_input)
                                             .id("embedding-pack-input")
                                             .accessibility_id("embedding-pack-input")
                                             .aria_label("本地嵌入模型包目录"),
@@ -4729,21 +4796,21 @@ impl Render for DesktopView {
                     .child(Label::new(embedding_summary).text_color(embedding_color)),
             )
 
-                .child(Button::new("apply-local-model").label("应用本地模型到当前工作区").disabled(self.workspace_path.is_none()).on_click(cx.listener(|view,_,_,cx|view.apply_local_model(cx))))
+                .child(div().flex().pb(px(layout.px(15.))).child(Button::new("apply-local-model").label("应用本地模型到当前工作区").disabled(self.workspace_path.is_none()).on_click(cx.listener(|view,_,_,cx|view.apply_local_model(cx)))))
                 .child(ask_panel);
             let index = div()
                 .flex()
                 .flex_col()
                 .gap_3()
-                .child(Label::new("索引与备份"))
+                .pt(px(layout.px(if compact { 0. } else { 32. })))
+                .child(maintenance_panel)
                 .child(
                     Button::new("rebuild-index-settings")
                         .label("重建索引")
                         .disabled(self.workspace_path.is_none())
                         .on_click(cx.listener(|view, _, _, cx| view.rebuild_index(cx))),
                 )
-                .child(backup_panel)
-                .child(maintenance_panel);
+                .child(backup_panel);
             let selected = self.settings_ui.category;
             let content = match selected {
                 Category::Appearance => self.appearance_panel(layout, cx).into_any_element(),

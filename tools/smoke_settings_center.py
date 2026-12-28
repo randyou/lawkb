@@ -72,10 +72,11 @@ quit
     def label_text(elements):
         return "\n".join(str(e.get("value") or e.get("label") or "") for e in elements)
     workspace_text, model_text, index_text = map(label_text, (workspace, models, index))
-    require("元数据筛选（可选）" in workspace_text
+    require(all(label in workspace_text for label in ("工作区目录", "导入文件", "元数据筛选（可选）", "包含标签", "排除标签"))
             and any(e.get("label") == "清除筛选" for e in clear_filters),
             "Workspace metadata controls are not localized")
-    require("嵌入模型包（可选本地目录）" in model_text
+    require(all(label in model_text for label in ("本地嵌入模型", "模型服务地址", "模型 ID", "API 密钥环境变量名"))
+            and "嵌入模型包（可选本地目录）" in model_text
             and "LAWKB_EMBEDDING_PACK" in model_text
             and "打开工作区以加载嵌入模型。" in model_text
             and "未明确同意时禁止外发生成" in model_text

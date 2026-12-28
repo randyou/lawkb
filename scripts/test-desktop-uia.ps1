@@ -165,7 +165,7 @@ function Invoke-LawKbCategory([string]$Name) {
 }
 
 $settings = Wait-LawKbPage '设置' '输入法律问题' '工作区目录'
-Assert-LawKbPlaceholder '输入法律问题' '例如：劳动合同解除后经济补偿如何计算'
+Assert-LawKbPlaceholder '输入法律问题' '继续追问，或提出新的法律问题…'
 Assert-LawKbPlaceholder '查找会话' '搜索对话'
 $settings.GetCurrentPattern($invoke).Invoke()
 $null = Wait-LawKbPage '返回对话' '工作区目录' '输入法律问题'
