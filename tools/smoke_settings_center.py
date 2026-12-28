@@ -90,6 +90,8 @@ quit
 
     from smoke_lexicon_editor import check_lexicon_editor
     check_lexicon_editor(exe, env, root)
+    from smoke_config_differences import check_config_differences
+    check_config_differences(exe, env, root)
 
     # The approved compact toolbar expands search to fill the normal narrow
     # row. The short or highly zoomed layout uses equal columns instead.

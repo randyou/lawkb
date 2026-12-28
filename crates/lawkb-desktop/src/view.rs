@@ -71,6 +71,7 @@ pub struct DesktopView {
     settings_scroll: [ScrollHandle; CATEGORIES.len()],
     settings_search_scroll: ScrollHandle,
     expanded_lists: std::collections::BTreeSet<String>,
+    config_json_open: bool,
     settings_search_origin: Option<(Category, gpui_kit::Point<gpui_kit::Pixels>)>,
     workspace_input: Entity<InputState>,
     embedding_pack_input: Entity<InputState>,
@@ -460,6 +461,7 @@ impl DesktopView {
             settings_scroll: std::array::from_fn(|_| ScrollHandle::new()),
             settings_search_scroll: ScrollHandle::new(),
             expanded_lists: Default::default(),
+            config_json_open: false,
             settings_search_origin: None,
             workspace_input,
             embedding_pack_input,
@@ -3308,33 +3310,258 @@ impl DesktopView {
         cx.notify();
     }
 
-    fn configuration_panel(&self, cx: &Context<Self>) -> impl IntoElement + use<> {
-        let mut panel=div().flex().flex_col().gap_2()
-            .child(Label::new("调优配置 · 预设、差异与来源").font_weight(FontWeight::SEMIBOLD))
-            .child(Label::new("自定义参数未获得默认基线评测保证。显式策略锁定证据组。还原仅影响调优，不影响工作区、历史、笔记和界面设置。"))
-            .child(Input::new(&self.settings_ui.transfer_path).id("tuning-transfer-path").accessibility_id("tuning-transfer-path").aria_label("调优差异 JSON 路径"))
-            .child(div().flex().flex_wrap().gap_2()
-                .child(Button::new("preview-import-tuning").label("预览导入").on_click(cx.listener(|view,_,window,cx|view.import_tuning(window,cx))))
-                .child(Button::new("export-tuning").label("导出差异（不覆盖）").on_click(cx.listener(|view,_,_,cx|view.export_tuning(cx))))
-                .child(Button::new("reveal-tuning-dir").label("定位配置目录").on_click(cx.listener(|view,_,_,cx|{if let Some(dir)=&view.settings_ui.directory{if let Err(error)=fs::create_dir_all(dir){view.settings_ui.notice=Some(error.to_string());}else{cx.reveal_path(dir);}}cx.notify();}))));
+    fn configuration_panel(
+        &self,
+        layout: crate::visual::Layout,
+        cx: &Context<Self>,
+    ) -> impl IntoElement + use<> {
+        let heading = |id: &'static str, text: &'static str| {
+            Label::new(text)
+                .id(id)
+                .font_weight(FontWeight::SEMIBOLD)
+                .text_size(px(layout.px(16.)))
+        };
+        let hint = |id: &'static str, text: String| {
+            Label::new(text)
+                .id(id)
+                .text_color(cx.theme().muted_foreground)
+                .text_size(px(layout.px(13.)))
+        };
+        let mut panel = div()
+            .flex()
+            .flex_col()
+            .gap(px(layout.px(12.)))
+            .pt(px(layout.px(if layout.field_stacked { 24. } else { 36. })))
+            .child(heading("config-file-heading", "调优配置文件"))
+            .child(hint(
+                "config-file-help",
+                "程序预设与用户差异分开保存。导出只读取调优差异，不读取凭据、笔记或工作区资料。"
+                    .into(),
+            ))
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap_2()
+                    .w_full()
+                    .when(layout.field_stacked, |el| el.flex_col().items_start())
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .when(layout.field_stacked, |el| el.flex_none().w_full())
+                            .child(
+                                gpui_kit::Styled::h(
+                                    Input::new(&self.settings_ui.transfer_path),
+                                    px(layout.px(42.)),
+                                )
+                                .id("tuning-transfer-path")
+                                .accessibility_id("tuning-transfer-path")
+                                .aria_label("调优差异 JSON 路径"),
+                            ),
+                    )
+                    .child(
+                        div()
+                            .flex()
+                            .flex_wrap()
+                            .gap_2()
+                            .child(
+                                Button::new("preview-import-tuning")
+                                    .label("预览导入")
+                                    .on_click(cx.listener(|view, _, window, cx| {
+                                        view.import_tuning(window, cx)
+                                    })),
+                            )
+                            .child(
+                                Button::new("export-tuning")
+                                    .label("导出差异")
+                                    .accessibility_label("导出差异（不覆盖）")
+                                    .on_click(cx.listener(|view, _, _, cx| view.export_tuning(cx))),
+                            ),
+                    ),
+            )
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .flex_wrap()
+                    .gap_2()
+                    .child(
+                        Button::new("reveal-tuning-dir")
+                            .ghost()
+                            .label("定位配置目录")
+                            .on_click(cx.listener(|view, _, _, cx| {
+                                if let Some(dir) = &view.settings_ui.directory {
+                                    if let Err(error) = fs::create_dir_all(dir) {
+                                        view.settings_ui.notice = Some(error.to_string());
+                                    } else {
+                                        cx.reveal_path(dir);
+                                    }
+                                }
+                                cx.notify();
+                            })),
+                    )
+                    .child(hint("config-export-help", "导出不会覆盖已有文件。".into())),
+            );
         if let Some(form) = &self.settings_ui.tuning {
-            panel = panel.child(Label::new(format!(
-                "基准策略：{} · {}",
-                form.file.preset().defaults().evidence.id,
-                if form.file.preset().evidence_locked() {
-                    "显式策略（锁定）"
-                } else {
-                    "普通桌面预设"
+            panel = panel
+                .child(
+                    div()
+                        .pt(px(layout.px(18.)))
+                        .border_t_1()
+                        .border_color(cx.theme().border)
+                        .child(heading("config-saved-heading", "已保存的用户差异")),
+                )
+                .child(hint(
+                    "config-base",
+                    format!(
+                        "基准策略：{} · {}",
+                        form.file.preset().defaults().evidence.id,
+                        if form.file.preset().evidence_locked() {
+                            "显式策略（锁定）"
+                        } else {
+                            "普通桌面预设"
+                        }
+                    ),
+                ));
+            let mut saved_rows = 0u32;
+            let mut pending = Vec::new();
+            for (index, row) in form.rows.iter().enumerate() {
+                let preset = settings::display_value(row.field.kind, &row.field.preset);
+                let Some(saved) = form.saved.get(&row.field.path) else {
+                    continue;
+                };
+                let value = row.value(cx);
+                let change_row = |tag: &'static str, from: &str, to: &str| {
+                    div()
+                        .flex()
+                        .flex_wrap()
+                        .items_center()
+                        .justify_between()
+                        .gap_2()
+                        .py(px(layout.px(10.)))
+                        .border_b_1()
+                        .border_color(cx.theme().border)
+                        .child(
+                            div()
+                                .flex_1()
+                                .min_w_0()
+                                .flex()
+                                .flex_col()
+                                .gap_1()
+                                .child(
+                                    Label::new(if row.field.path.contains("/model_thresholds/") {
+                                        "语义相似度阈值".to_owned()
+                                    } else {
+                                        row.field
+                                            .accessible_label
+                                            .split_once(" · ")
+                                            .map_or(row.field.accessible_label.as_str(), |(_, n)| n)
+                                            .to_owned()
+                                    })
+                                    .id(format!("config-{tag}-field-{index}"))
+                                    .font_weight(FontWeight::SEMIBOLD),
+                                )
+                                .child(
+                                    Label::new(row.field.path.clone())
+                                        .id(format!("config-{tag}-path-{index}"))
+                                        .text_size(px(layout.px(13.)))
+                                        .text_color(cx.theme().muted_foreground),
+                                ),
+                        )
+                        .child(
+                            Label::new(format!(
+                                "{} → {}",
+                                settings::short_tuning_value(from),
+                                settings::short_tuning_value(to)
+                            ))
+                            .id(format!("config-{tag}-change-{index}"))
+                            .text_color(cx.theme().accent_foreground),
+                        )
+                };
+                if *saved != preset {
+                    saved_rows += 1;
+                    panel = panel.child(change_row("saved", &preset, saved));
                 }
-            )));
-            match form.delta(cx) {
-                Ok(delta) => panel = panel.child(div().whitespace_normal().child(delta)),
-                Err(error) => {
-                    panel = panel.child(Label::new(error.message).text_color(cx.theme().danger))
+                if value != *saved {
+                    pending.push(change_row("draft", saved, &value));
                 }
             }
+            if saved_rows == 0 {
+                panel = panel.child(hint(
+                    "config-empty",
+                    "未保存自定义差异，当前使用程序预设。".into(),
+                ));
+            }
+            if !pending.is_empty() {
+                panel = panel
+                    .child(heading("config-draft-heading", "待保存的差异"))
+                    .child(hint(
+                        "config-draft-help",
+                        "此处仅为当前草稿。预览导入不会保存，保存前仍会校验。".into(),
+                    ))
+                    .children(pending);
+            }
+            let raw = form.delta(cx);
+            let expanded = self.config_json_open;
+            panel = panel.child(
+                div().flex().child(
+                    Button::new("toggle-tuning-json")
+                        .ghost()
+                        .label(if expanded {
+                            "收起调优差异 JSON"
+                        } else {
+                            "查看调优差异 JSON"
+                        })
+                        .on_click(cx.listener(|view, _, _, cx| {
+                            view.config_json_open = !view.config_json_open;
+                            cx.notify();
+                        })),
+                ),
+            );
+            if expanded {
+                match settings::build_delta(form.file.preset(), &form.saved) {
+                    Ok(saved_json) => {
+                        panel = panel
+                            .child(heading("config-json-saved-title", "已保存的差异 JSON"))
+                            .child(
+                                div()
+                                    .whitespace_normal()
+                                    .child(Label::new(saved_json).id("config-json-saved")),
+                            );
+                    }
+                    Err(error) => {
+                        panel = panel.child(
+                            Label::new(error.message)
+                                .id("config-saved-error")
+                                .text_color(cx.theme().danger),
+                        );
+                    }
+                }
+            }
+            match raw {
+                Ok(delta) if expanded && form.dirty(cx) => {
+                    panel = panel
+                        .child(heading("config-json-draft-title", "待保存的差异 JSON"))
+                        .child(
+                            div()
+                                .whitespace_normal()
+                                .child(Label::new(delta).id("config-json-text")),
+                        );
+                }
+                Err(error) => {
+                    panel = panel.child(
+                        Label::new(error.message)
+                            .id("config-error")
+                            .text_color(cx.theme().danger),
+                    )
+                }
+                _ => {}
+            }
         }
-        panel
+        panel.child(div().flex().items_center().gap_3().p_4().rounded_lg().bg(cx.theme().accent)
+            .child(crate::visual::icon("info").size(px(layout.px(19.))))
+            .child(div().flex_1().min_w_0().flex().flex_col().gap_1().child(heading("config-warning-heading","自定义参数可能改变检索结果")).child(Label::new("自定义参数未获得默认基线评测保证。显式策略锁定证据组。还原仅影响调优，不影响工作区、历史、笔记和界面设置。").id("config-safety"))))
     }
 
     fn import_tuning(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -4903,7 +5130,7 @@ impl Render for DesktopView {
                 Category::Workspace => workspace.into_any_element(),
                 Category::Models => models.into_any_element(),
                 Category::Index => index.into_any_element(),
-                Category::Tuning => self.configuration_panel(cx).into_any_element(),
+                Category::Tuning => self.configuration_panel(layout, cx).into_any_element(),
                 Category::Search => div()
                     .flex()
                     .flex_col()

@@ -343,9 +343,31 @@ pub fn values_from(fields: &[Field], settings: &Settings) -> BTreeMap<String, St
         .collect()
 }
 
+/// Compact value for a comparison row, preserving the full JSON in the detail view.
+pub fn short_tuning_value(value: &str) -> String {
+    if let Ok(serde_json::Value::Array(items)) = serde_json::from_str(value) {
+        return format!("{} 项", items.len());
+    }
+    let mut chars = value.chars();
+    let head: String = chars.by_ref().take(36).collect();
+    if chars.next().is_some() {
+        format!("{head}…")
+    } else {
+        head
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn compact_values_count_arrays_and_preserve_unicode_boundaries() {
+        assert_eq!(short_tuning_value("0.625"), "0.625");
+        assert_eq!(short_tuning_value("[\"甲\", \"乙\"]"), "2 项");
+        let source = "法".repeat(42);
+        assert_eq!(short_tuning_value(&source), format!("{}…", "法".repeat(36)));
+    }
+
     #[test]
     fn all_45_fields_are_navigable_by_category_and_key() {
         let preset = Preset::load(None).unwrap();
