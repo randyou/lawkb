@@ -118,6 +118,7 @@ struct ChatUi {
     query_input: Entity<TextareaState>,
     note_input: Entity<InputState>,
     reader_scroll: ScrollHandle,
+    retrieval_details: bool,
     reader_transition: ReaderTransition,
     reader_visible: bool,
     notes_open: bool,
@@ -173,6 +174,7 @@ impl ChatUi {
             result_focus: Vec::new(),
             chat_scroll: ScrollHandle::new(),
             reader_scroll: ScrollHandle::new(),
+            retrieval_details: false,
             reader_transition: ReaderTransition::default(),
             reader_visible: false,
             notes_open: false,
@@ -421,13 +423,22 @@ impl DesktopView {
                 } else if outcome.evidence_status == lawkb_app::EvidenceStatus::Insufficient {
                     "证据不足，已阻止生成".to_owned()
                 } else {
-                    let labels = outcome
-                        .hits
-                        .iter()
-                        .map(|hit| hit.title.as_str())
-                        .collect::<Vec<_>>()
-                        .join("；");
-                    format!("本地证据 {} 条：{labels}", outcome.hits.len())
+                    let mut titles = Vec::new();
+                    for hit in &outcome.hits {
+                        let title = hit.document_title.trim();
+                        if !title.is_empty() && !titles.contains(&title) {
+                            titles.push(title);
+                        }
+                    }
+                    let sources = if titles.is_empty() {
+                        String::new()
+                    } else {
+                        format!("（{}）", titles.join("、"))
+                    };
+                    format!(
+                        "找到 {} 条本地证据{sources}，请核对原文及适用版本。",
+                        outcome.hits.len()
+                    )
                 }),
                 WorkerEvent::Answer {
                     event: lawkb_app::AnswerEvent::Completed(outcome),
@@ -1780,6 +1791,7 @@ impl DesktopView {
         self.presenter.answer_outcome = None;
         self.chat_ui.answer_focus.clear();
         self.chat_ui.reader_visible = false;
+        self.chat_ui.retrieval_details = false;
         let retrieval_query = self.chats.contextual_question(&query);
         self.chat_ui.last_raw_query = query.clone();
         let scope = search_request(retrieval_query, filters, self.current_limit());
@@ -1907,7 +1919,7 @@ impl DesktopView {
         cx: &mut Context<Self>,
     ) {
         self.send(
-            "Loading authoritative text...",
+            "正在读取原文…",
             Command::Show {
                 block_id,
                 expected_version,
@@ -2837,29 +2849,89 @@ fn validate_picked_path(picker: PathPicker, path: &Path) -> Result<(), String> {
     Ok(())
 }
 
+fn authority_label(status: lawkb_app::AuthorityStatus) -> &'static str {
+    use lawkb_app::AuthorityStatus::*;
+    match status {
+        Effective => "资料标记为有效",
+        NotYetEffective => "资料标记为尚未生效",
+        RepealedOrAmended => "资料标记为已废止或修订",
+        Unknown => "效力未知",
+        Conflicting => "效力冲突",
+    }
+}
+
+fn multiple_versions<T: PartialEq>(mut versions: impl Iterator<Item = T>) -> bool {
+    versions
+        .next()
+        .is_some_and(|first| versions.any(|version| version != first))
+}
+
 impl Render for DesktopView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let mut results = div().flex().flex_col().gap_2();
         if let Some(outcome) = &self.presenter.search {
-            let mut summary = format!(
-                "{} · pending index {}{}",
-                match outcome.mode {
-                    lawkb_app::RetrievalMode::Hybrid => "hybrid",
-                    lawkb_app::RetrievalMode::LexicalOnly => "lexical-only",
-                    lawkb_app::RetrievalMode::ExactOnly => "exact",
-                },
-                outcome.pending_index,
-                if self.presenter.review_notes.is_empty() {
-                    String::new()
-                } else {
-                    format!(" · {} notes need review", self.presenter.review_notes.len())
-                }
+            let expanded = self.chat_ui.retrieval_details;
+            let heading = if outcome.hits.is_empty()
+                || outcome.evidence_status == lawkb_app::EvidenceStatus::Insufficient
+            {
+                "检索结果".to_owned()
+            } else {
+                format!("引用依据 · {}", outcome.hits.len())
+            };
+            results = results.child(
+                div()
+                    .flex()
+                    .flex_wrap()
+                    .items_center()
+                    .gap_2()
+                    .text_color(cx.theme().muted_foreground)
+                    .child(crate::visual::icon("book"))
+                    .child(
+                        Label::new(heading)
+                            .text_sm()
+                            .font_weight(FontWeight::SEMIBOLD),
+                    )
+                    .child(
+                        Button::new("retrieval-details")
+                            .ghost()
+                            .label(if expanded {
+                                "收起检索详情"
+                            } else {
+                                "展开检索详情"
+                            })
+                            .on_click(cx.listener(|view, _, _, cx| {
+                                view.chat_ui.retrieval_details = !view.chat_ui.retrieval_details;
+                                cx.notify();
+                            })),
+                    ),
             );
-            for notice in &outcome.notices {
-                summary.push_str(" · ");
-                summary.push_str(notice);
+            if outcome.pending_index > 0 {
+                results = results.child(Label::new(format!("待索引 · {}", outcome.pending_index)));
             }
-            results = results.child(Label::new(summary).text_color(cx.theme().muted_foreground));
+            if !self.presenter.review_notes.is_empty() {
+                results = results.child(Label::new(format!(
+                    "待复核笔记 · {}",
+                    self.presenter.review_notes.len()
+                )));
+            }
+            if expanded {
+                let mode = match outcome.mode {
+                    lawkb_app::RetrievalMode::Hybrid => "混合检索",
+                    lawkb_app::RetrievalMode::LexicalOnly => "仅词法检索",
+                    lawkb_app::RetrievalMode::ExactOnly => "仅精确检索",
+                };
+                results = results.child(Label::new(mode).text_sm());
+            }
+            for notice in &outcome.notices {
+                // Keep warnings and refusal reasons visible even when diagnostics are closed.
+                if expanded || !notice.starts_with("evidence sufficient:") {
+                    results = results.child(
+                        Label::new(notice.clone())
+                            .text_sm()
+                            .text_color(cx.theme().muted_foreground),
+                    );
+                }
+            }
             if outcome.hits.is_empty() {
                 results = results.child(Label::new(
                     "没有命中任何本地资料。可调整问题或导入文件后重试。",
@@ -2888,7 +2960,17 @@ impl Render for DesktopView {
                         ),
                 );
             } else {
+                let show_versions =
+                    expanded || multiple_versions(outcome.hits.iter().map(|hit| hit.version_id));
                 for (index, hit) in outcome.hits.iter().enumerate() {
+                    let excerpt = hit.excerpt.replace('\n', " ");
+                    let duplicate = hit.title.split_whitespace().eq(excerpt.split_whitespace());
+                    let title = if duplicate && !hit.document_title.trim().is_empty() {
+                        &hit.document_title
+                    } else {
+                        &hit.title
+                    };
+                    let authority = authority_label(hit.authority_status);
                     let block_id = hit.block_id;
                     let version_id = hit.version_id;
                     let citation = self.chat_ui.result_focus[index].clone();
@@ -2924,21 +3006,27 @@ impl Render for DesktopView {
                                     .min_w_0()
                                     .flex_1()
                                     .child(
-                                        Label::new(hit.title.clone())
+                                        Label::new(title.clone())
                                             .id(("result-title", index))
                                             .font_weight(FontWeight::SEMIBOLD),
                                     )
-                                    .child(
-                                        Label::new(hit.excerpt.replace('\n', " "))
-                                            .id(("result-excerpt", index)),
+                                    .when(
+                                        !title.split_whitespace().eq(excerpt.split_whitespace()),
+                                        |el| {
+                                            el.child(
+                                                Label::new(excerpt).id(("result-excerpt", index)),
+                                            )
+                                        },
                                     )
                                     .child(
-                                        Label::new(format!(
-                                            "来源 {} · 版本 {} · {} · 节选",
-                                            hit.source_id,
-                                            hit.version_id,
-                                            hit.authority_status.as_str()
-                                        ))
+                                        Label::new(if show_versions {
+                                            format!(
+                                                "来源 {} · 版本 {} · {authority} · 节选",
+                                                hit.source_id, hit.version_id
+                                            )
+                                        } else {
+                                            format!("来源 {} · {authority} · 节选", hit.source_id)
+                                        })
                                         .text_sm()
                                         .text_color(cx.theme().muted_foreground),
                                     ),
@@ -2968,13 +3056,21 @@ impl Render for DesktopView {
                 },
                 |block| {
                     let scale = f32::from(self.settings_ui.ui.zoom_percent) / 100.;
-                    let title = if block.document_title.is_empty() {
-                        block.title.clone()
+                    let title = if block.document_title.trim().is_empty() {
+                        "本地文档".to_owned()
                     } else {
                         block.document_title.clone()
                     };
-                    let time_and_source =
-                        format!("{} · {}", block.source_id, block.authority_status.as_str());
+                    let heading = if block.title.trim().is_empty()
+                        || block
+                            .title
+                            .split_whitespace()
+                            .eq(block.text.split_whitespace())
+                    {
+                        "原文".to_owned()
+                    } else {
+                        block.title.clone()
+                    };
                     div()
                         .flex()
                         .flex_col()
@@ -3005,7 +3101,10 @@ impl Render for DesktopView {
                                                 .font_weight(FontWeight::SEMIBOLD)
                                                 .child(title),
                                         )
-                                        .child(Label::new(time_and_source).text_sm()),
+                                        .child(
+                                            Label::new(authority_label(block.authority_status))
+                                                .text_sm(),
+                                        ),
                                 ),
                         )
                         .child(
@@ -3013,7 +3112,7 @@ impl Render for DesktopView {
                                 .mt_3()
                                 .font_weight(FontWeight::SEMIBOLD)
                                 .text_size(px(18. * scale))
-                                .child(block.title.clone()),
+                                .child(heading),
                         )
                         .child(
                             div()
@@ -3027,7 +3126,7 @@ impl Render for DesktopView {
                                 block.version_id,
                                 block.block_id,
                                 block.source_id,
-                                block.authority_status.as_str()
+                                authority_label(block.authority_status)
                             ))
                             .text_sm()
                             .text_color(cx.theme().muted_foreground),
@@ -3043,6 +3142,8 @@ impl Render for DesktopView {
                                 .flex_wrap()
                                 .child(
                                     Button::new("copy-authoritative-text")
+                                        .flex_1()
+                                        .min_w_0()
                                         .icon(crate::visual::icon("copy"))
                                         .label("复制原文")
                                         .accessibility_label("复制原文与出处")
@@ -3163,13 +3264,13 @@ impl Render for DesktopView {
                             Input::new(&self.chat_ui.note_input)
                                 .id("note-input")
                                 .accessibility_id("note-input")
-                                .aria_label("Note"),
+                                .aria_label("条文笔记"),
                         ),
                     )
                     .child(
                         Button::new("create-note")
                             .track_focus(&self.reader_last)
-                            .label("Create note")
+                            .label("保存笔记")
                             .on_click(cx.listener(|view, _, _, cx| view.create_note(cx))),
                     ),
             );
@@ -4196,9 +4297,6 @@ impl Render for DesktopView {
             })
             .child(self.history_context_panel(cx))
             .child(answer_panel)
-            .when(self.presenter.search.is_some(), |el| {
-                el.child(Label::new("引用依据").font_weight(FontWeight::SEMIBOLD))
-            })
             .child(
                 div()
                     .flex()
@@ -4508,6 +4606,13 @@ mod tests {
         assert_eq!(motion.sample(true, false, start + time(300)), 1.);
         assert!(motion.last.is_none());
         assert_eq!(motion.sample(false, false, start + time(310)), 0.);
+    }
+
+    #[test]
+    fn collapsed_retrieval_disambiguates_versions() {
+        assert!(!super::multiple_versions(std::iter::empty::<u8>()));
+        assert!(!super::multiple_versions([1, 1].into_iter()));
+        assert!(super::multiple_versions([1, 1, 2].into_iter()));
     }
 
     #[test]
