@@ -25,7 +25,7 @@ use gpui_kit::{
 
 use crate::chat::{ChatBook, RequestKind, RequestTarget, Requests, SessionId};
 use crate::preferences::HistoryFile;
-use crate::presenter::{ConversationDisplay, Phase, Presenter};
+use crate::presenter::{AnswerInterruption, ConversationDisplay, Presenter};
 use crate::service::{
     Command, DesktopService, SearchFilterDraft, WorkerEvent, build_search_filters, search_request,
 };
@@ -619,11 +619,7 @@ impl DesktopView {
             let _ = cancel.send(true);
         }
         self.requests.stop(self.presenter.last_answer_request);
-        self.presenter.last_answer_request = 0;
-        self.presenter.answer_streaming = false;
-        self.presenter.answer_outcome = None;
-        self.presenter.status = "已停止生成；保留本地证据，未完成草稿不作为法律回答".into();
-        self.presenter.phase = Some(Phase::Ready);
+        self.presenter.mark_answer_stopped();
         cx.notify();
     }
 
@@ -3726,24 +3722,32 @@ impl Render for DesktopView {
                         .border_color(cx.theme().border)
                         .child(
                             Label::new("本次外发预览（仅有效证据）")
+                                .id("answer-preview-heading")
                                 .font_weight(FontWeight::SEMIBOLD),
                         )
-                        .child(Label::new(format!(
-                            "目标：{} · 模型：{} · 日期：{} · {} 条引用",
-                            preview.endpoint,
-                            preview.model,
-                            preview.scope.as_of,
-                            preview.evidence.len()
-                        )))
                         .child(
-                            div()
-                                .whitespace_normal()
-                                .child(format!("问题及选中历史：\n{}", preview.scope.query)),
+                            Label::new(format!(
+                                "目标：{} · 模型：{} · 日期：{} · {} 条引用",
+                                preview.endpoint,
+                                preview.model,
+                                preview.scope.as_of,
+                                preview.evidence.len()
+                            ))
+                            .id("answer-preview-target"),
+                        )
+                        .child(
+                            Label::new(format!("问题及选中历史：\n{}", preview.scope.query))
+                                .id("answer-preview-query")
+                                .whitespace_normal(),
                         )
                         .child(Label::new(
                             "还将发送生成协议提示和模型参数；凭据仅由配置的环境变量读取。",
                         ))
-                        .children(sources.map(|source| div().whitespace_normal().child(source)))
+                        .children(sources.enumerate().map(|(idx, source)| {
+                            Label::new(source)
+                                .id(format!("answer-preview-evidence-{}", idx + 1))
+                                .whitespace_normal()
+                        }))
                         .child(
                             Checkbox::new("ask-consent")
                                 .label("我同意仅发送上述本次预览内容")
@@ -3795,23 +3799,31 @@ impl Render for DesktopView {
                     .child(Label::new(format!("版本 {}", evidence.version_id)));
             }
             if outcome.invalid_citations.is_empty() {
-                "Sources below are independently generated from retrieval. Citation membership does not prove that a legal proposition is correct.".to_owned()
+                "下列引用由本地检索独立获得；引用存在不代表法律结论正确。".to_owned()
             } else {
                 format!(
-                    "Removed unsupported citations: {}. Sources are independently generated from retrieval.",
+                    "已移除未核验引用：{}。下列引用由本地检索独立获得，法律结论仍需人工核验。",
                     outcome.invalid_citations.join(", ")
                 )
             }
-        } else if self.presenter.answer_draft.is_empty() {
-            "No generated draft. Local hybrid search remains fully available without a model."
-                .to_owned()
         } else {
-            "Streaming draft is not final; citations and source membership are checked only at completion."
-                .to_owned()
+            match self.presenter.answer_interruption {
+                Some(AnswerInterruption::Stopped) => "生成已停止。未完成片段及其引文尚未核验，不作为法律回答；可重新预览、确认后重试。",
+                Some(AnswerInterruption::Failed) => "本次生成失败，未完成片段及其引文尚未核验，不作为法律回答；本地检索仍可用，可重新预览、确认后重试。",
+                None if self.presenter.answer_streaming => "正在生成未核验草稿，仅在完成后核对引文及来源。",
+                None => "未完成草稿尚未核验，本地检索仍可用。",
+            }.to_owned()
+        };
+        let answer_heading = match self.presenter.answer_interruption {
+            Some(AnswerInterruption::Stopped) => "生成已停止",
+            Some(AnswerInterruption::Failed) => "生成失败",
+            None if self.presenter.answer_streaming => "正在生成草稿",
+            None => "模型草稿 · 需人工核验",
         };
         let answer_panel = if !self.presenter.answer_draft.is_empty()
             || self.presenter.answer_outcome.is_some()
             || self.presenter.answer_streaming
+            || self.presenter.answer_interruption.is_some()
         {
             div()
                 .flex()
@@ -3821,10 +3833,15 @@ impl Render for DesktopView {
                 .rounded_md()
                 .bg(cx.theme().muted)
                 .child(
-                    Label::new("Generated draft — human review required")
+                    Label::new(answer_heading)
+                        .id("answer-heading")
                         .font_weight(FontWeight::SEMIBOLD),
                 )
-                .child(Label::new(answer_status))
+                .child(
+                    Label::new(answer_status)
+                        .id("answer-status")
+                        .whitespace_normal(),
+                )
                 .when(self.presenter.answer_streaming, |el| {
                     el.child(
                         Button::new("stop-answer")
@@ -3832,13 +3849,21 @@ impl Render for DesktopView {
                             .on_click(cx.listener(|view, _, _, cx| view.stop_answer(cx))),
                     )
                 })
-                .child(
-                    div()
-                        .whitespace_normal()
-                        .child(self.presenter.answer_draft.clone()),
-                )
-                .child(Label::new("Independent sources").font_weight(FontWeight::SEMIBOLD))
-                .child(source_rows)
+                .when(!self.presenter.answer_draft.is_empty(), |el| {
+                    el.child(
+                        Label::new(self.presenter.answer_draft.clone())
+                            .id("answer-draft-text")
+                            .whitespace_normal(),
+                    )
+                })
+                .when(self.presenter.answer_outcome.is_some(), |el| {
+                    el.child(
+                        Label::new("已核对的本地引用")
+                            .id("answer-sources-title")
+                            .font_weight(FontWeight::SEMIBOLD),
+                    )
+                    .child(source_rows)
+                })
         } else {
             div()
         };

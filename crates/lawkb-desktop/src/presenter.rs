@@ -15,6 +15,14 @@ pub enum Phase {
     Error,
 }
 
+/// Terminal generation states must remain attached to the conversation even after
+/// a temporary toast expires or a different local operation updates its status.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum AnswerInterruption {
+    Stopped,
+    Failed,
+}
+
 #[derive(Debug, Default)]
 pub struct ConversationDisplay {
     pub phase: Option<Phase>,
@@ -33,6 +41,7 @@ pub struct ConversationDisplay {
     pub answer_draft: String,
     pub answer_outcome: Option<AnswerOutcome>,
     pub answer_streaming: bool,
+    pub answer_interruption: Option<AnswerInterruption>,
 }
 
 #[derive(Debug, Default)]
@@ -76,6 +85,7 @@ impl Presenter {
         self.answer_preview = None;
         self.last_preview_request = 0;
         self.last_search_request = request_id;
+        self.answer_interruption = None;
         self.begin_operation("Searching local library...");
     }
 
@@ -91,7 +101,17 @@ impl Presenter {
         self.answer_draft.clear();
         self.answer_outcome = None;
         self.answer_streaming = true;
+        self.answer_interruption = None;
         self.begin_operation("正在准备回答，草稿尚未核验");
+    }
+
+    pub fn mark_answer_stopped(&mut self) {
+        self.last_answer_request = 0;
+        self.answer_streaming = false;
+        self.answer_outcome = None;
+        self.answer_interruption = Some(AnswerInterruption::Stopped);
+        self.status = "已停止生成；保留本地证据，未完成草稿不作为法律回答".into();
+        self.phase = Some(Phase::Ready);
     }
 
     pub fn apply(&mut self, event: WorkerEvent) {
@@ -159,6 +179,7 @@ impl Presenter {
                 self.answer_draft.clear();
                 self.answer_outcome = None;
                 self.answer_streaming = false;
+                self.answer_interruption = None;
                 self.maintenance = maintenance;
                 self.last_recovery = None;
                 self.last_cleanup = None;
@@ -238,6 +259,7 @@ impl Presenter {
                 self.answer_draft.clear();
                 self.answer_outcome = None;
                 self.answer_streaming = false;
+                self.answer_interruption = None;
             }
             WorkerEvent::Indexed {
                 generation,
@@ -372,6 +394,7 @@ impl Presenter {
                         self.phase = Some(Phase::Ready);
                         self.error = None;
                         self.answer_streaming = false;
+                        self.answer_interruption = None;
                         self.answer_draft.clone_from(&outcome.draft);
                         self.status = format!(
                             "Draft complete; {} independently retrieved sources",
@@ -383,6 +406,8 @@ impl Presenter {
                         self.phase = Some(Phase::Error);
                         self.error = Some(message);
                         self.answer_streaming = false;
+                        self.answer_outcome = None;
+                        self.answer_interruption = Some(AnswerInterruption::Failed);
                         self.status = "Generation failed; local search remains available".into();
                     }
                 }
@@ -437,6 +462,36 @@ mod tests {
         AnchorStatus, AnswerEvidence, BlockRevisionId, EvidenceStatus, LegalVersionId, Note,
         NoteId, NoteRevisionId, NoteTarget, RetrievalMode, SourceKind, StoredBlock,
     };
+
+    #[test]
+    fn interrupted_answer_state_survives_local_notices_and_rejects_late_events() {
+        let mut p = Presenter::default();
+        p.begin_answer(10);
+        p.apply(WorkerEvent::Answer {
+            request_id: 10,
+            event: AnswerEvent::DraftDelta("partial".into()),
+        });
+        p.mark_answer_stopped();
+        p.begin_operation("other local operation");
+        p.apply(WorkerEvent::Answer {
+            request_id: 10,
+            event: AnswerEvent::DraftDelta("late".into()),
+        });
+        assert_eq!(p.answer_interruption, Some(AnswerInterruption::Stopped));
+        assert_eq!(p.answer_draft, "partial");
+        assert!(!p.answer_streaming && p.answer_outcome.is_none());
+
+        p.begin_answer(11);
+        assert_eq!(p.answer_interruption, None);
+        p.apply(WorkerEvent::Answer {
+            request_id: 11,
+            event: AnswerEvent::Failed("EOF".into()),
+        });
+        assert_eq!(p.answer_interruption, Some(AnswerInterruption::Failed));
+        assert!(p.answer_draft.is_empty() && !p.answer_streaming && p.answer_outcome.is_none());
+        p.begin_search(12);
+        assert_eq!(p.answer_interruption, None);
+    }
 
     #[test]
     fn stale_preview_failure_is_ignored_and_new_search_invalidates_it() {
