@@ -462,6 +462,12 @@ impl Presenter {
                 self.selected_notes = notes;
                 self.review_notes = review_notes;
             }
+            WorkerEvent::ReviewNotes(notes) => {
+                self.phase = Some(Phase::Ready);
+                self.error = None;
+                self.status = format!("已读取 {} 条待复核笔记", notes.len());
+                self.review_notes = notes;
+            }
             WorkerEvent::NoteSaved {
                 note,
                 block_id,

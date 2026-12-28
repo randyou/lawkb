@@ -192,6 +192,7 @@ struct ChatUi {
     reader_transition: ReaderTransition,
     reader_visible: bool,
     notes_open: bool,
+    review_note: Option<lawkb_app::NoteId>,
     answer_focus: Vec<FocusHandle>,
     answer_cancel: Option<tokio::sync::watch::Sender<bool>>,
     last_scope: Option<lawkb_app::SearchRequest>,
@@ -263,6 +264,7 @@ impl ChatUi {
             reader_transition: ReaderTransition::default(),
             reader_visible: false,
             notes_open: false,
+            review_note: None,
             answer_focus: Vec::new(),
             answer_cancel: None,
             last_scope: None,
@@ -2223,6 +2225,7 @@ impl DesktopView {
 
     fn close_reader(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.chat_ui.reader_visible = false;
+        self.chat_ui.review_note = None;
         let target = self
             .chat_ui
             .citation_focus
@@ -2445,6 +2448,7 @@ impl DesktopView {
         expected_version: lawkb_app::LegalVersionId,
         cx: &mut Context<Self>,
     ) {
+        self.chat_ui.review_note = None;
         self.send(
             "正在读取原文…",
             Command::Show {
@@ -4148,12 +4152,6 @@ impl Render for DesktopView {
                             })),
                     ),
             );
-            if !self.presenter.review_notes.is_empty() {
-                results = results.child(Label::new(format!(
-                    "待复核笔记 · {}",
-                    self.presenter.review_notes.len()
-                )));
-            }
             if expanded {
                 let mode = match outcome.mode {
                     lawkb_app::RetrievalMode::Hybrid => "混合检索",
@@ -4374,10 +4372,75 @@ impl Render for DesktopView {
             }
         }
 
+        if self
+            .presenter
+            .maintenance
+            .as_ref()
+            .is_some_and(|m| m.notes_needing_review > 0)
+            && self.presenter.review_notes.is_empty()
+        {
+            results = results.child(
+                Button::new("load-review-notes")
+                    .ghost()
+                    .label("读取待复核笔记")
+                    .disabled(self.global_busy)
+                    .on_click(cx.listener(|view, _, _, cx| {
+                        view.send("正在读取待复核笔记…", Command::LoadReviewNotes, cx)
+                    })),
+            );
+        }
+        for (index, note) in self.presenter.review_notes.iter().enumerate() {
+            let id = note.id;
+            results = results.child(
+                Button::new(("open-review-note", index))
+                    .ghost()
+                    .label(format!("复核笔记 {}", index + 1))
+                    .on_click(cx.listener(move |view, _, window, cx| {
+                        view.chat_ui.review_note = Some(id);
+                        view.chat_ui.notes_open = false;
+                        view.chat_ui.reader_visible = true;
+                        view.chat_ui
+                            .reader_scroll
+                            .set_offset(gpui_kit::point(px(0.), px(0.)));
+                        view.chat_ui.reader_focus.focus(window, cx);
+                        cx.notify();
+                    })),
+            );
+        }
+        let reviewing = self
+            .chat_ui
+            .review_note
+            .and_then(|id| self.presenter.review_notes.iter().find(|n| n.id == id));
         let evidence_insufficient = self.presenter.search.as_ref().is_some_and(|outcome| {
             outcome.evidence_status == lawkb_app::EvidenceStatus::Insufficient
         });
-        let reader = if evidence_insufficient {
+        let reader = if let Some(note) = reviewing {
+            let target = match &note.target {
+                lawkb_app::NoteTarget::LegalUnit { version_id, .. }
+                | lawkb_app::NoteTarget::Version { version_id }
+                | lawkb_app::NoteTarget::Quote { version_id, .. } => format!("原版本 {version_id}"),
+                lawkb_app::NoteTarget::Work { work_id } => format!("作品 {work_id}"),
+            };
+            div()
+                .flex()
+                .flex_col()
+                .gap_3()
+                .child(
+                    Label::new("原版本待复核")
+                        .id("review-note-warning")
+                        .font_weight(FontWeight::SEMIBOLD),
+                )
+                .child(
+                    Label::new("请核对原条文。原笔记保留在原修订下，不是当前法律依据。").text_sm(),
+                )
+                .child(Label::new("历史笔记").font_weight(FontWeight::SEMIBOLD))
+                .child(Label::new(note.body.clone()).id("review-note-body"))
+                .child(
+                    Label::new(format!("{target} · 笔记修订 {}", note.revision_id))
+                        .id("review-note-provenance")
+                        .text_sm(),
+                )
+        } else if evidence_insufficient {
             div()
                 .p_3()
                 .rounded_md()
@@ -6076,21 +6139,26 @@ impl Render for DesktopView {
                     .child(conversation),
             )
             .child(composer);
-        let reader_paging = self.presenter.selected_block.as_ref().and_then(|selected| {
-            let hits = &self.presenter.search.as_ref()?.hits;
-            let index = hits.iter().position(|hit| {
-                hit.block_id == selected.block_id && hit.version_id == selected.version_id
-            })?;
-            Some((
-                index,
-                hits.len(),
-                index
-                    .checked_sub(1)
-                    .and_then(|i| hits.get(i))
-                    .map(|h| (h.block_id, h.version_id)),
-                hits.get(index + 1).map(|h| (h.block_id, h.version_id)),
-            ))
-        });
+        let reader_paging = self
+            .presenter
+            .selected_block
+            .as_ref()
+            .filter(|_| reviewing.is_none())
+            .and_then(|selected| {
+                let hits = &self.presenter.search.as_ref()?.hits;
+                let index = hits.iter().position(|hit| {
+                    hit.block_id == selected.block_id && hit.version_id == selected.version_id
+                })?;
+                Some((
+                    index,
+                    hits.len(),
+                    index
+                        .checked_sub(1)
+                        .and_then(|i| hits.get(i))
+                        .map(|h| (h.block_id, h.version_id)),
+                    hits.get(index + 1).map(|h| (h.block_id, h.version_id)),
+                ))
+            });
         // The first enabled paging button varies with the selected citation.
         let has_reader_position = reader_paging.is_some();
         let (has_prev, has_next) =
@@ -6183,7 +6251,11 @@ impl Render for DesktopView {
                     .accessibility_id("reader-scroll")
                     .role(gpui_kit::Role::Group)
                     .track_focus(&self.chat_ui.reader_focus)
-                    .aria_label("权威原文，按 Escape 返回引用")
+                    .aria_label(if reviewing.is_some() {
+                        "历史笔记复核，按 Escape 返回"
+                    } else {
+                        "权威原文，按 Escape 返回引用"
+                    })
                     .track_scroll(&self.chat_ui.reader_scroll)
                     .overflow_y_scroll()
                     .flex_1()
@@ -6191,7 +6263,9 @@ impl Render for DesktopView {
                     .p(px(layout.px(23.2)))
                     .child(reader)
                     .when(
-                        self.chat_ui.notes_open && self.presenter.selected_block.is_some(),
+                        reviewing.is_none()
+                            && self.chat_ui.notes_open
+                            && self.presenter.selected_block.is_some(),
                         |el| el.child(note_panel),
                     ),
             );

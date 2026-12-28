@@ -51,6 +51,7 @@ pub enum Command {
         block_id: BlockRevisionId,
         expected_version: lawkb_app::LegalVersionId,
     },
+    LoadReviewNotes,
     CreateNote {
         block_id: BlockRevisionId,
         body: String,
@@ -137,6 +138,7 @@ pub enum WorkerEvent {
         notes: Vec<Note>,
         review_notes: Vec<Note>,
     },
+    ReviewNotes(Vec<Note>),
     NoteSaved {
         note: Note,
         block_id: Option<BlockRevisionId>,
@@ -553,6 +555,13 @@ fn handle_command(
             })();
             Some(WorkerEvent::AnswerPreview { request_id, result })
         }
+        Command::LoadReviewNotes => match app.as_ref() {
+            None => Some(failure(None, "open a workspace first")),
+            Some(app) => Some(match app.review_notes() {
+                Ok(notes) => WorkerEvent::ReviewNotes(notes),
+                Err(error) => failure(None, error),
+            }),
+        },
         Command::Show {
             block_id,
             expected_version,
