@@ -209,6 +209,8 @@ pub struct SettingsControls {
     pub model_file: Option<ModelPreferenceFile>,
     pub saved_model: settings::ModelPreferences,
     pub tuning: Option<TuningForm>,
+    /// Persistent reason; page navigation may clear transient notices.
+    pub tuning_load_error: Option<String>,
     pub directory: Option<PathBuf>,
     pub notice: Option<String>,
     pub error_path: Option<String>,
@@ -260,11 +262,15 @@ impl SettingsControls {
             .map_or_else(settings::ModelPreferences::default, |file| {
                 file.value().clone()
             });
+        let mut tuning_load_error = directory
+            .is_none()
+            .then(|| "未能定位用户配置目录".to_owned());
         let tuning = directory
             .as_deref()
             .and_then(|dir| match TuningForm::load(dir, window, cx) {
                 Ok(form) => Some(form),
                 Err(error) => {
+                    tuning_load_error = Some(error.to_string());
                     notice = Some(format!("调优文件无法读取，保留原件：{error}"));
                     None
                 }
@@ -352,6 +358,7 @@ impl SettingsControls {
             model_file,
             saved_model,
             tuning,
+            tuning_load_error,
             directory,
             notice,
             error_path: None,

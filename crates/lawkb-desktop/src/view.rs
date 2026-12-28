@@ -1681,6 +1681,12 @@ impl DesktopView {
     }
 
     fn save_settings(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.settings_ui.category == Category::Tuning && self.settings_ui.tuning.is_none() {
+            self.settings_ui.notice = Some("调优文件无法读取，原件已保留。".into());
+            cx.notify();
+            return;
+        }
+
         if self.tuning_preview.is_some() {
             self.settings_ui.notice = Some("正在预览导入。请先取消，或明确载入待保存草稿。".into());
             self.import_cancel_focus.focus(window, cx);
@@ -3358,6 +3364,14 @@ impl DesktopView {
             .flex_col()
             .gap(px(layout.px(12.)))
             .pt(px(layout.px(if layout.field_stacked { 24. } else { 36. })))
+            .when_some(self.settings_ui.tuning_load_error.as_ref(),|el, reason|
+                el.child(div().id("config-unreadable-alert").border_1().border_color(cx.theme().danger).rounded_lg()
+                    .p_4().flex().flex_col().gap_1()
+                    .child(heading("config-unreadable-title","无法读取调优文件"))
+                    .child(Label::new("已保留原件。请通过“定位配置目录”核对文件格式和字段范围，处理后重新打开应用。此页不会保存、还原或覆盖该文件。")
+                        .id("config-unreadable-help"))
+                    .child(hint("config-unreadable-reason",format!("读取详情：{}",reason)))
+                ))
             .child(heading("config-file-heading", "调优配置文件"))
             .child(hint(
                 "config-file-help",
@@ -3393,6 +3407,7 @@ impl DesktopView {
                             .gap_2()
                             .child(
                                 Button::new("preview-import-tuning")
+                                        .disabled(self.settings_ui.tuning.is_none())
                                     .label("预览导入")
                                     .on_click(cx.listener(|view, _, window, cx| {
                                         view.import_tuning(window, cx)
@@ -3400,6 +3415,7 @@ impl DesktopView {
                             )
                             .child(
                                 Button::new("export-tuning")
+                                        .disabled(self.settings_ui.tuning.is_none())
                                     .label("导出差异")
                                     .accessibility_label("导出差异（不覆盖）")
                                     .on_click(cx.listener(|view, _, _, cx| view.export_tuning(cx))),
@@ -5436,7 +5452,11 @@ impl Render for DesktopView {
                                     .w(px(layout.px(96.)))
                                     .h(px(layout.px(38.4)))
                                     .text_size(px(layout.px(14.)))
-                                    .disabled(self.tuning_preview.is_some())
+                                    .disabled(
+                                        self.tuning_preview.is_some()
+                                            || (self.settings_ui.category == Category::Tuning
+                                                && self.settings_ui.tuning.is_none()),
+                                    )
                                     .primary()
                                     .font_weight(FontWeight::SEMIBOLD)
                                     .label("保存更改")
