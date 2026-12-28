@@ -2,6 +2,10 @@
 
 进度和未完成项见 [任务清单](../tasks/todo.md)。这里记录可重现的判断方法。经验变化时更新原条目，并链接测试或报告。
 
+## 引用列表对照时分开检查行距与位置
+
+设计稿与合成资料的正文长度不同时，首条引用的纵坐标会变化。仅对同一缩放、主题和折叠状态，在多个横向位置核对连续分隔线并比较相邻行距。长版本号、展开详情与换行场景另用语义和焦点测试。见 [几何检查](../tools/check_chat_geometry.py) 的 --citations 选项与 [实测结果](../reports/acceptance/v0.2.0/citation-layout-windows.md)。
+
 ## Windows 着色器编译成功后仍需打开真实窗口
 
 GPUI 的 Direct3D 11 管线要求 Windows SDK 的 FXC。将 GPUI_FXC_PATH 指向 DXC 可通过链接和静态验包，却在创建窗口时出现 Creating DirectX render pipelines 及 0x80070057。遇到驱动提示 no window is open 时先读启动日志，让 GPUI 自动查找 SDK 或显式指定 fxc.exe，再验证窗口响应和正常退出。见 [打包回归](../tools/test_cross_platform_packaging.py) 中的 test_windows_gpui_shader_compiler。

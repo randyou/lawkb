@@ -3251,7 +3251,7 @@ impl Render for DesktopView {
                 }));
             }
         }
-        let mut results = div().flex().flex_col().gap_2();
+        let mut results = div().flex().flex_col().gap_1();
         if let Some(outcome) = &self.presenter.search {
             let expanded = self.chat_ui.retrieval_details;
             let heading = if outcome.hits.is_empty()
@@ -3354,6 +3354,9 @@ impl Render for DesktopView {
             } else {
                 let show_versions =
                     expanded || multiple_versions(outcome.hits.iter().map(|hit| hit.version_id));
+                let scale = f32::from(self.settings_ui.ui.zoom_percent) / 100.;
+                let compact = f32::from(window.viewport_size().width) / scale < 760.;
+                let mut citations = div().flex().flex_col();
                 for (index, hit) in outcome.hits.iter().enumerate() {
                     let excerpt = hit.excerpt.replace('\n', " ");
                     let duplicate = hit.title.split_whitespace().eq(excerpt.split_whitespace());
@@ -3366,66 +3369,135 @@ impl Render for DesktopView {
                     let block_id = hit.block_id;
                     let version_id = hit.version_id;
                     let citation = self.chat_ui.result_focus[index].clone();
-                    results = results.child(
+                    let distinct = !title.split_whitespace().eq(excerpt.split_whitespace());
+                    let meta = format!("{authority} · 节选 · 来源 {}", hit.source_id);
+                    let details = if show_versions {
+                        format!("{meta} · 版本 {version_id}")
+                    } else {
+                        meta.clone()
+                    };
+                    let mut description = format!("{title}，{details}");
+                    if distinct {
+                        description.push('，');
+                        description.push_str(&excerpt);
+                    }
+                    let row = Button::new(("show-block", index))
+                        .track_focus(&citation)
+                        .accessibility_label(format!("原文 {}", index + 1))
+                        .tooltip(description)
+                        .ghost()
+                        .w_full()
+                        .h(px(45. * scale))
+                        .px(px(4. * scale))
+                        .child(
+                            div()
+                                .w_full()
+                                .min_w_0()
+                                .flex()
+                                .items_center()
+                                .gap(px(12. * scale))
+                                .child(
+                                    div()
+                                        .flex_shrink_0()
+                                        .size(px(24. * scale))
+                                        .flex()
+                                        .justify_center()
+                                        .items_center()
+                                        .rounded(px(5. * scale))
+                                        .bg(cx.theme().accent)
+                                        .text_color(cx.theme().accent_foreground)
+                                        .text_size(px(14. * scale))
+                                        .font_weight(FontWeight::SEMIBOLD)
+                                        .child((index + 1).to_string()),
+                                )
+                                .child(
+                                    div()
+                                        .flex_1()
+                                        .min_w_0()
+                                        .flex()
+                                        .flex_col()
+                                        .child(
+                                            div()
+                                                .w_full()
+                                                .min_w_0()
+                                                .flex()
+                                                .items_center()
+                                                .gap(px(12. * scale))
+                                                .child(
+                                                    div()
+                                                        .id(("result-title", index))
+                                                        .min_w_0()
+                                                        .flex_1()
+                                                        .text_size(px(15. * scale))
+                                                        .line_height(px(23. * scale))
+                                                        .truncate()
+                                                        .child(title.clone()),
+                                                )
+                                                .when(distinct && !compact && !expanded, |el| {
+                                                    el.child(
+                                                        div()
+                                                            .id(("result-excerpt", index))
+                                                            .min_w_0()
+                                                            .flex_1()
+                                                            .text_size(px(13. * scale))
+                                                            .text_color(cx.theme().muted_foreground)
+                                                            .truncate()
+                                                            .child(excerpt.clone()),
+                                                    )
+                                                }),
+                                        )
+                                        .when(!show_versions && !compact, |el| {
+                                            el.child(
+                                                div()
+                                                    .id(("result-source", index))
+                                                    .w_full()
+                                                    .text_size(px(12.5 * scale))
+                                                    .line_height(px(18. * scale))
+                                                    .text_color(cx.theme().muted_foreground)
+                                                    .truncate()
+                                                    .child(meta),
+                                            )
+                                        }),
+                                )
+                                .child(
+                                    crate::visual::icon("right")
+                                        .size(px(16. * scale))
+                                        .text_color(cx.theme().muted_foreground),
+                                ),
+                        )
+                        .on_click(cx.listener(move |view, _, window, cx| {
+                            view.chat_ui.citation_focus = Some(citation.clone());
+                            view.chat_ui.reader_visible = true;
+                            view.show_block(block_id, version_id, cx);
+                            view.chat_ui.reader_focus.focus(window, cx);
+                        }));
+                    citations = citations.child(
                         div()
                             .flex()
-                            .flex_row()
-                            .items_start()
-                            .gap_3()
-                            .py_2()
+                            .flex_col()
                             .border_b_1()
                             .border_color(cx.theme().border)
-                            .child(
-                                Button::new(("show-block", index))
-                                    .track_focus(&citation)
-                                    .label(format!("{}", index + 1))
-                                    .accessibility_label(format!("原文 {}", index + 1))
-                                    .ghost()
-                                    .bg(cx.theme().accent)
-                                    .text_color(cx.theme().accent_foreground)
-                                    .on_click(cx.listener(move |view, _, window, cx| {
-                                        view.chat_ui.citation_focus = Some(citation.clone());
-                                        view.chat_ui.reader_visible = true;
-                                        view.show_block(block_id, version_id, cx);
-                                        view.chat_ui.reader_focus.focus(window, cx);
-                                    })),
-                            )
-                            .child(
-                                div()
-                                    .flex()
-                                    .flex_col()
-                                    .gap_1()
-                                    .min_w_0()
-                                    .flex_1()
-                                    .child(
-                                        Label::new(title.clone())
-                                            .id(("result-title", index))
-                                            .font_weight(FontWeight::SEMIBOLD),
-                                    )
-                                    .when(
-                                        !title.split_whitespace().eq(excerpt.split_whitespace()),
-                                        |el| {
-                                            el.child(
-                                                Label::new(excerpt).id(("result-excerpt", index)),
-                                            )
-                                        },
-                                    )
-                                    .child(
-                                        Label::new(if show_versions {
-                                            format!(
-                                                "来源 {} · 版本 {} · {authority} · 节选",
-                                                hit.source_id, hit.version_id
-                                            )
-                                        } else {
-                                            format!("来源 {} · {authority} · 节选", hit.source_id)
-                                        })
-                                        .id(("result-source", index))
-                                        .text_sm()
-                                        .text_color(cx.theme().muted_foreground),
-                                    ),
-                            ),
+                            .child(row)
+                            .when(distinct && (compact || expanded), |el| {
+                                el.child(
+                                    Label::new(excerpt).id(("result-excerpt", index)).text_sm(),
+                                )
+                            })
+                            .when(show_versions || compact, |el| {
+                                el.child(
+                                    Label::new(if expanded {
+                                        format!("{title} · {details}")
+                                    } else {
+                                        details
+                                    })
+                                    .id(("result-source", index))
+                                    .text_sm()
+                                    .text_color(cx.theme().muted_foreground),
+                                )
+                            }),
                     );
                 }
+                results = results.child(citations);
             }
         }
 
@@ -3449,6 +3521,10 @@ impl Render for DesktopView {
                 },
                 |block| {
                     let scale = f32::from(self.settings_ui.ui.zoom_percent) / 100.;
+                    let palette = crate::visual::palette(
+                        cx.theme().mode.is_dark(),
+                        self.settings_ui.ui.high_contrast,
+                    );
                     let title = if block.document_title.trim().is_empty() {
                         "本地文档".to_owned()
                     } else {
@@ -3465,12 +3541,24 @@ impl Render for DesktopView {
                                 .min_h(px(141. * scale))
                                 .overflow_hidden()
                                 .p(px(20. * scale))
-                                .rounded_lg()
-                                .bg(cx.theme().accent)
-                                .text_color(cx.theme().accent_foreground)
-                                .child(div().absolute().right_0().bottom_0().opacity(0.55).child(
-                                    crate::visual::reader_illustration().size(px(142. * scale)),
-                                ))
+                                .rounded(px(11.2 * scale))
+                                .bg(gpui_kit::rgb(palette.cover))
+                                .text_color(gpui_kit::rgb(palette.cover_text))
+                                .child(
+                                    div()
+                                        .absolute()
+                                        .right_0()
+                                        .bottom_0()
+                                        .opacity(if self.settings_ui.ui.high_contrast {
+                                            0.
+                                        } else {
+                                            0.62
+                                        })
+                                        .child(
+                                            crate::visual::reader_illustration()
+                                                .size(px(142. * scale)),
+                                        ),
+                                )
                                 .child(
                                     div()
                                         .relative()
@@ -3488,7 +3576,7 @@ impl Render for DesktopView {
                                                 .role(gpui_kit::Role::Heading)
                                                 .aria_level(1)
                                                 .aria_label(title.clone())
-                                                .text_size(px(25. * scale))
+                                                .text_size(px(25.6 * scale))
                                                 .font_weight(FontWeight::SEMIBOLD)
                                                 .child(title),
                                         )

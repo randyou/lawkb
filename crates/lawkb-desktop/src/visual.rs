@@ -6,6 +6,8 @@ pub struct Palette {
     pub surface: u32,
     pub sidebar: u32,
     pub paper: u32,
+    pub cover: u32,
+    pub cover_text: u32,
     pub text: u32,
     pub secondary: u32,
     pub divider: u32,
@@ -20,6 +22,8 @@ pub struct Palette {
     pub primary_hover: u32,
 }
 pub const LIGHT: Palette = Palette {
+    cover: 0x00de_eee8,
+    cover_text: 0x0015_4d43,
     surface: 0x00ff_ffff,
     sidebar: 0x00f4_f6f6,
     paper: 0x00fb_fcfb,
@@ -37,6 +41,8 @@ pub const LIGHT: Palette = Palette {
     primary_hover: 0x0009_4b3d,
 };
 pub const DARK: Palette = Palette {
+    cover: 0x0023_443c,
+    cover_text: 0x0093_e4c6,
     surface: 0x001a_2222,
     sidebar: 0x0013_1c1b,
     paper: 0x0017_201e,
@@ -54,6 +60,8 @@ pub const DARK: Palette = Palette {
     primary_hover: 0x0009_4b3d,
 };
 pub const CONTRAST: Palette = Palette {
+    cover: 0x00c9_f2e3,
+    cover_text: 0x0000_3427,
     text: 0x0000_0000,
     secondary: 0x0015_1515,
     divider: 0x0033_3333,
@@ -70,6 +78,8 @@ pub const CONTRAST: Palette = Palette {
 /// The design has a light high-contrast reference. A separately selected dark
 /// application appearance retains dark contrast instead of flashing white.
 pub const DARK_CONTRAST: Palette = Palette {
+    cover: 0x0015_382e,
+    cover_text: 0x0093_e4c6,
     surface: 0x0000_0000,
     sidebar: 0x0010_1010,
     paper: 0x0000_0000,

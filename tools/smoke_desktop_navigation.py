@@ -51,6 +51,8 @@ def check_reader_drawer(desktop, env, policy_notice):
         ("type 笔记草稿\nkey tab", "label:保存笔记"),
         ("key tab", "label:上一条引用"),
         ("key escape", '"label:原文 1"'),
+        ('key enter\nwait 500\nkey shift-tab', 'label:关闭原文'),
+        ("key escape", '"label:原文 1"'),
         ("click label:法条原文\nwait 160\nkey escape", "label:法条原文"),
     ]
     for action, selector in steps:
@@ -82,6 +84,11 @@ def check_reader_drawer(desktop, env, policy_notice):
             "Expanded retrieval details must retain policy ID and SHA-256")
     require(len(before) == 1 and len(after) == 1 and before[0]["bounds"] == after[0]["bounds"],
             "Closing detail changed the citation geometry")
+    bounds = before[0]["bounds"]
+    require(bounds["width"] > 400 and 44 <= bounds["height"] <= 48,
+            f"Expected a full-width citation button at default zoom: {bounds}")
+    require(any("版本 " in text and "节选" in text and "来源 " in text for text in expanded),
+            "Expanded citations must expose the source, version and excerpt status")
     print("PASS: packaged policy metadata stays in retrieval details without its local file path")
     for (_, selector), matches in zip(steps, snapshots[5:]):
         require(len(matches) == 1 and matches[0].get("focused"),
