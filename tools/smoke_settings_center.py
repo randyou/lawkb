@@ -8,9 +8,24 @@ import json
 import os
 from pathlib import Path
 import tempfile
+import time
 
 from smoke_desktop_navigation import ROOT, require, stage
 from smoke_chat_sessions import drive, field_value
+
+
+def remove_staged_exe(path):
+    """Retry only a transient Windows sharing violation after the driver exited."""
+    delays = iter((0.05, 0.1, 0.2, 0.4, 0.8, 1.6))
+    while True:
+        try:
+            path.unlink(missing_ok=True)
+            return
+        except PermissionError as error:
+            delay = next(delays, None)
+            if getattr(error, "winerror", None) != 32 or delay is None:
+                raise
+            time.sleep(delay)
 
 
 def smoke(binaries, root):
@@ -113,7 +128,11 @@ wait 150
 quit
 """)
     require(json.loads(ui.read_bytes()) == preferences, "Discard wrote unsaved appearance")
-    print("PASS: lookup, invalid/valid cross-field drafts, save in place, export, reset/undo, appearance isolation, leave confirmation")
+    # drive() uses subprocess.run, so all five driver processes have exited.
+    # Only remove stage() copies. Never touch the package or suppress cleanup errors.
+    if os.name == "nt":
+        remove_staged_exe(exe)
+        remove_staged_exe(exe.with_name("lawkb-worker.exe"))
 
 
 if __name__ == "__main__":
@@ -122,3 +141,4 @@ if __name__ == "__main__":
     args = parser.parse_args()
     with tempfile.TemporaryDirectory(prefix="lawkb-settings-smoke-") as directory:
         smoke(args.bin_dir.resolve(), Path(directory))
+    print("PASS: lookup, invalid/valid cross-field drafts, save in place, export, reset/undo, appearance isolation, leave confirmation")
