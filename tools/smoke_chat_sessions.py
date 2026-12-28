@@ -10,6 +10,7 @@ import os
 from pathlib import Path
 import subprocess
 import tempfile
+import sys
 
 from smoke_desktop_navigation import ROOT, require, stage
 
@@ -52,11 +53,51 @@ def smoke(binaries, root):
                LAWKB_DESKTOP_STARTUP_LOG=str(root / "startup.log"),
                GPUI_KIT_DRIVER="stdin",
                GPUI_KIT_DRIVER_SIZE="1200x800")
+    for size in ("1440x920", "780x860"):
+        wide = size == "1440x920"
+        first = "click label:收起会话栏" if wide else ""
+        close = "click label:收起会话栏" if wide else """key shift-tab
+key shift-tab
+key shift-tab
+wait 100
+find label:设置
+key tab
+wait 100
+find label:收起会话栏
+key f6
+wait 100
+find id:find-chat
+key escape"""
+        checks = drive(exe, dict(env, GPUI_KIT_DRIVER_SIZE=size), f"""wait 550
+click label:输入法律问题
+type 草稿保留
+{first}
+wait 160
+find id:find-chat
+find label:设置
+click label:展开会话栏
+wait 180
+find id:find-chat
+{close}
+wait 180
+find id:find-chat
+find label:输入法律问题
+quit
+""")
+        if not wide:
+            for label, fields in zip(("reverse Tab", "forward Tab", "F6"), checks[3:6]):
+                require(len(fields) == 1 and fields[0]["focused"], f"Drawer focus escaped via {label}")
+            del checks[3:6]
+        require(len(checks) == 5, f"{size} rail driver response count")
+        hidden, settings, shown, closed, draft = checks
+        require(not hidden and not closed and len(settings) == 1, f"{size} rail visibility")
+        require(len(shown) == 1 and shown[0]["focused"], f"{size} missing rail focus")
+        require(field_value(draft) == "草稿保留" and draft[0]["focused"], f"{size} draft or focus lost")
     snapshots = drive(exe, env, f"""wait 500
 click label:输入法律问题
 type 草稿甲
 find label:输入法律问题
-click label:新建会话
+key {"cmd" if sys.platform == "darwin" else "ctrl"}-n
 wait 200
 find label:输入法律问题
 click label:输入法律问题

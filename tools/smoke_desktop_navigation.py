@@ -27,7 +27,46 @@ def stage(source, dest, product):
     return dest / f"lawkb-{product}{suffix}"
 
 
-def smoke(binaries, root):
+def check_reader_drawer(desktop, env):
+    # The first and last enabled buttons change with paging and note editing.
+    # Cross each boundary, including Shift+Tab from the reader's F6 destination.
+    commands = [
+        "wait 1400", "click label:输入法律问题", f"type {QUESTION}",
+        "key enter", "wait 1500", "click label:展开检索详情", "wait 200",
+        "click label:收起检索详情", "wait 200", 'click "label:原文 1"', "wait 500",
+    ]
+    steps = [
+        ("key shift-tab", "label:关闭原文"),
+        ("key shift-tab", "label:下一条引用"),
+        ("key shift-tab", "label:记笔记"),
+        ("key tab", "label:下一条引用"),
+        ("key f6\nwait 150\nkey shift-tab", "label:关闭原文"),
+        ("click label:下一条引用\nwait 500\nclick label:记笔记", "id:note-input"),
+        ("type 笔记草稿\nkey tab", "label:保存笔记"),
+        ("key tab", "label:上一条引用"),
+        ("key escape", '"label:原文 1"'),
+        ("click label:法条原文\nwait 160\nkey escape", "label:法条原文"),
+    ]
+    for action, selector in steps:
+        commands.extend([action, "wait 160", f"find {selector}"])
+    commands.append("quit")
+    result = subprocess.run(
+        [desktop], input=("\n".join(commands) + "\n").encode(), cwd=desktop.parent,
+        env=dict(env, GPUI_KIT_DRIVER_SIZE="780x860"), capture_output=True, timeout=60,
+    )
+    require(result.returncode == 0, f"Compact reader exited with {result.returncode}")
+    replies = [json.loads(line) for line in result.stdout.splitlines() if line.startswith(b'{"')]
+    for index, reply in enumerate(replies):
+        require(reply.get("ok"), f"Reader command {index + 1} failed: {reply.get('error')}")
+    snapshots = [reply["elements"] for reply in replies if "elements" in reply]
+    require(len(snapshots) == len(steps), "Missing compact reader snapshots")
+    for (_, selector), matches in zip(steps, snapshots):
+        require(len(matches) == 1 and matches[0].get("focused"),
+                f"Expected compact reader focus at {selector}")
+    print("PASS: reader focus loop, paging, notes and return to both openers")
+
+
+def smoke(binaries, root, long_workspace=False):
     cli = stage(binaries, root / "cli", "cli")
     desktop = stage(binaries, root / "desktop", "desktop")
     env = {
@@ -56,7 +95,12 @@ def smoke(binaries, root):
 
     # The desktop must import and index by itself, without a CLI-prepared library.
     workspace = root / "desktop-workspace"
-    workspace.mkdir()
+    if long_workspace:
+        while len(str(workspace)) < 285:
+            workspace /= "workspace-depth-0123456789"
+    # Only fixture creation/cleanup uses extended paths. Pass a normal path to LawKB.
+    fixture = Path("\\\\?\\" + str(workspace)) if long_workspace and os.name == "nt" else workspace
+    fixture.mkdir(parents=True)
     log = root / "startup.log"
     env.update(
         LAWKB_DRIVER_CONFIG_DIR=str(root / "preferences"),
@@ -156,6 +200,10 @@ quit
         require(reply.get("ok"), f"Driver command {i + 1} failed: {reply.get('error')}")
     require(result.returncode == 0, f"Desktop exit {result.returncode}")
     snapshots = [r["elements"] for r in replies if "elements" in r]
+    if "Document imported and indexed" not in messages:
+        if "Windows 索引路径可能过长" in messages:
+            raise RuntimeError("Workspace import persisted but Lance index write failed on a long Windows path")
+        raise RuntimeError("Desktop import or indexing did not complete")
     require(len(snapshots) == 10, "Missing driver responses. Is the driver feature enabled?")
     for i, elements in enumerate(snapshots):
         if i in (2, 7):
@@ -164,7 +212,6 @@ quit
             require(len(elements) == 1 and elements[0]["visible"], f"Expected one visible control at {i}")
     for i in (1, 3, 4, 5, 6):
         require(snapshots[i][0]["focused"], f"Lost focus at {i}")
-    require("Document imported and indexed" in messages, "Desktop import did not complete")
     require(messages.count("desktop status: 1 results") == 1, "Expected one search returning one result")
     require("Showing " + QUESTION in messages, "Expected original block was not loaded")
     require(snapshots[6][0]["value"] == QUESTION + "\n", "Lost draft")
@@ -172,6 +219,7 @@ quit
     prefs = root / "preferences" / "desktop.preferences.json"
     saved = json.loads(prefs.read_bytes())
     require(saved == {"schema_version": 1, "workspace": str(workspace)}, "Unexpected workspace preference")
+    check_reader_drawer(desktop, dict(env, LAWKB_DESKTOP_STARTUP_LOG=str(root / "reader.log")))
     restart_log = root / "restart.log"
     env["LAWKB_DESKTOP_STARTUP_LOG"] = str(restart_log)
     resume = f"""wait 1400
@@ -240,6 +288,12 @@ find "label:原文 2"
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--bin-dir", type=Path, default=ROOT / "target/debug")
+    parser.add_argument("--long-workspace", action="store_true",
+                        help="Exercise a workspace path longer than 284 characters")
     options = parser.parse_args()
-    with tempfile.TemporaryDirectory(prefix="lawkb-navigation-") as directory:
-        smoke(options.bin_dir.resolve(), Path(directory))
+    temp = tempfile.gettempdir()
+    if options.long_workspace and os.name == "nt":
+        temp = "\\\\?\\" + temp
+    with tempfile.TemporaryDirectory(prefix="lawkb-navigation-", dir=temp) as directory:
+        root = Path(directory.removeprefix("\\\\?\\"))
+        smoke(options.bin_dir.resolve(), root, options.long_workspace)
