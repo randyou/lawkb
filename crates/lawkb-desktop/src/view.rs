@@ -362,6 +362,9 @@ impl DesktopView {
                 view.rail_first.focus(window, cx);
             }
         });
+        scope_subscriptions.push(cx.observe_window_bounds(window, |view, window, cx| {
+            view.reconcile_resize_focus(window, cx);
+        }));
         let reader_scope = cx.focus_handle();
         let reader_boundary = cx.on_focus_out(&reader_scope, window, |view, event, window, cx| {
             if !view.reader_is_drawer(window) || window.focused(cx).is_none() {
@@ -1656,6 +1659,37 @@ impl DesktopView {
             return;
         }
         self.finish_page_switch(settings, window, cx);
+    }
+
+    // The previous dispatch tree still identifies the focused control here.
+    // Resize can remove that control or make the reader modal without a key/mouse event.
+    fn reconcile_resize_focus(&self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.settings_open || self.ask_consent || window.focused(cx).is_none() {
+            return;
+        }
+        let viewport = window.viewport_size();
+        let width = f32::from(viewport.width);
+        let mut layout = crate::visual::Layout::new(
+            width,
+            f32::from(viewport.height),
+            self.settings_ui.ui.zoom_percent,
+        );
+        let rail_overlay = !layout.rail_docked && self.rail_visible;
+        let rail_will_be_visible = (layout.rail_docked && !self.rail_collapsed) || rail_overlay;
+        layout.rail_docked &= !self.rail_collapsed;
+        if self.chat_ui.reader_visible
+            && !rail_overlay
+            && !layout.can_dock_reader(width)
+            && !self.reader_scope.contains_focused(window, cx)
+        {
+            self.chat_ui.reader_focus.focus(window, cx);
+        } else if !rail_will_be_visible && self.rail_focus.contains_focused(window, cx) {
+            self.chat_ui
+                .query_input
+                .read(cx)
+                .focus_handle(cx)
+                .focus(window, cx);
+        }
     }
 
     fn reader_is_drawer(&self, window: &Window) -> bool {
