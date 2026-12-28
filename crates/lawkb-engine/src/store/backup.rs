@@ -59,7 +59,7 @@ pub fn create(workspace: &Workspace, destination: &Path) -> Result<BackupOutcome
             destination.display()
         )));
     }
-    if destination.starts_with(&workspace.root) {
+    if destination_parent_within(&workspace.root, destination)? {
         return Err(KbError::InvalidInput(
             "backup destination must be outside the active workspace".into(),
         ));
@@ -163,7 +163,7 @@ pub fn restore(backup_dir: &Path, destination: &Path) -> Result<RestoreOutcome> 
             destination.display()
         )));
     }
-    if destination.starts_with(backup_dir) {
+    if destination_parent_within(backup_dir, destination)? {
         return Err(KbError::InvalidInput(
             "restore destination must be outside the backup directory".into(),
         ));
@@ -495,6 +495,30 @@ fn validate_hash(hash: &str) -> Result<()> {
     Ok(())
 }
 
+/// Compare the real existing destination ancestor, not the spelling of a
+/// path; Windows canonical paths include the verbatim prefix, and aliases
+/// such as symlinks or ".." must not bypass the source-directory boundary.
+/// Missing destination parents remain supported, without creating them first.
+fn destination_parent_within(source: &Path, destination: &Path) -> Result<bool> {
+    let source = fs::canonicalize(source).map_err(io)?;
+    let parent = destination.parent().unwrap_or_else(|| Path::new("."));
+    for ancestor in parent.ancestors() {
+        let ancestor = if ancestor.as_os_str().is_empty() {
+            Path::new(".")
+        } else {
+            ancestor
+        };
+        match fs::canonicalize(ancestor) {
+            Ok(path) => return Ok(path.starts_with(&source)),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+            Err(error) => return Err(io(error)),
+        }
+    }
+    Err(KbError::InvalidInput(
+        "destination parent cannot be resolved".into(),
+    ))
+}
+
 fn staging_path(destination: &Path, tag: &str) -> Result<PathBuf> {
     let name = destination
         .file_name()
@@ -605,6 +629,60 @@ mod tests {
         );
         reopened.rebuild_hybrid_index(&model).await.unwrap();
         assert!(reopened.active_generation().unwrap().is_some());
+    }
+
+    #[test]
+    fn canonical_source_boundaries_reject_aliases_and_missing_children() {
+        let root = tempdir().unwrap();
+        let original = root.path().join("workspace");
+        let outside = root.path().join("outside");
+        fs::create_dir(&outside).unwrap();
+        let mut workspace = Workspace::open(&original).unwrap();
+        workspace.import_document(&document()).unwrap();
+        let alias = outside.join("..").join("workspace");
+        for destination in [
+            original.join("blocked"),
+            alias.join("blocked"),
+            alias.join("missing").join("nested"),
+        ] {
+            let error = create(&workspace, &destination).unwrap_err();
+            assert!(matches!(error, KbError::InvalidInput(_)));
+            assert!(!destination.exists());
+        }
+        assert!(!original.join("missing").exists());
+        // Existing parents outside the protected source may contain other files;
+        // missing parents are created only when the canonical boundary is safe.
+        let backup_dir = outside.join("new-parent").join("snapshot");
+        create(&workspace, &backup_dir).unwrap();
+        let backup_alias = outside
+            .join("..")
+            .join("outside")
+            .join("new-parent")
+            .join("snapshot");
+        for destination in [
+            backup_dir.join("blocked"),
+            backup_alias.join("blocked"),
+            backup_alias.join("missing").join("nested"),
+        ] {
+            let error = restore(&backup_dir, &destination).unwrap_err();
+            assert!(matches!(error, KbError::InvalidInput(_)));
+            assert!(!destination.exists());
+        }
+        assert!(!backup_dir.join("missing").exists());
+        let nonempty = outside.join("nonempty");
+        fs::create_dir(&nonempty).unwrap();
+        fs::write(nonempty.join("sentinel.txt"), b"synthetic").unwrap();
+        assert!(matches!(
+            restore(&backup_dir, &nonempty),
+            Err(KbError::InvalidInput(_))
+        ));
+        assert_eq!(
+            fs::read(nonempty.join("sentinel.txt")).unwrap(),
+            b"synthetic"
+        );
+        let restored = outside.join("restore-parent").join("restored");
+        restore(&backup_dir, &restored).unwrap();
+        assert!(restored.join(DATABASE_NAME).is_file());
     }
 
     #[test]
