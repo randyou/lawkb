@@ -2600,7 +2600,7 @@ impl DesktopView {
                         .items_center()
                         .min_w_0()
                         .gap(px(layout.px(7.2)))
-                        .when(equal_columns, |el| el.flex_1())
+                        .when(equal_columns, gpui_kit::Styled::flex_1)
                         // The prototype hides the visible caption in its
                         // two-column narrow layout, but never drops the
                         // combobox's accessible name.
