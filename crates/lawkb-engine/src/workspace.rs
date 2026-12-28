@@ -4038,6 +4038,18 @@ mod tests {
                 .any(|notice| notice.contains("metadata filters applied"))
         );
 
+        // A real but unmatched source is a valid empty result, not a broken index.
+        let no_source = workspace
+            .search(
+                &SearchRequest::new("notice period", 3, as_of)
+                    .with_filters(SearchFilters::default().with_source_id("not-in-library")),
+                &model,
+            )
+            .await
+            .unwrap();
+        assert!(no_source.hits.is_empty());
+        assert_eq!(no_source.evidence_status, EvidenceStatus::Insufficient);
+
         let excluded = workspace
             .search(
                 &SearchRequest::new("notice period", 1, as_of)
