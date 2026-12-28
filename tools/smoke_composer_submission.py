@@ -20,10 +20,12 @@ def check(binaries, root, size):
                LAWKB_DESKTOP_STARTUP_LOG=str(root / "start.log"), GPUI_KIT_DRIVER="stdin",
                GPUI_KIT_DRIVER_SIZE=size, HF_HUB_OFFLINE="1", TRANSFORMERS_OFFLINE="1")
     mod = "cmd" if sys.platform == "darwin" else "ctrl"
+    # Exercise both real submission paths with the same guidance and draft assertions.
+    submit = "key enter" if size == "1440x920" else "click id:search"
     script = ["wait 600", "find id:search", "click label:输入法律问题", "key enter", "wait 180",
               "find label:输入法律问题", "find label:返回对话", "key space", "wait 120", "find id:search",
               "key enter", "wait 120", "find label:返回对话", "type 合成问题", "wait 120", "find id:search",
-              "click id:search", "wait 200", "find label:返回对话", "click label:返回对话",
+              submit, "wait 200", "find label:返回对话", "click label:返回对话",
               "wait 200", "find id:search", "click label:输入法律问题", f"key {mod}-a",
               "key backspace", "wait 120", "find id:search", "quit"]
     rows = drive(desktop, env, "\n".join(script) + "\n")

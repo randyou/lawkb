@@ -147,7 +147,7 @@ struct ChatUi {
     result_focus: Vec<FocusHandle>,
     chat_scroll: ScrollHandle,
     result_limit: Option<usize>,
-    _query_submit: Rc<Subscription>,
+    _query_changes: Rc<Subscription>,
     query_input: Entity<TextareaState>,
     note_input: Entity<InputState>,
     note_drafts: NoteDrafts,
@@ -169,44 +169,53 @@ struct ParkedChat {
 }
 
 /// Mirrors the prototype: empty and whitespace-only drafts cannot be submitted.
-fn can_submit_query(query: &str, busy: bool) -> bool {
-    !busy && !query.trim().is_empty()
+fn can_submit_query(mut chars: impl Iterator<Item = char>, busy: bool) -> bool {
+    !busy && chars.any(|ch| !ch.is_whitespace())
+}
+
+fn query_editor(window: &mut Window, cx: &mut Context<TextareaState>) -> TextareaState {
+    TextareaState::new(window, cx)
+        .auto_grow(2, 6)
+        .submit_on_enter(true)
+        .placeholder("例如：劳动合同解除后经济补偿如何计算")
+}
+
+// Submit on the physical key event, not InputEvent::PressEnter: the latter
+// does not distinguish a new press from an OS-generated repeat.
+fn query_enter(
+    input: &Entity<TextareaState>,
+    event: &KeyDownEvent,
+    window: &mut Window,
+    cx: &mut gpui_kit::App,
+) -> bool {
+    if event.keystroke.key != "enter"
+        || event.keystroke.modifiers.modified()
+        || !input.read(cx).focus_handle(cx).is_focused(window)
+    {
+        return false;
+    }
+    // Leave the platform IME free to confirm its candidate; there is no app submit.
+    cx.stop_propagation();
+    if event.prefer_character_input || input.read(cx).is_composing() {
+        return false;
+    }
+    window.prevent_default();
+    !event.is_held
 }
 
 impl ChatUi {
     fn new(window: &mut Window, cx: &mut Context<DesktopView>) -> Self {
-        let query_input = cx.new(|cx| {
-            TextareaState::new(window, cx)
-                .auto_grow(2, 6)
-                .submit_on_enter(true)
-                .placeholder("例如：劳动合同解除后经济补偿如何计算")
+        let query_input = cx.new(|cx| query_editor(window, cx));
+        let note_input =
+            cx.new(|cx| InputState::new(window, cx).placeholder("输入条文笔记或修订内容"));
+        let query_changes = cx.subscribe_in(&query_input, window, |view, input, event, _, cx| {
+            if input.entity_id() == view.chat_ui.query_input.entity_id()
+                && matches!(event, InputEvent::Change)
+            {
+                view.invalidate_preview();
+                cx.notify();
+            }
         });
-        let note_input = cx.new(|cx| {
-            InputState::new(window, cx)
-                .placeholder("Write a note for the selected legal unit, or append a revision")
-        });
-        let query_submit =
-            cx.subscribe_in(&query_input, window, |view, input, event, window, cx| {
-                if input.entity_id() == view.chat_ui.query_input.entity_id()
-                    && matches!(event, InputEvent::Change)
-                {
-                    view.invalidate_preview();
-                    cx.notify();
-                }
-                if input.entity_id() == view.chat_ui.query_input.entity_id()
-                    && matches!(
-                        event,
-                        InputEvent::PressEnter {
-                            secondary: false,
-                            shift: false
-                        }
-                    )
-                    && !view.settings_open
-                    && !input.read(cx).is_composing()
-                {
-                    view.search(window, cx);
-                }
-            });
         Self {
             reader_focus: cx.focus_handle(),
             citation_focus: None,
@@ -223,7 +232,7 @@ impl ChatUi {
             last_raw_query: String::new(),
             preview_key_env: String::new(),
             result_limit: None,
-            _query_submit: Rc::new(query_submit),
+            _query_changes: Rc::new(query_changes),
             query_input,
             note_input,
             note_drafts: NoteDrafts::default(),
@@ -1863,10 +1872,12 @@ impl DesktopView {
 
     fn search(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let input = self.chat_ui.query_input.read(cx);
-        let query = input.value().trim().to_owned();
-        if input.is_composing() || !can_submit_query(&query, self.global_busy) {
+        if input.is_composing()
+            || !can_submit_query(input.text().slice(..).chars(), self.global_busy)
+        {
             return;
         }
+        let query = input.value().trim().to_owned();
         if self.workspace_path.is_none() || !self.workspace_has_index {
             self.local_error(
                 "请先在资料设置中打开工作区、导入文件并建立索引，草稿会保留。",
@@ -4044,18 +4055,9 @@ impl Render for DesktopView {
                         return;
                     }
                 }
-                if event.is_held
-                    && event.keystroke.key == "enter"
-                    && view
-                        .chat_ui
-                        .query_input
-                        .read(cx)
-                        .focus_handle(cx)
-                        .is_focused(window)
-                    && !view.chat_ui.query_input.read(cx).is_composing()
-                {
-                    window.prevent_default();
-                    cx.stop_propagation();
+                let query = view.chat_ui.query_input.clone();
+                if !view.settings_open && query_enter(&query, event, window, cx) {
+                    view.search(window, cx);
                 }
             }))
             .on_key_down(cx.listener(Self::navigation_key))
@@ -4607,8 +4609,10 @@ impl Render for DesktopView {
             .when(self.presenter.search.is_some(), |el| {
                 el.child(preview_panel)
             });
-        let send_enabled =
-            can_submit_query(&self.chat_ui.query_input.read(cx).value(), self.global_busy);
+        let send_enabled = can_submit_query(
+            self.chat_ui.query_input.read(cx).text().slice(..).chars(),
+            self.global_busy,
+        );
         let send_palette =
             crate::visual::palette(cx.theme().mode.is_dark(), self.settings_ui.ui.high_contrast);
         // Match the prototype's 33rem-height / 42rem-width container queries.
@@ -4960,6 +4964,10 @@ impl Render for DesktopView {
     }
 }
 
+#[cfg(all(test, feature = "driver"))]
+#[path = "composer_tests.rs"]
+mod composer_tests;
+
 #[cfg(test)]
 mod tests {
     use super::{PathPicker, validate_picked_path};
@@ -5000,10 +5008,10 @@ mod tests {
 
     #[test]
     fn composer_submission_requires_an_idle_nonblank_draft() {
-        assert!(!super::can_submit_query("", false));
-        assert!(!super::can_submit_query("  \t\n　", false));
-        assert!(super::can_submit_query("  查询\n  ", false));
-        assert!(!super::can_submit_query("查询", true));
+        assert!(!super::can_submit_query("".chars(), false));
+        assert!(!super::can_submit_query("  \t\n　".chars(), false));
+        assert!(super::can_submit_query("  查询\n  ".chars(), false));
+        assert!(!super::can_submit_query("查询".chars(), true));
     }
 
     #[test]
