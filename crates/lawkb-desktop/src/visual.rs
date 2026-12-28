@@ -172,6 +172,19 @@ impl Layout {
 // Unbranded, original prototype glyphs. Inline data makes the same drawing
 // available on all native platforms without relying on the default icon bundle.
 #[cfg(feature = "gpui-ui")]
+/// Decorative only. The adjacent text provides the accessible product name.
+pub fn answer_mark() -> gpui_kit::Img {
+    use std::sync::{Arc, LazyLock};
+    static MARK: LazyLock<Arc<gpui_kit::Image>> = LazyLock::new(|| {
+        Arc::new(gpui_kit::Image::from_bytes(
+            gpui_kit::ImageFormat::Svg,
+            include_bytes!("../../../assets/brand/app-icon.svg").to_vec(),
+        ))
+    });
+    gpui_kit::img(Arc::clone(&MARK))
+}
+
+#[cfg(feature = "gpui-ui")]
 /// Compact wordmark from the approved v0.2.0 prototype; local bytes only.
 pub fn brand_logo(dark: bool) -> gpui_kit::Img {
     use std::sync::{Arc, LazyLock};

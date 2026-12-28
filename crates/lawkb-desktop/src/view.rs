@@ -825,10 +825,11 @@ impl DesktopView {
 
     fn history_context_panel(
         &self,
+        layout: crate::visual::Layout,
         col_width: f32,
         cx: &Context<Self>,
     ) -> impl IntoElement + use<> {
-        let mut rows = div().flex().flex_col().gap_2();
+        let mut rows = div().flex().flex_col().gap(px(layout.px(24.)));
         for (index, question) in self.chats.active_questions().iter().enumerate() {
             let submitted = self
                 .chats
@@ -839,24 +840,55 @@ impl DesktopView {
                 div()
                     .flex()
                     .flex_col()
-                    .gap_1()
                     .child(
                         div().flex().justify_end().child(
                             div()
-                                .max_w(px((520. * f32::from(self.settings_ui.ui.zoom_percent)
-                                    / 100.)
-                                    .min(col_width)))
-                                .p_4()
-                                .rounded_lg()
+                                .max_w(px(col_width * 0.88))
+                                .px(px(layout.px(18.4)))
+                                .py(px(layout.px(13.12)))
+                                .rounded(px(layout.px(18.88)))
+                                .rounded_br(px(layout.px(4.8)))
                                 .bg(cx.theme().accent)
                                 .text_color(cx.theme().foreground)
+                                .text_size(px(layout.px(16.)))
+                                .line_height(px(layout.px(25.6)))
                                 .whitespace_normal()
                                 .child(question.clone()),
                         ),
                     )
                     .when_some(submitted, |el, response| {
-                        el.child(div().whitespace_normal().child(response.to_owned()))
+                        // Saved turns can contain either a retrieval summary or a draft.
+                        // Do not infer evidence quality or provenance from the saved text.
+                        el.child(
+                            div()
+                                .mt(px(layout.px(if layout.rail_docked { 30.4 } else { 22.4 })))
+                                .mb(px(layout.px(16.)))
+                                .flex()
+                                .items_center()
+                                .gap(px(layout.px(10.4)))
+                                .child(crate::visual::answer_mark().size(px(layout.px(32.))))
+                                .child(
+                                    div()
+                                        .text_size(px(layout.px(16.)))
+                                        .font_weight(FontWeight::BOLD)
+                                        .child("LawKB"),
+                                )
+                                .child(
+                                    div()
+                                        .text_size(px(layout.px(13.)))
+                                        .text_color(cx.theme().muted_foreground)
+                                        .child("对话记录"),
+                                ),
+                        )
+                        .child(
+                            div()
+                                .whitespace_normal()
+                                .text_size(px(layout.px(16.)))
+                                .line_height(px(layout.px(31.2)))
+                                .child(response.to_owned()),
+                        )
                     })
+                    .child(div().h(px(layout.px(8.))))
                     .child(
                         Checkbox::new(("include-context", index))
                             .label("纳入下一次本地检索")
@@ -888,7 +920,17 @@ impl DesktopView {
                 let id = session.id;
                 let selected = id == active;
                 SidebarMenuItem::new(session.title.clone())
-                    .icon(crate::visual::icon("chat"))
+                    .icon(crate::visual::icon("chat").size(px(layout.px(16.))))
+                    .min_h(px(layout.px(42.)))
+                    .px(px(layout.px(10.4)))
+                    .when(selected, |item| {
+                        item.border_l(px(layout.px(3.)))
+                            .border_color(cx.theme().accent_foreground)
+                            .pl(px(layout.px(7.4)))
+                    })
+                    .gap_x(px(layout.px(11.2)))
+                    .text_size(px(layout.px(14.)))
+                    .rounded(px(layout.px(8.)))
                     .id(format!("chat-{id}"))
                     .accessibility_label(if selected {
                         format!("当前会话：{}", session.title)
@@ -998,7 +1040,9 @@ impl DesktopView {
                     ))
                     .child(
                         Label::new("会话")
-                            .text_sm()
+                            .ml(px(layout.px(11.2)))
+                            .mt(px(layout.px(13.)))
+                            .text_size(px(layout.px(12.7)))
                             .text_color(cx.theme().muted_foreground),
                     ),
             )
@@ -1006,11 +1050,11 @@ impl DesktopView {
                 el.child(div().px_4().child(Label::new("没有匹配的会话")))
             })
             .child(
-                div()
-                    .id("chat-list")
-                    .flex_1()
-                    .min_h_0()
-                    .child(Sidebar::new("session-sidebar").w_full().child(menu.gap_2())),
+                div().id("chat-list").flex_1().min_h_0().child(
+                    Sidebar::new("session-sidebar")
+                        .w_full()
+                        .child(menu.px(px(layout.px(4.))).gap(px(layout.px(2.24)))),
+                ),
             )
             .child(
                 div()
@@ -3495,6 +3539,7 @@ impl Render for DesktopView {
                                 .flex_wrap()
                                 .child(
                                     Button::new("copy-authoritative-text")
+                                        .h(px(36. * scale))
                                         .flex_1()
                                         .min_w_0()
                                         .icon(crate::visual::icon("copy"))
@@ -3522,6 +3567,7 @@ impl Render for DesktopView {
                                 )
                                 .child(
                                     Button::new("open-note-editor")
+                                        .h(px(36. * scale))
                                         .when(!self.chat_ui.notes_open, |button| {
                                             button.track_focus(&self.reader_last)
                                         })
@@ -4763,7 +4809,7 @@ impl Render for DesktopView {
                         .child(error.clone()),
                 )
             })
-            .child(self.history_context_panel(col_width, cx))
+            .child(self.history_context_panel(layout, col_width, cx))
             .child(answer_panel)
             .child(
                 div()
@@ -5016,8 +5062,7 @@ impl Render for DesktopView {
                     .overflow_y_scroll()
                     .flex_1()
                     .min_h_0()
-                    .px(px(layout.px(22.)))
-                    .py(px(layout.px(24.)))
+                    .p(px(layout.px(23.2)))
                     .child(reader)
                     .when(
                         self.chat_ui.notes_open && self.presenter.selected_block.is_some(),
