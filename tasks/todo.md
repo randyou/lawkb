@@ -1,5 +1,26 @@
 # Task List: Minimal Offline Legal Knowledge Base v0.1
 
+## v0.2.0 当前计划
+
+- [x] fd6f632 的 Windows、Linux 核心和原生桌面，以及三端打包烟测通过。历史工作树已在本地归档分支 07dc575 整理，验收摘要见该提交 reports/acceptance/v0.2.0/ci-pr2-fd6f632.md。新临时采集输出使用 .tmp/。
+- [ ] macOS 核心、桌面、自签作业未取得运行器，待授权复验。继续同版输入法、真人读屏、候选评测及三端安装升级回滚验收。
+
+## v0.2.0 独立视觉验证
+
+- [x] P2.2 Windows 普通独立桌面/CLI：真实 UIA 查询及自身 worker/ORT 模块；同库 CLI 读写及另一桌面都被独占锁拒绝，异库成功，退出后重试与原块 ID 不变。临时镜像缺自己 worker/ORT 安全失败且不借他包；自动恢复错误保留真实原因。52 单测、5 原生烟测、普通包实启。原项目 `reports/acceptance/v0.2.0/split-desktop-isolation-windows-handoff.json`。正式安装卸载/迁移回滚与三端候选仍未验。
+
+- [x] U2.3 Windows 原生窗口（合成 loopback）：预览取消/改变问题/改变模型零连接，5 次逐次明确授权仅发送实际可访问预览的有效 E1；中途及首包前取消、断流不作成功、迟到丢弃、可查本地原文并重新确认重试。持续终态和可访问预览已修。51 单测、五原生烟测通过。原项目 `reports/acceptance/v0.2.0/generation-consent-windows-handoff.json`；不替代真人读屏、IME、三端或候选门禁。
+
+- [x] 原文阅读：1440×920 四状态的分割线与输入栏原稿锚点相同；长引用翻页回到顶部，标题栏按钮关闭并还原焦点；未保存笔记按条文块和版本隔离，合成数据实际保存验证。50 单测、五原生烟测通过。原项目 `reports/acceptance/v0.2.0/reader-anchor-windows-handoff.json`。
+
+- [x] Windows 设计稿输入栏与低窗高：紧凑四边、宽窗纵向两边实测对齐；200% 给正文释放 174px。四行输入、焦点与反馈零位移验证，后台独立桌面的 UIA 导航已验证。详见原项目 `reports/acceptance/v0.2.0/dock-responsive-windows-handoff.json`。
+
+- [x] 基于 e4f89ea，宽屏侧栏收放、窄屏遮罩与焦点循环、原文工具栏等分。Windows driver 46 项测试，导航、会话、设置三套烟测通过。证据在原项目 reports/acceptance/v0.2.0/visual/rail-tab-final/capture.json 及 visual-parity-plan.md。
+- [x] 原文抽屉键盘焦点、设置行高与 96 DPI 回归检查 tools/check_settings_parity.py。46/46 与三套烟测通过，原项目 reports/acceptance/v0.2.0/visual/settings-round5 留存实窗。普通预览 dist/desktop-local-visual-density-284993f7 静态验包通过。
+- [x] 新建会话快捷键、引用去重、检索详情和原文效力标记。Windows 47 项测试和三套烟测通过，原项目 visual/chat-final 实窗及 dist/desktop-local-visual-chat-2b15f778 静态验包。
+- [ ] 核对字体与对话内容、最终 IME、长路径及三端真实读屏。保留 A2.2、B1.1、R1.2，未提交、未推送。
+
+
 Source plan: [tasks/plan.md](plan.md)  
 Spec: [最小个人法律知识库架构设计 v0.2](../docs/architecture/minimal-hybrid-kb-design.md)
 
