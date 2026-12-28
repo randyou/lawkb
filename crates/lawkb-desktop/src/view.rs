@@ -112,6 +112,32 @@ impl ReaderTransition {
     }
 }
 
+type NoteAnchor = (lawkb_app::BlockRevisionId, lawkb_app::LegalVersionId);
+
+/// An unsaved note belongs to its exact source revision, not the current page.
+/// The drafts are ephemeral and stay with their existing in-memory chat.
+#[derive(Clone, Default)]
+struct NoteDrafts {
+    anchor: Option<NoteAnchor>,
+    by_anchor: std::collections::HashMap<NoteAnchor, String>,
+}
+
+impl NoteDrafts {
+    fn switch_to(&mut self, next: NoteAnchor, current: &str) -> Option<String> {
+        if self.anchor == Some(next) {
+            return None;
+        }
+        if let Some(previous) = self.anchor.replace(next) {
+            if current.is_empty() {
+                self.by_anchor.remove(&previous);
+            } else {
+                self.by_anchor.insert(previous, current.to_owned());
+            }
+        }
+        Some(self.by_anchor.remove(&next).unwrap_or_default())
+    }
+}
+
 #[derive(Clone)]
 struct ChatUi {
     reader_focus: FocusHandle,
@@ -122,6 +148,7 @@ struct ChatUi {
     _query_submit: Rc<Subscription>,
     query_input: Entity<TextareaState>,
     note_input: Entity<InputState>,
+    note_drafts: NoteDrafts,
     reader_scroll: ScrollHandle,
     retrieval_details: bool,
     reader_transition: ReaderTransition,
@@ -197,6 +224,7 @@ impl ChatUi {
             _query_submit: Rc::new(query_submit),
             query_input,
             note_input,
+            note_drafts: NoteDrafts::default(),
         }
     }
 }
@@ -552,6 +580,23 @@ impl DesktopView {
                     | WorkerEvent::PreferenceWarning(_)
             ) {
                 self.global_busy = false;
+            }
+            if let WorkerEvent::Block { block, .. } = &event {
+                // A successful citation load starts at the beginning, as in prototype.js
+                // showLaw(). Reset only on success (a failed load leaves the old page intact).
+                self.chat_ui
+                    .reader_scroll
+                    .set_offset(gpui_kit::point(px(0.), px(0.)));
+                let current = self.chat_ui.note_input.read(cx).value().to_string();
+                if let Some(draft) = self
+                    .chat_ui
+                    .note_drafts
+                    .switch_to((block.block_id, block.version_id), &current)
+                {
+                    self.chat_ui.note_input.update(cx, |input, cx| {
+                        input.set_value(draft, window, cx);
+                    });
+                }
             }
             self.presenter.apply(event);
             self.chat_ui.result_focus.resize_with(
@@ -4405,10 +4450,19 @@ impl Render for DesktopView {
                         .label("法条原文")
                         .icon(crate::visual::icon("book"))
                         .on_click(cx.listener(|view, _, window, cx| {
-                            view.chat_ui.citation_focus = Some(view.reader_opener.clone());
-                            view.chat_ui.reader_visible = true;
-                            view.chat_ui.reader_focus.focus(window, cx);
-                            cx.notify();
+                            // The source control is a true toggle, like #sourceToggle
+                            // in the approved prototype. Keep the original focus return.
+                            if view.chat_ui.reader_visible {
+                                view.close_reader(window, cx);
+                            } else {
+                                view.chat_ui.citation_focus = Some(view.reader_opener.clone());
+                                view.chat_ui
+                                    .reader_scroll
+                                    .set_offset(gpui_kit::point(px(0.), px(0.)));
+                                view.chat_ui.reader_visible = true;
+                                view.chat_ui.reader_focus.focus(window, cx);
+                                cx.notify();
+                            }
                         })),
                 )
             })
@@ -4829,6 +4883,26 @@ impl Render for DesktopView {
 mod tests {
     use super::{PathPicker, validate_picked_path};
     use std::fs;
+
+    #[test]
+    fn note_drafts_follow_exact_source_revisions() {
+        let version = lawkb_app::LegalVersionId::new();
+        let a = (lawkb_app::BlockRevisionId::new(), version);
+        let b = (lawkb_app::BlockRevisionId::new(), version);
+        let other_version = (a.0, lawkb_app::LegalVersionId::new());
+        let mut drafts = super::NoteDrafts::default();
+        assert_eq!(drafts.switch_to(a, ""), Some(String::new()));
+        assert_eq!(drafts.switch_to(a, "for a"), None);
+        assert_eq!(drafts.switch_to(b, "for a"), Some(String::new()));
+        assert_eq!(
+            drafts.switch_to(other_version, "for b"),
+            Some(String::new())
+        );
+        assert_eq!(drafts.switch_to(a, "other"), Some("for a".into()));
+        assert_eq!(drafts.switch_to(b, ""), Some("for b".into()));
+        assert_eq!(drafts.switch_to(a, "keep b"), Some(String::new()));
+        assert_eq!(drafts.switch_to(other_version, ""), Some("other".into()));
+    }
 
     #[test]
     fn composer_submission_requires_an_idle_nonblank_draft() {
