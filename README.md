@@ -1,4 +1,9 @@
-# lawkb
+<h1>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/brand/logo-reverse.svg">
+    <img src="assets/brand/logo.svg" alt="LawKB" width="238">
+  </picture>
+</h1>
 
 面向个人的本地优先法律知识库，支持混合检索、离线文档解析、可插拔本地/云端生成模型以及 GPUI 桌面端与 CLI。
 

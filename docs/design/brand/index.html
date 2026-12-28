@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>LawKB · 品牌标识规范</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#e3eae7;color:#1d2b29;font:18px/1.6 "Segoe UI","Microsoft YaHei UI","PingFang SC",sans-serif}
+h1,h2,p{margin:0}img{display:block}h1{display:flex;gap:24px;align-items:center;font-size:20px}h2{font-size:17px;letter-spacing:.03em;display:flex;align-items:center;gap:15px;font-weight:600}
+i{font:600 15px "Segoe UI",sans-serif;color:#126452;letter-spacing:.08em}
+#sheet{width:1440px;margin:auto;background:#fff}
+header,footer{display:flex;justify-content:space-between;align-items:center;padding:0 68px;height:94px}
+header span,footer span{font-size:14px;color:#506560;letter-spacing:.1em;font-weight:550}
+header b{font-size:22px;color:#126452;letter-spacing:-.02em}
+.hero{display:grid;grid-template-columns:64% 36%;height:400px}
+.plate{display:grid;place-items:center;background:#f3f7f5;position:relative}
+.plate small{position:absolute;left:68px;bottom:32px;color:#4f655f;font-size:15px}
+.green{background:#126452}.green small{left:42px;color:white}
+.row{display:grid;grid-template-columns:1fr 1fr;border-bottom:1px solid #d9e2de}
+.row>section{padding:36px 68px 38px}
+.row>section+section{border-left:1px solid #d9e2de}
+p{font-size:17px;line-height:1.8;color:#405853}
+.guide,.sizes,.colors,.fonts{height:164px;display:flex;align-items:center;gap:32px}
+.tile{display:flex;align-items:center;gap:14px;flex-direction:column;justify-content:end}
+.tile span,.colors code{color:#465c57;font-size:14px}
+.grid{width:160px;height:144px;display:grid;place-items:center;border:1px dashed #6f9389;position:relative}
+.grid:after{position:absolute;content:"";inset:27px;border:1px solid #90a69f}
+.grid:before{position:absolute;bottom:7px;left:8px;content:"¼ W";font:12px "Segoe UI";color:#38574e}
+.guide{height:192px;gap:42px}
+.lockups{display:flex;flex-direction:column;gap:25px;align-items:center}
+.sizes{justify-content:space-between;align-items:end;margin:7px 0 15px}
+.colors{gap:0;height:130px}
+.swatch{flex:1;display:flex;flex-direction:column;gap:8px}
+.swatch div{height:54px;color:white;padding:12px 14px;font:500 16px/30px "Segoe UI",sans-serif}
+.swatch code{font:16px Consolas,monospace}
+.fonts{height:130px;gap:40px}
+.fonts strong{font-size:31px;letter-spacing:-.035em}
+.fonts em{font:580 29px "Microsoft YaHei UI","PingFang SC",sans-serif}
+.rules{display:grid;grid-template-columns:1fr 1fr;gap:136px;padding:28px 68px;background:#f3f7f5}
+.rules div{display:flex;gap:20px;align-items:baseline}.rules strong{color:#126452;flex:none}
+footer{height:68px}
+</style></head><body>
+<div id="sheet">
+<header><h1><b>LawKB</b>品牌标识规范</h1><span>BRAND IDENTITY　 /　 01</span></header>
+<div class="hero">
+ <div class="plate"><img width="588" src="../../../assets/brand/logo.svg" alt="LawKB 横式标识"><small>左右书页的留白分别构成 L 与 K，取自 Law 和 Knowledge。</small></div>
+ <div class="plate green"><img width="162" src="../../../assets/brand/logo-stacked-reverse.svg" alt="反白竖式标识"><small>深色背景 · 反白组合</small></div>
+</div>
+<div class="row">
+ <section><h2><i>01</i>组合与留白</h2>
+ <div class="guide">
+  <div class="grid"><img src="../../../assets/brand/mark.svg" width="104" alt="标志安全区"></div>
+  <div class="lockups"><img src="../../../assets/brand/logo-mono.svg" width="270" alt="单色横式"><img src="../../../assets/brand/logo-compact.svg" width="172" alt="紧凑组合"></div>
+ </div>
+ <p>以书形宽度 W 为基准，四周至少留出 ¼ W。<br>横式用于首屏，空间受限时用紧凑组合。</p>
+ </section>
+ <section><h2><i>02</i>应用图标与最小尺寸</h2>
+ <div class="sizes">
+ <div class="tile"><img width="128" height="128" src="../../../assets/brand/png/lawkb-128.png" alt="应用图标 128 像素"><span>128</span></div>
+ <div class="tile"><img width="64" height="64" src="../../../assets/brand/png/lawkb-64.png" alt="应用图标 64 像素"><span>64</span></div>
+ <div class="tile"><img width="48" height="48" src="../../../assets/brand/png/lawkb-48.png" alt="应用图标 48 像素"><span>48</span></div>
+ <div class="tile"><img width="32" height="32" src="../../../assets/brand/png/lawkb-32.png" alt="应用图标 32 像素"><span>32</span></div>
+ <div class="tile"><img width="24" height="24" src="../../../assets/brand/png/lawkb-24.png" alt="应用图标 24 像素"><span>24</span></div>
+ <div class="tile"><img width="16" height="16" src="../../../assets/brand/png/lawkb-16.png" alt="应用图标 16 像素"><span>16</span></div>
+ </div>
+ <p>16–24 像素用简化图形。界面独立图形至少 24 像素。<br>紧凑组合的字标高度至少 12 像素。</p>
+ </section>
+</div>
+<div class="row">
+ <section><h2><i>03</i>品牌色</h2>
+ <div class="colors"><div class="swatch"><div style="background:#126452">primary</div><code>#126452</code></div><div class="swatch"><div style="background:#1d2b29">text</div><code>#1D2B29</code></div><div class="swatch"><div style="background:#e1f0eb;color:#1d2b29">selected</div><code>#E1F0EB</code></div></div>
+ <p>图形使用深绿，字标使用墨色。浅绿用于选中状态。</p>
+ </section>
+ <section><h2><i>04</i>字标与界面字体</h2>
+ <div class="fonts"><img src="../../../assets/brand/wordmark.svg" alt="LawKB 固定字标" width="175"><em>核对原文</em><strong>Aa 21</strong></div>
+ <p>字标使用固定矢量轮廓。界面使用平台系统字体。</p>
+ </section>
+</div>
+<div class="rules"><div><strong>建议</strong><p>深色底用反白，单色输出使用完整轮廓。</p></div><div><strong>避免</strong><p>拉伸、旋转、叠加阴影或改写字标大小写。</p></div></div>
+<footer><span>LawKB　 /　 本地法律知识库</span><span>SYMBOL　 +　 WORDMARK　 /　 V1.0</span></footer>
+</div>
+</body></html>

@@ -22,6 +22,9 @@ default = []
 gpui-ui = ["dep:gpui-kit", "dep:unicode-segmentation"]
 driver = ["gpui-ui", "gpui-kit/driver"]
 
+[target.'cfg(windows)'.build-dependencies]
+embed-resource = "3.0.12"
+
 [lints]
 workspace = true
 

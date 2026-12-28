@@ -28,6 +28,37 @@ MANIFEST = b"""<assembly xmlns="urn:schemas-microsoft-com:asm.v1" manifestVersio
 
 
 class ManifestTests(unittest.TestCase):
+    def test_brand_icon_checks_every_payload_and_group(self):
+        from check_windows_desktop_manifest import check_brand_icon
+        ico = Path(__file__).resolve().parents[1] / "assets/brand/lawkb.ico"
+        data = ico.read_bytes()
+        count, = struct.unpack_from("<H", data, 4)
+        group = bytearray(data[:6])
+        images = {}
+        for i in range(count):
+            start = 6 + i * 16
+            size, offset = struct.unpack_from("<II", data, start + 8)
+            group.extend(data[start:start + 12] + struct.pack("<H", 101 + i))
+            images[101 + i] = data[offset:offset + size]
+
+        def resource(path, number, kind):
+            if kind == 14 and number == 1:
+                return bytes(group)
+            self.assertEqual(kind, 3)
+            return images[number]
+
+        with patch("check_windows_desktop_manifest.read_resource", side_effect=resource):
+            self.assertEqual(check_brand_icon(Path("desktop.exe"), ico), 10)
+            images[100 + count] = b"wrong"
+            with self.assertRaisesRegex(ValueError, "content mismatch"):
+                check_brand_icon(Path("desktop.exe"), ico)
+            group[6] ^= 1
+            with self.assertRaisesRegex(ValueError, "metadata mismatch"):
+                check_brand_icon(Path("desktop.exe"), ico)
+            group.pop()
+            with self.assertRaisesRegex(ValueError, "directory"):
+                check_brand_icon(Path("desktop.exe"), ico)
+
     def test_gpui_manifest_preserves_required_desktop_behavior(self):
         errors, warnings = inspect_manifest(MANIFEST)
         self.assertEqual(errors, [])

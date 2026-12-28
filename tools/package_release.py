@@ -559,6 +559,17 @@ def main() -> int:
         packaged_binaries = {binary: bin_dir / f"{binary}{suffix}" for binary in binary_ids}
         for binary, source in sources.items():
             copy_if_regular(source, packaged_binaries[binary], binary)
+        if platform_name == "windows" and sys.platform == "win32" and "lawkb-desktop" in packaged_binaries:
+            desktop = packaged_binaries["lawkb-desktop"]
+            # Cross-platform layout tests use non-executable placeholder files.
+            with desktop.open("rb") as stream:
+                is_pe = stream.read(2) == b"MZ"
+            if is_pe:
+                from check_windows_desktop_manifest import check_brand_icon
+                try:
+                    check_brand_icon(desktop, repo / "assets/brand/lawkb.ico")
+                except (OSError, ValueError, RuntimeError) as exc:
+                    fail(f"Windows desktop icon verification failed: {exc}")
         if split:
             write_text(bin_dir / "lawkb-product.json", json.dumps({
                 "schema_version": 1, "product": args.product,

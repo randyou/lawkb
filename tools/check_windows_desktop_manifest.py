@@ -41,6 +41,10 @@ def read_pe_stack_reserve(path: Path) -> int:
 
 
 def read_manifest(path: Path) -> bytes:
+    return read_resource(path, 1, 24)
+
+
+def read_resource(path: Path, resource_id: int, kind: int) -> bytes:
     if sys.platform != "win32":
         raise RuntimeError("Reading the executable resource requires Windows")
     from ctypes import wintypes as w
@@ -62,18 +66,38 @@ def read_manifest(path: Path) -> bytes:
     if not image:
         raise ctypes.WinError(ctypes.get_last_error())
     try:
-        # CREATEPROCESS_MANIFEST_RESOURCE_ID (1), RT_MANIFEST (24)
-        res = kernel.FindResourceW(image, 1, 24)
+        res = kernel.FindResourceW(image, resource_id, kind)
         if not res:
-            raise RuntimeError("Executable has no default application manifest (resource 1)")
+            raise ValueError(f"Missing Windows resource type={kind} id={resource_id}")
         handle = kernel.LoadResource(image, res)
         size = kernel.SizeofResource(image, res)
         address = kernel.LockResource(handle) if handle else None
         if not address or not size or size > 1024 * 1024:
-            raise RuntimeError("Invalid manifest resource")
+            raise RuntimeError("Invalid PE resource")
         return ctypes.string_at(address, size)
     finally:
         kernel.FreeLibrary(image)
+
+
+def check_brand_icon(path: Path, ico: Path) -> int:
+    """Compare the GPUI window icon group and each RT_ICON to the source ICO."""
+    source = ico.read_bytes()
+    group = read_resource(path, 1, 14)  # RT_GROUP_ICON used by GPUI
+    if len(source) < 6 or source[:4] != b"\x00\x00\x01\x00" or group[:6] != source[:6]:
+        raise ValueError("LawKB icon group header mismatch")
+    count, = struct.unpack_from("<H", source, 4)
+    if not count or len(group) != 6 + 14 * count or len(source) < 6 + 16 * count:
+        raise ValueError("Invalid LawKB icon directory")
+    for index in range(count):
+        g, s = 6 + 14 * index, 6 + 16 * index
+        if group[g:g + 12] != source[s:s + 12]:
+            raise ValueError(f"LawKB icon layer {index} metadata mismatch")
+        resource_id, = struct.unpack_from("<H", group, g + 12)
+        size, offset = struct.unpack_from("<II", source, s + 8)
+        if (not size or offset < 6 + 16 * count or offset + size > len(source)
+                or read_resource(path, resource_id, 3) != source[offset:offset + size]):
+            raise ValueError(f"LawKB icon layer {index} content mismatch")
+    return count
 
 
 def inspect_manifest(data: bytes) -> tuple[list[str], list[str]]:
@@ -117,6 +141,13 @@ def main():
     parser.add_argument("--min-stack-reserve-mib", type=int, default=0,
                         help="Also check the desktop PE stack reserve in MiB")
     args = parser.parse_args()
+    ico = Path(__file__).resolve().parents[1] / "assets/brand/lawkb.ico"
+    try:
+        layers = check_brand_icon(args.executable, ico)
+    except (OSError, ValueError, RuntimeError) as exc:
+        print(f"FAIL: {exc}", file=sys.stderr)
+        return 1
+    print(f"PASS: LawKB EXE icon ({layers} layers)")
     reserve = read_pe_stack_reserve(args.executable)
     print(f"PE stack reserve: {reserve} bytes")
     if reserve < args.min_stack_reserve_mib * 1024 * 1024:

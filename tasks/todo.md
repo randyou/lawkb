@@ -3,7 +3,8 @@
 ## v0.2.0 当前计划
 
 - [x] 工作树、逐功能提交、产物分类与交接要求已写入 AGENTS.md。
-- [ ] 在视觉开发分支统一品牌来源，核对侧栏与三端应用图标。
+- [x] 侧栏和 README 共用品牌素材，普通 Windows 包内图标 10 层与 Shell 大小图标通过，macOS 和 Linux 打包结构通过。见[品牌验收](../reports/acceptance/v0.2.0/desktop-brand-windows.md)。
+- [ ] 签名后复查任务栏、Dock 和 Linux 启动器。复核 GNU 清单合并警告及长路径声明。
 
 - [x] fd6f632 的 Windows、Linux 核心和原生桌面，以及三端打包烟测通过。历史工作树已在本地归档分支 07dc575 整理，验收摘要见该提交 reports/acceptance/v0.2.0/ci-pr2-fd6f632.md。新临时采集输出使用 .tmp/。
 - [ ] macOS 核心、桌面、自签作业未取得运行器，待授权复验。继续同版输入法、真人读屏、候选评测及三端安装升级回滚验收。

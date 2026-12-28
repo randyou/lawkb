@@ -4,6 +4,14 @@ fn main() {
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("windows") {
         return;
     }
+    #[cfg(windows)]
+    {
+        println!("cargo:rerun-if-changed=lawkb.rc");
+        println!("cargo:rerun-if-changed=../../assets/brand/lawkb.ico");
+        embed_resource::compile_for("lawkb.rc", ["lawkb-desktop"], embed_resource::NONE)
+            .manifest_required()
+            .expect("embed the LawKB desktop icon");
+    }
     // Windows CI hit STATUS_STACK_OVERFLOW with the default 2 MiB PE reserve.
     // Reserve 16 MiB of virtual address space; the loader commits pages on use.
     // This affects only the native desktop binary, not workers or libraries.

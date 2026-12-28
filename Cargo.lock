@@ -6645,6 +6645,7 @@ dependencies = [
 name = "lawkb-desktop"
 version = "0.1.0"
 dependencies = [
+ "embed-resource",
  "fs2",
  "gpui-kit",
  "lawkb-app",

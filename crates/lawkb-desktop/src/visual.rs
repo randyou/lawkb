@@ -178,13 +178,13 @@ pub fn brand_logo(dark: bool) -> gpui_kit::Img {
     static LIGHT: LazyLock<Arc<gpui_kit::Image>> = LazyLock::new(|| {
         Arc::new(gpui_kit::Image::from_bytes(
             gpui_kit::ImageFormat::Svg,
-            include_bytes!("brand/logo-compact.svg").to_vec(),
+            include_bytes!("../../../assets/brand/logo-compact.svg").to_vec(),
         ))
     });
     static DARK: LazyLock<Arc<gpui_kit::Image>> = LazyLock::new(|| {
         Arc::new(gpui_kit::Image::from_bytes(
             gpui_kit::ImageFormat::Svg,
-            include_bytes!("brand/logo-compact-reverse.svg").to_vec(),
+            include_bytes!("../../../assets/brand/logo-compact-reverse.svg").to_vec(),
         ))
     });
     gpui_kit::img(if dark {
