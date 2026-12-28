@@ -10,6 +10,7 @@ import os
 from pathlib import Path
 import shutil
 import subprocess
+import sys
 import tempfile
 
 from smoke_desktop_navigation import ROOT, require, stage, uia_note_persistence
@@ -229,6 +230,49 @@ def native_uia(exe, env, workspace, expected, root):
                 f"startup={startup!r}; synthetic note persistence={persistence}")
 
 
+def check_pending_index(exe, cli, workspace, root, env):
+    """A real import after indexing should not be presented as fully covered."""
+    root.mkdir()
+    doc = root / "pending.md"
+    doc.write_text("# 待索引合成资料\n\n第一条 这是一份只用于回归的合成记录。", encoding="utf8")
+    subprocess.run([cli, "--workspace", workspace, "import", doc], cwd=cli.parent,
+                   env=dict(env, LAWKB_CONFIG_DIR=str(root / "cli-config")), check=True,
+                   stdout=subprocess.DEVNULL, timeout=90)
+    prefs = profile(root / "profile", workspace, "light", False, 100)
+    run_env = dict(env, GPUI_KIT_DRIVER="stdin", GPUI_KIT_DRIVER_SIZE="1440x920",
+                   LAWKB_DRIVER_CONFIG_DIR=str(prefs), LAWKB_DESKTOP_INSTANCE_LOCK=str(root / "lock"),
+                   LAWKB_DESKTOP_STARTUP_LOG=str(root / "startup.log"))
+    with VersionDriver(exe, run_env, root) as driver:
+        cmd = driver.command
+        def search():
+            cmd("click label:输入法律问题")
+            cmd("key cmd-a" if sys.platform == "darwin" else "key ctrl-a")
+            cmd("type " + QUERY)
+            cmd("key enter")
+            for _ in range(40):
+                cmd("wait 100")
+                if cmd('find "label:原文 1"'):
+                    return
+            raise RuntimeError("Expected sufficient evidence from the original active index")
+        cmd("wait 700")
+        search()
+        require(cmd("find id:pending-index-title"), "Pending import missing from search")
+        cmd("click label:查看索引状态")
+        cmd("wait 220")
+        require(cmd("find label:刷新状态"), "Index status action did not navigate to maintenance")
+        cmd("click label:重建索引")
+        for _ in range(70):
+            cmd("wait 150")
+            if any("待处理或未索引条目估计：0" in str(row) for row in cmd("find role:label")):
+                break
+        else:
+            raise RuntimeError("Index inventory did not reach zero pending items after rebuilding")
+        cmd("click label:返回对话")
+        cmd("wait 200")
+        search()
+        require(not cmd("find id:pending-index-title"), "Pending warning survived successful rebuild")
+
+
 def smoke(binaries, root, check_native_uia):
     cli = stage(binaries, root / "cli", "cli")
     exe = stage(binaries, root / "desktop", "desktop")
@@ -244,6 +288,7 @@ def smoke(binaries, root, check_native_uia):
         driver_checks(exe, env, workspace, expected, root / name, size, appearance, contrast, zoom)
     if check_native_uia and os.name == "nt":
         native_uia(exe, env, workspace, expected, root / "uia")
+    check_pending_index(exe, cli, workspace, root / "pending", env)
     if os.name == "nt":
         for directory, binary in ((cli.parent, cli), (exe.parent, exe)):
             remove_staged_exe(binary)

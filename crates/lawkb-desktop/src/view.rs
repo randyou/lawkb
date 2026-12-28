@@ -3908,6 +3908,57 @@ impl Render for DesktopView {
             }
         }
         let mut results = div().flex().flex_col().gap_1();
+        // A retrieval snapshot covers only the active index. Use the actual, workspace-scoped
+        // maintenance estimate to disclose imported blocks not covered by that generation.
+        // Do not replace the query's evidence status, hide engine errors, or invent a percentage.
+        let searched = self.presenter.search.is_some()
+            || (self.presenter.last_search_request != 0
+                && self.presenter.phase == Some(crate::presenter::Phase::Error));
+        let reported = self
+            .presenter
+            .search
+            .as_ref()
+            .map_or(0, |o| o.pending_index);
+        let estimate = self
+            .presenter
+            .maintenance
+            .as_ref()
+            .map_or(0, |m| m.index.pending_items);
+        if searched && (reported > 0 || estimate > 0) {
+            let detail = if reported > 0 {
+                format!("有 {reported} 条资料待处理。请在索引完成后重新检索，以免遗漏。")
+            } else {
+                format!(
+                    "预计有 {estimate} 条资料尚未纳入当前索引。请在索引完成后重新检索，以免遗漏。"
+                )
+            };
+            results = results.child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .items_start()
+                    .gap_2()
+                    .p_4()
+                    .rounded_lg()
+                    .bg(cx.theme().accent)
+                    .child(
+                        Label::new("资料尚未完成索引")
+                            .id("pending-index-title")
+                            .font_weight(FontWeight::SEMIBOLD),
+                    )
+                    .child(Label::new(detail).id("pending-index-detail"))
+                    .child(
+                        Button::new("show-index-status")
+                            .label("查看索引状态")
+                            .on_click(cx.listener(|view, _, window, cx| {
+                                view.switch_page(true, window, cx);
+                                if view.settings_open {
+                                    view.choose_category(Category::Index, window, cx);
+                                }
+                            })),
+                    ),
+            );
+        }
         if let Some(outcome) = &self.presenter.search {
             let expanded = self.chat_ui.retrieval_details;
             let heading = if outcome.hits.is_empty()
@@ -3944,9 +3995,6 @@ impl Render for DesktopView {
                             })),
                     ),
             );
-            if outcome.pending_index > 0 {
-                results = results.child(Label::new(format!("待索引 · {}", outcome.pending_index)));
-            }
             if !self.presenter.review_notes.is_empty() {
                 results = results.child(Label::new(format!(
                     "待复核笔记 · {}",
