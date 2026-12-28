@@ -174,6 +174,19 @@ fn citation_reveal_delta(viewport: Bounds<Pixels>, citation: Bounds<Pixels>) -> 
     }
 }
 
+#[derive(Clone, Copy)]
+enum ReviewPage {
+    Note(lawkb_app::NoteId),
+    Original(lawkb_app::NoteId),
+}
+impl ReviewPage {
+    fn note_id(self) -> lawkb_app::NoteId {
+        match self {
+            Self::Note(id) | Self::Original(id) => id,
+        }
+    }
+}
+
 #[derive(Clone)]
 struct ChatUi {
     reader_focus: FocusHandle,
@@ -192,8 +205,7 @@ struct ChatUi {
     reader_transition: ReaderTransition,
     reader_visible: bool,
     notes_open: bool,
-    review_note: Option<lawkb_app::NoteId>,
-    inspect_review_source: bool,
+    review_note: Option<ReviewPage>,
     answer_focus: Vec<FocusHandle>,
     answer_cancel: Option<tokio::sync::watch::Sender<bool>>,
     last_scope: Option<lawkb_app::SearchRequest>,
@@ -266,7 +278,6 @@ impl ChatUi {
             reader_visible: false,
             notes_open: false,
             review_note: None,
-            inspect_review_source: false,
             answer_focus: Vec::new(),
             answer_cancel: None,
             last_scope: None,
@@ -4413,7 +4424,7 @@ impl Render for DesktopView {
                     .label("读取待复核笔记")
                     .disabled(self.global_busy)
                     .on_click(cx.listener(|view, _, _, cx| {
-                        view.send("正在读取待复核笔记…", Command::LoadReviewNotes, cx)
+                        view.send("正在读取待复核笔记…", Command::LoadReviewNotes, cx);
                     })),
             );
         }
@@ -4424,8 +4435,7 @@ impl Render for DesktopView {
                     .ghost()
                     .label(format!("复核笔记 {}", index + 1))
                     .on_click(cx.listener(move |view, _, window, cx| {
-                        view.chat_ui.review_note = Some(id);
-                        view.chat_ui.inspect_review_source = false;
+                        view.chat_ui.review_note = Some(ReviewPage::Note(id));
                         view.chat_ui.notes_open = false;
                         view.chat_ui.reader_visible = true;
                         view.chat_ui
@@ -4436,10 +4446,12 @@ impl Render for DesktopView {
                     })),
             );
         }
-        let reviewing = self
-            .chat_ui
-            .review_note
-            .and_then(|id| self.presenter.review_notes.iter().find(|n| n.id == id));
+        let reviewing = self.chat_ui.review_note.and_then(|page| {
+            self.presenter
+                .review_notes
+                .iter()
+                .find(|n| n.id == page.note_id())
+        });
         let evidence_insufficient = self.presenter.search.as_ref().is_some_and(|outcome| {
             outcome.evidence_status == lawkb_app::EvidenceStatus::Insufficient
         });
@@ -4451,7 +4463,7 @@ impl Render for DesktopView {
             }
             _ => None,
         });
-        let unavailable = self.chat_ui.inspect_review_source
+        let unavailable = matches!(self.chat_ui.review_note, Some(ReviewPage::Original(_)))
             && review_anchor.is_some_and(|(_, block)| block.is_none());
         let reader = if unavailable {
             let (version, _) = review_anchor.expect("viewed only for an exact missing anchor");
@@ -4476,7 +4488,10 @@ impl Render for DesktopView {
                     Button::new("back-review-note")
                         .label("返回历史笔记")
                         .on_click(cx.listener(|view, _, window, cx| {
-                            view.chat_ui.inspect_review_source = false;
+                            view.chat_ui.review_note = view
+                                .chat_ui
+                                .review_note
+                                .map(|p| ReviewPage::Note(p.note_id()));
                             view.chat_ui.reader_focus.focus(window, cx);
                             cx.notify();
                         })),
@@ -4529,7 +4544,10 @@ impl Render for DesktopView {
                                 if let Some(block) = block {
                                     view.show_block(block, version, cx);
                                 } else {
-                                    view.chat_ui.inspect_review_source = true;
+                                    view.chat_ui.review_note = view
+                                        .chat_ui
+                                        .review_note
+                                        .map(|p| ReviewPage::Original(p.note_id()));
                                     view.chat_ui
                                         .reader_scroll
                                         .set_offset(gpui_kit::point(px(0.), px(0.)));
@@ -5456,9 +5474,9 @@ impl Render for DesktopView {
                     |el, detail| {
                         let danger = cx.theme().danger;
                         let wash = if cx.theme().mode.is_dark() {
-                            0x442a26
+                            0x0044_2a26
                         } else {
-                            0xfff1ed
+                            0x00ff_f1ed
                         };
                         el.child(
                             div()
