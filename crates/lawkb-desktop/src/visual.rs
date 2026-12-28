@@ -169,6 +169,28 @@ impl Layout {
 // Unbranded, original prototype glyphs. Inline data makes the same drawing
 // available on all native platforms without relying on the default icon bundle.
 #[cfg(feature = "gpui-ui")]
+/// Compact wordmark from the approved v0.2.0 prototype; local bytes only.
+pub fn brand_logo(dark: bool) -> gpui_kit::Img {
+    use std::sync::{Arc, LazyLock};
+    static LIGHT: LazyLock<Arc<gpui_kit::Image>> = LazyLock::new(|| {
+        Arc::new(gpui_kit::Image::from_bytes(
+            gpui_kit::ImageFormat::Svg,
+            include_bytes!("brand/logo-compact.svg").to_vec(),
+        ))
+    });
+    static DARK: LazyLock<Arc<gpui_kit::Image>> = LazyLock::new(|| {
+        Arc::new(gpui_kit::Image::from_bytes(
+            gpui_kit::ImageFormat::Svg,
+            include_bytes!("brand/logo-compact-reverse.svg").to_vec(),
+        ))
+    });
+    gpui_kit::img(if dark {
+        Arc::clone(&DARK)
+    } else {
+        Arc::clone(&LIGHT)
+    })
+}
+
 pub fn icon(name: &str) -> gpui_kit::component::Icon {
     let path = match name {
         "back" => "M20 12H4m7-7-7 7 7 7",

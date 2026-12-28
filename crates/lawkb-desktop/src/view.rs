@@ -805,12 +805,19 @@ impl DesktopView {
                     .flex()
                     .items_center()
                     .justify_between()
-                    .px(px(layout.px(16.)))
+                    .pl(px(layout.px(18.)))
+                    .pr(px(layout.px(18.)))
+                    .pt(px(layout.px(12.)))
                     .child(
                         div()
-                            .font_weight(FontWeight::BOLD)
-                            .text_size(px(layout.px(26.)))
-                            .child("LawKB"),
+                            .id("lawkb-brand-logo")
+                            .role(gpui_kit::Role::Image)
+                            .aria_label("LawKB")
+                            .w(px(layout.px(116.)))
+                            .h(px(layout.px(116. * 70. / 348.)))
+                            .child(
+                                crate::visual::brand_logo(cx.theme().mode.is_dark()).size_full(),
+                            ),
                     )
                     .child(
                         Button::new("rail-toggle")
@@ -834,19 +841,44 @@ impl DesktopView {
                         Button::new("new-chat")
                             .primary()
                             .h(px(layout.px(42.)))
-                            .icon(crate::visual::icon("plus"))
-                            .label("新建会话")
+                            .px(px(layout.px(12.)))
+                            .accessibility_label("新建会话")
+                            .child(
+                                div()
+                                    .w_full()
+                                    .flex()
+                                    .items_center()
+                                    .gap(px(layout.px(10.)))
+                                    .child(crate::visual::icon("plus").size(px(layout.px(16.))))
+                                    .child(
+                                        div()
+                                            .text_size(px(layout.px(14.)))
+                                            .font_weight(FontWeight::SEMIBOLD)
+                                            .child("新对话"),
+                                    )
+                                    .child(div().flex_1())
+                                    .child(div().text_size(px(layout.px(12.32))).child(
+                                        if cfg!(target_os = "macos") {
+                                            "⌘ N"
+                                        } else {
+                                            "Ctrl N"
+                                        },
+                                    )),
+                            )
                             .disabled(disabled)
                             .on_click(cx.listener(|view, _, window, cx| view.new_chat(window, cx))),
                     )
-                    .child(
+                    .child(gpui_kit::Styled::h(
                         Input::new(&self.session_find)
                             .id("find-chat")
                             .accessibility_id("find-chat")
                             .aria_label("查找会话")
-                            .prefix(crate::visual::icon("search"))
-                            .with_size(Size::Large),
-                    )
+                            .prefix(crate::visual::icon("search").size(px(layout.px(18.))))
+                            .with_size(Size::Medium)
+                            .pl(px(layout.px(11.2)))
+                            .gap(px(layout.px(8.8))),
+                        px(layout.px(40.)),
+                    ))
                     .child(
                         Label::new("会话")
                             .text_sm()
@@ -869,7 +901,6 @@ impl DesktopView {
                     .flex_col()
                     .gap_2()
                     .px(px(layout.px(16.)))
-                    .pb(px(layout.px(8.)))
                     .child(
                         Label::new(
                             if self.history_file.as_ref().is_some_and(HistoryFile::enabled) {
@@ -932,13 +963,41 @@ impl DesktopView {
                             .w_full()
                             .border_t_1()
                             .border_color(cx.theme().sidebar_border)
-                            .pt_2()
+                            .h(px(layout.px(71.)))
+                            .flex_shrink_0()
+                            .flex()
+                            .flex_col()
+                            .justify_center()
                             .child(
                                 Button::new("switch-page")
                                     .track_focus(&self.rail_last)
                                     .ghost()
-                                    .label("设置")
-                                    .icon(crate::visual::icon("gear"))
+                                    .w_full()
+                                    .h(px(layout.px(44.)))
+                                    .px(px(layout.px(12.)))
+                                    .accessibility_label("设置")
+                                    .child(
+                                        div()
+                                            .w_full()
+                                            .flex()
+                                            .items_center()
+                                            .gap(px(layout.px(9.)))
+                                            .child(
+                                                crate::visual::icon("gear")
+                                                    .size(px(layout.px(19.2))),
+                                            )
+                                            .child(
+                                                div().text_size(px(layout.px(15.2))).child("设置"),
+                                            )
+                                            .child(div().flex_1())
+                                            .child(div().text_size(px(layout.px(12.32))).child(
+                                                if cfg!(target_os = "macos") {
+                                                    "⌘ ,"
+                                                } else {
+                                                    "Ctrl ,"
+                                                },
+                                            )),
+                                    )
                                     .on_click(cx.listener(|view, _, window, cx| {
                                         view.switch_page(true, window, cx)
                                     })),
