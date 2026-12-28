@@ -138,6 +138,11 @@ struct ParkedChat {
     display: ConversationDisplay,
 }
 
+/// Mirrors the prototype: empty and whitespace-only drafts cannot be submitted.
+fn can_submit_query(query: &str, busy: bool) -> bool {
+    !busy && !query.trim().is_empty()
+}
+
 impl ChatUi {
     fn new(window: &mut Window, cx: &mut Context<DesktopView>) -> Self {
         let query_input = cx.new(|cx| {
@@ -1780,24 +1785,17 @@ impl DesktopView {
     }
 
     fn search(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let input = self.chat_ui.query_input.read(cx);
+        let query = input.value().trim().to_owned();
+        if input.is_composing() || !can_submit_query(&query, self.global_busy) {
+            return;
+        }
         if self.workspace_path.is_none() || !self.workspace_has_index {
             self.local_error(
                 "请先在资料设置中打开工作区、导入文件并建立索引，草稿会保留。",
                 cx,
             );
             self.switch_page(true, window, cx);
-            return;
-        }
-        let query = self.chat_ui.query_input.read(cx).value().trim().to_owned();
-        if query.is_empty() {
-            self.presenter.apply(WorkerEvent::Failed {
-                request_id: None,
-                message: "enter a search question first".into(),
-            });
-            cx.notify();
-            return;
-        }
-        if self.global_busy {
             return;
         }
         let filters = self.current_filters(cx);
@@ -4480,6 +4478,10 @@ impl Render for DesktopView {
             .when(self.presenter.search.is_some(), |el| {
                 el.child(preview_panel)
             });
+        let send_enabled =
+            can_submit_query(&self.chat_ui.query_input.read(cx).value(), self.global_busy);
+        let send_palette =
+            crate::visual::palette(cx.theme().mode.is_dark(), self.settings_ui.ui.high_contrast);
         let composer = div()
             .max_w(px(col_width))
             .w_full()
@@ -4532,7 +4534,15 @@ impl Render for DesktopView {
                                     .primary()
                                     .icon(crate::visual::icon("up"))
                                     .accessibility_label("混合检索")
-                                    .rounded(px(layout.px(18.)))
+                                    .disabled(!send_enabled)
+                                    .w(px(layout.px(36.16)))
+                                    .h(px(layout.px(36.16)))
+                                    .rounded(px(layout.px(18.08)))
+                                    .when(!send_enabled, |el| {
+                                        el.bg(gpui_kit::rgb(send_palette.selected))
+                                            .border_color(gpui_kit::rgb(send_palette.selected))
+                                            .text_color(gpui_kit::rgb(send_palette.accent))
+                                    })
                                     .on_click(
                                         cx.listener(|view, _, window, cx| view.search(window, cx)),
                                     ),
@@ -4782,6 +4792,14 @@ impl Render for DesktopView {
 mod tests {
     use super::{PathPicker, validate_picked_path};
     use std::fs;
+
+    #[test]
+    fn composer_submission_requires_an_idle_nonblank_draft() {
+        assert!(!super::can_submit_query("", false));
+        assert!(!super::can_submit_query("  \t\n　", false));
+        assert!(super::can_submit_query("  查询\n  ", false));
+        assert!(!super::can_submit_query("查询", true));
+    }
 
     #[test]
     fn reader_motion_is_continuous_reversible_and_optional() {
