@@ -2283,9 +2283,19 @@ impl DesktopView {
             )
     }
 
+    fn same_query_pending(&self, cx: &Context<Self>) -> bool {
+        self.requests.pending_search(self.chats.active())
+            && self
+                .chats
+                .active_questions()
+                .last()
+                .is_some_and(|q| q.as_str() == self.chat_ui.query_input.read(cx).value().trim())
+    }
+
     fn search(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let input = self.chat_ui.query_input.read(cx);
         if input.is_composing()
+            || self.same_query_pending(cx)
             || !can_submit_query(input.text().slice(..).chars(), self.global_busy)
         {
             return;
@@ -3908,6 +3918,36 @@ impl Render for DesktopView {
             }
         }
         let mut results = div().flex().flex_col().gap_1();
+        let retrieving = self.requests.pending_search(self.chats.active());
+        // Static instructions are deliberately not a second live region. The existing
+        // toast announces start/finish once; do not display a fabricated percentage.
+        if retrieving {
+            results = results.child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap_2()
+                    .p_4()
+                    .rounded_lg()
+                    .bg(cx.theme().accent)
+                    .child(
+                        Label::new("正在检索本地资料")
+                            .id("retrieval-busy-title")
+                            .font_weight(FontWeight::SEMIBOLD),
+                    )
+                    .child(
+                        Label::new("正在匹配条文、核对版本和证据方向。")
+                            .id("retrieval-busy-detail"),
+                    )
+                    .child(
+                        div()
+                            .h(px(f32::from(self.settings_ui.ui.zoom_percent) * 0.04))
+                            .w_full()
+                            .rounded_full()
+                            .bg(cx.theme().border),
+                    ),
+            );
+        }
         // A retrieval snapshot covers only the active index. Use the actual, workspace-scoped
         // maintenance estimate to disclose imported blocks not covered by that generation.
         // Do not replace the query's evidence status, hide engine errors, or invent a percentage.
@@ -3924,7 +3964,7 @@ impl Render for DesktopView {
             .maintenance
             .as_ref()
             .map_or(0, |m| m.index.pending_items);
-        if searched && (reported > 0 || estimate > 0) {
+        if !retrieving && searched && (reported > 0 || estimate > 0) {
             let detail = if reported > 0 {
                 format!("有 {reported} 条资料待处理。请在索引完成后重新检索，以免遗漏。")
             } else {
@@ -3959,7 +3999,7 @@ impl Render for DesktopView {
                     ),
             );
         }
-        if let Some(outcome) = &self.presenter.search {
+        if let Some(outcome) = self.presenter.search.as_ref().filter(|_| !retrieving) {
             let expanded = self.chat_ui.retrieval_details;
             let heading = if outcome.hits.is_empty()
                 || outcome.evidence_status == lawkb_app::EvidenceStatus::Insufficient
@@ -5783,7 +5823,7 @@ impl Render for DesktopView {
             });
         let send_enabled = can_submit_query(
             self.chat_ui.query_input.read(cx).text().slice(..).chars(),
-            self.global_busy,
+            self.global_busy || self.same_query_pending(cx),
         );
         let send_palette =
             crate::visual::palette(cx.theme().mode.is_dark(), self.settings_ui.ui.high_contrast);

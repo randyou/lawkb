@@ -74,6 +74,11 @@ impl Requests {
         self.pending.insert(id, target);
         id
     }
+    pub fn pending_search(&self, session: SessionId) -> bool {
+        self.pending
+            .values()
+            .any(|r| r.session == session && r.kind == RequestKind::Search)
+    }
     pub fn route(&mut self, id: u64, terminal: bool) -> Option<RequestTarget> {
         if terminal {
             self.pending.remove(&id)
@@ -379,6 +384,8 @@ mod tests {
         };
         let old = requests.start(left);
         let other = requests.start(right);
+        assert!(requests.pending_search(left.session));
+        assert!(!requests.pending_search(right.session));
         let fresh = requests.start(RequestTarget { turn: 1, ..left });
         assert_eq!(requests.route(old, true), None);
         assert_eq!(requests.route(other, false), Some(right));
@@ -387,6 +394,7 @@ mod tests {
         assert_eq!(requests.route(other, true), None);
         let before = requests.start(left);
         requests.reset_workspace();
+        assert!(!requests.pending_search(left.session));
         assert_eq!(requests.route(before, true), None);
         assert!(requests.start(left) > before);
     }
