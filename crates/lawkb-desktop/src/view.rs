@@ -193,6 +193,7 @@ struct ChatUi {
     reader_visible: bool,
     notes_open: bool,
     review_note: Option<lawkb_app::NoteId>,
+    inspect_review_source: bool,
     answer_focus: Vec<FocusHandle>,
     answer_cancel: Option<tokio::sync::watch::Sender<bool>>,
     last_scope: Option<lawkb_app::SearchRequest>,
@@ -265,6 +266,7 @@ impl ChatUi {
             reader_visible: false,
             notes_open: false,
             review_note: None,
+            inspect_review_source: false,
             answer_focus: Vec::new(),
             answer_cancel: None,
             last_scope: None,
@@ -4397,6 +4399,7 @@ impl Render for DesktopView {
                     .label(format!("复核笔记 {}", index + 1))
                     .on_click(cx.listener(move |view, _, window, cx| {
                         view.chat_ui.review_note = Some(id);
+                        view.chat_ui.inspect_review_source = false;
                         view.chat_ui.notes_open = false;
                         view.chat_ui.reader_visible = true;
                         view.chat_ui
@@ -4414,7 +4417,58 @@ impl Render for DesktopView {
         let evidence_insufficient = self.presenter.search.as_ref().is_some_and(|outcome| {
             outcome.evidence_status == lawkb_app::EvidenceStatus::Insufficient
         });
-        let reader = if let Some(note) = reviewing {
+        // Only a LegalUnit anchor has an exact (version, unit) lookup. A free
+        // quote or work note with no resolved block is not proof of a missing revision.
+        let review_anchor = reviewing.and_then(|note| match note.target {
+            lawkb_app::NoteTarget::LegalUnit { version_id, .. } => {
+                Some((version_id, note.resolved_block_id))
+            }
+            _ => None,
+        });
+        let unavailable = self.chat_ui.inspect_review_source
+            && review_anchor.is_some_and(|(_, block)| block.is_none());
+        let reader = if unavailable {
+            let (version, _) = review_anchor.expect("viewed only for an exact missing anchor");
+            div()
+                .flex()
+                .flex_col()
+                .gap_3()
+                .child(
+                    Label::new("原修订不可用")
+                        .id("unavailable-note-source")
+                        .font_weight(FontWeight::SEMIBOLD),
+                )
+                .child(
+                    Label::new("没有找到该引用对应的原版条文。不会自动替换为其他版本。").text_sm(),
+                )
+                .child(
+                    Label::new(format!("原版本 {version}"))
+                        .id("unavailable-note-version")
+                        .text_sm(),
+                )
+                .child(
+                    Button::new("back-review-note")
+                        .label("返回历史笔记")
+                        .on_click(cx.listener(|view, _, window, cx| {
+                            view.chat_ui.inspect_review_source = false;
+                            view.chat_ui.reader_focus.focus(window, cx);
+                            cx.notify();
+                        })),
+                )
+                .child(
+                    Button::new("search-from-lost-note")
+                        .ghost()
+                        .label("重新检索")
+                        .on_click(cx.listener(|view, _, window, cx| {
+                            view.close_reader(window, cx);
+                            view.chat_ui
+                                .query_input
+                                .read(cx)
+                                .focus_handle(cx)
+                                .focus(window, cx);
+                        })),
+                )
+        } else if let Some(note) = reviewing {
             let target = match &note.target {
                 lawkb_app::NoteTarget::LegalUnit { version_id, .. }
                 | lawkb_app::NoteTarget::Version { version_id }
@@ -4440,6 +4494,25 @@ impl Render for DesktopView {
                         .id("review-note-provenance")
                         .text_sm(),
                 )
+                .when_some(review_anchor, |el, (version, block)| {
+                    el.child(
+                        Button::new("inspect-review-source")
+                            .label("查看原版本条文")
+                            .disabled(self.global_busy)
+                            .on_click(cx.listener(move |view, _, window, cx| {
+                                if let Some(block) = block {
+                                    view.show_block(block, version, cx);
+                                } else {
+                                    view.chat_ui.inspect_review_source = true;
+                                    view.chat_ui
+                                        .reader_scroll
+                                        .set_offset(gpui_kit::point(px(0.), px(0.)));
+                                    view.chat_ui.reader_focus.focus(window, cx);
+                                    cx.notify();
+                                }
+                            })),
+                    )
+                })
         } else if evidence_insufficient {
             div()
                 .p_3()
