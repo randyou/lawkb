@@ -20,71 +20,71 @@ pub struct Palette {
     pub primary_hover: u32,
 }
 pub const LIGHT: Palette = Palette {
-    surface: 0xffffff,
-    sidebar: 0xf4f6f6,
-    paper: 0xfbfcfb,
-    text: 0x1d2b29,
-    secondary: 0x546560,
-    divider: 0xdfe5e3,
-    edge: 0x778983,
-    accent: 0x106451,
-    primary: 0x126452,
-    selected: 0xe1f0eb,
-    hover: 0xebefee,
-    ring: 0x165dcc,
-    highlight: 0xfdf0c6,
-    error: 0xa82b21,
-    primary_hover: 0x094b3d,
+    surface: 0x00ff_ffff,
+    sidebar: 0x00f4_f6f6,
+    paper: 0x00fb_fcfb,
+    text: 0x001d_2b29,
+    secondary: 0x0054_6560,
+    divider: 0x00df_e5e3,
+    edge: 0x0077_8983,
+    accent: 0x0010_6451,
+    primary: 0x0012_6452,
+    selected: 0x00e1_f0eb,
+    hover: 0x00eb_efee,
+    ring: 0x0016_5dcc,
+    highlight: 0x00fd_f0c6,
+    error: 0x00a8_2b21,
+    primary_hover: 0x0009_4b3d,
 };
 pub const DARK: Palette = Palette {
-    surface: 0x1a2222,
-    sidebar: 0x131c1b,
-    paper: 0x17201e,
-    text: 0xf0f6f4,
-    secondary: 0xb6c5c3,
-    divider: 0x354643,
-    edge: 0x879b96,
-    accent: 0x93e4c6,
-    primary: 0x126452,
-    selected: 0x23443c,
-    hover: 0x2c3836,
-    ring: 0xa7c5ff,
-    highlight: 0x554622,
-    error: 0xffb5a9,
-    primary_hover: 0x094b3d,
+    surface: 0x001a_2222,
+    sidebar: 0x0013_1c1b,
+    paper: 0x0017_201e,
+    text: 0x00f0_f6f4,
+    secondary: 0x00b6_c5c3,
+    divider: 0x0035_4643,
+    edge: 0x0087_9b96,
+    accent: 0x0093_e4c6,
+    primary: 0x0012_6452,
+    selected: 0x0023_443c,
+    hover: 0x002c_3836,
+    ring: 0x00a7_c5ff,
+    highlight: 0x0055_4622,
+    error: 0x00ff_b5a9,
+    primary_hover: 0x0009_4b3d,
 };
 pub const CONTRAST: Palette = Palette {
-    text: 0x000000,
-    secondary: 0x151515,
-    divider: 0x333333,
-    edge: 0x000000,
-    accent: 0x003427,
-    primary: 0x003427,
-    selected: 0xc9f2e3,
-    hover: 0xe1e8eb,
-    ring: 0x0020ba,
-    highlight: 0xffed70,
-    primary_hover: 0x062d23,
+    text: 0x0000_0000,
+    secondary: 0x0015_1515,
+    divider: 0x0033_3333,
+    edge: 0x0000_0000,
+    accent: 0x0000_3427,
+    primary: 0x0000_3427,
+    selected: 0x00c9_f2e3,
+    hover: 0x00e1_e8eb,
+    ring: 0x0000_20ba,
+    highlight: 0x00ff_ed70,
+    primary_hover: 0x0006_2d23,
     ..LIGHT
 };
 /// The design has a light high-contrast reference. A separately selected dark
 /// application appearance retains dark contrast instead of flashing white.
 pub const DARK_CONTRAST: Palette = Palette {
-    surface: 0x000000,
-    sidebar: 0x101010,
-    paper: 0x000000,
-    text: 0xffffff,
-    secondary: 0xffffff,
-    divider: 0xffffff,
-    edge: 0xffffff,
-    accent: 0x93e4c6,
-    primary: 0x003427,
-    selected: 0x15382e,
-    hover: 0x222222,
-    ring: 0xa7c5ff,
-    highlight: 0x554622,
-    error: 0xffb5a9,
-    primary_hover: 0x164c3e,
+    surface: 0x0000_0000,
+    sidebar: 0x0010_1010,
+    paper: 0x0000_0000,
+    text: 0x00ff_ffff,
+    secondary: 0x00ff_ffff,
+    divider: 0x00ff_ffff,
+    edge: 0x00ff_ffff,
+    accent: 0x0093_e4c6,
+    primary: 0x0000_3427,
+    selected: 0x0015_382e,
+    hover: 0x0022_2222,
+    ring: 0x00a7_c5ff,
+    highlight: 0x0055_4622,
+    error: 0x00ff_b5a9,
+    primary_hover: 0x0016_4c3e,
 };
 pub const fn palette(dark: bool, contrast: bool) -> Palette {
     match (dark, contrast) {
@@ -96,6 +96,9 @@ pub const fn palette(dark: bool, contrast: bool) -> Palette {
 }
 
 #[derive(Clone, Copy, Debug)]
+// These responsive breakpoints are orthogonal derived predicates, not
+// mutually exclusive application states.
+#[allow(clippy::struct_excessive_bools)]
 pub struct Layout {
     scale: f32,
     pub rail_width: f32,
@@ -272,7 +275,7 @@ pub fn apply_theme(theme: &mut gpui_kit::component::Theme, p: Palette, zoom: u16
     c.accent = h(p.selected);
     c.accent_foreground = h(p.accent);
     c.primary = h(p.primary);
-    c.primary_foreground = h(0xffffff);
+    c.primary_foreground = h(0x00ff_ffff);
     c.primary_hover = h(p.primary_hover);
     c.primary_active = h(p.primary_hover);
     c.link = h(p.accent);
@@ -284,13 +287,13 @@ pub fn apply_theme(theme: &mut gpui_kit::component::Theme, p: Palette, zoom: u16
     c.sidebar_accent = h(p.selected);
     c.sidebar_accent_foreground = h(p.accent);
     c.sidebar_primary = h(p.primary);
-    c.sidebar_primary_foreground = h(0xffffff);
+    c.sidebar_primary_foreground = h(0x00ff_ffff);
     c.button = h(p.surface);
     c.button_foreground = h(p.text);
     c.button_hover = h(p.hover);
     c.button_active = h(p.selected);
     c.button_primary = h(p.primary);
-    c.button_primary_foreground = h(0xffffff);
+    c.button_primary_foreground = h(0x00ff_ffff);
     c.button_primary_hover = h(p.primary_hover);
     c.button_primary_active = h(p.primary_hover);
     c.secondary = h(p.sidebar);
@@ -316,9 +319,9 @@ pub fn apply_theme(theme: &mut gpui_kit::component::Theme, p: Palette, zoom: u16
     c.switch_thumb = h(p.surface);
     c.danger = h(p.error);
     c.danger_foreground = h(if theme.mode.is_dark() {
-        0x1d2b29
+        0x001d_2b29
     } else {
-        0xffffff
+        0x00ff_ffff
     });
     c.success = h(p.accent);
     c.success_foreground = h(p.surface);
@@ -336,13 +339,13 @@ mod tests {
     #[test]
     fn reference_palette_matches_prototype_semantics() {
         assert_eq!(palette(false, false), LIGHT);
-        assert_eq!(LIGHT.primary, 0x126452);
-        assert_eq!(LIGHT.sidebar, 0xf4f6f6);
-        assert_eq!(LIGHT.selected, 0xe1f0eb);
-        assert_eq!(DARK.surface, 0x1a2222);
+        assert_eq!(LIGHT.primary, 0x0012_6452);
+        assert_eq!(LIGHT.sidebar, 0x00f4_f6f6);
+        assert_eq!(LIGHT.selected, 0x00e1_f0eb);
+        assert_eq!(DARK.surface, 0x001a_2222);
         assert_eq!(palette(false, true), CONTRAST);
-        assert_eq!(CONTRAST.selected, 0xc9f2e3);
-        assert_eq!(CONTRAST.ring, 0x0020ba);
+        assert_eq!(CONTRAST.selected, 0x00c9_f2e3);
+        assert_eq!(CONTRAST.ring, 0x0000_20ba);
         assert_eq!(palette(true, true), DARK_CONTRAST);
     }
     #[test]
@@ -366,6 +369,9 @@ mod tests {
                 && !wide.settings_scroll_page
         );
         assert!(Layout::new(1440., 920., 200).settings_scroll_page);
+        assert!(Layout::new(672., 860., 100).field_stacked);
+        assert!(!Layout::new(673., 860., 100).field_stacked);
+        assert!(Layout::new(1344., 920., 200).field_stacked);
         let compact = Layout::new(780., 860., 100);
         assert!(!compact.rail_docked && !compact.reader_docked && compact.settings_compact);
         near(compact.conversation_width(780., false), 696.);

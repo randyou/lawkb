@@ -352,6 +352,11 @@ mod tests {
         let fields = preset.fields();
         assert_eq!(fields.len(), 45);
         assert_eq!(CATEGORIES.len(), 11);
+        assert!(
+            CATEGORIES
+                .iter()
+                .all(|category| !category.description().trim().is_empty())
+        );
         assert!(fields.iter().all(|f| Category::of_field(&f.path).is_some()));
         assert!(Category::Search.matches("evidence_limit", &fields));
         assert!(!Category::Workspace.matches("evidence_limit", &fields));
@@ -395,7 +400,7 @@ mod tests {
         let decimal = Kind::Decimal { min: 0., max: 0.5 };
         assert_eq!(
             numeric_draft(decimal, "0.031234").unwrap(),
-            serde_json::json!(0.031234)
+            serde_json::json!(0.031_234)
         );
         assert!(numeric_draft(decimal, "0").is_some());
         assert!(numeric_draft(decimal, "0.5").is_some());
