@@ -636,7 +636,25 @@ impl DesktopView {
                     });
                 }
             }
+            // Saving another note inserts a row above the editor. Keep the
+            // focused editor/save button reachable when that row expands the
+            // reader, but do not move someone reading a different block.
+            let keep_note_editor_visible = matches!(
+                &event,
+                WorkerEvent::NoteSaved { block_id: Some(block_id), .. }
+                    if self.presenter.selected_block.as_ref().map(|block| block.block_id) == Some(*block_id)
+            ) && self.chat_ui.notes_open
+                && (self
+                    .chat_ui
+                    .note_input
+                    .read(cx)
+                    .focus_handle(cx)
+                    .is_focused(window)
+                    || self.reader_last.is_focused(window));
             self.presenter.apply(event);
+            if keep_note_editor_visible {
+                self.chat_ui.reader_scroll.scroll_to_bottom();
+            }
             self.chat_ui.result_focus.resize_with(
                 self.presenter
                     .search
@@ -3707,6 +3725,7 @@ impl Render for DesktopView {
                     .child(
                         Button::new(("append-note", index))
                             .label("追加修订")
+                            .disabled(self.global_busy)
                             .on_click(cx.listener(move |view, _, _, cx| {
                                 view.append_note(note_id, cx);
                             })),
@@ -3745,6 +3764,7 @@ impl Render for DesktopView {
                         Button::new("create-note")
                             .track_focus(&self.reader_last)
                             .label("保存笔记")
+                            .disabled(self.global_busy)
                             .on_click(cx.listener(|view, _, _, cx| view.create_note(cx))),
                     ),
             );
