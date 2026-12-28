@@ -153,8 +153,8 @@ def expose_chat_button(driver, selector, zoom):
 
     Hosted viewport dimensions and native font metrics differ. Use measured
     controls and a bounded scroll instead of assuming a single wheel delta
-    makes an off-screen button clickable. This does not claim that F6 itself
-    scrolls the entire conversation automatically.
+    makes an off-screen detail button clickable. F6 citation focus is
+    separately verified without wheel or pointer pre-scroll.
     """
     inputs = driver.command("find label:输入法律问题")
     require(len(inputs) == 1, "Missing the fixed input dock")
@@ -179,6 +179,27 @@ def expose_chat_button(driver, selector, zoom):
     raise RuntimeError(f"Could not scroll {selector} into the actual chat viewport: {matches}")
 
 
+def require_focused_citation_in_viewport(driver, zoom, context):
+    matches = driver.command('find "label:原文 1"')
+    require(len(matches) == 1, f"{context}: missing first citation {matches}")
+    item = matches[0]
+    bounds = item["bounds"]
+    dock = driver.command("find label:输入法律问题")[0]["bounds"]
+    scale = zoom / 100
+    top = 64 * scale + 2
+    # The fixed form's actual top is its input top minus the scaled padding
+    # and 1px border. The short-dock branch is active for a 920px/200% window.
+    # Require additional clearance for the focus outline itself, not merely
+    # a driver "visible" flag or a heuristic wheel-scroll click margin.
+    window_height = int(driver.env["GPUI_KIT_DRIVER_SIZE"].split("x")[1])
+    bottom = dock["y"] - (8.32 if window_height <= 528 * scale else 10.4) * scale - 1
+    require(item.get("focused") and item.get("visible")
+            and top <= bounds["y"] and bounds["y"] + bounds["height"] + 5 <= bottom,
+            f"{context}: first citation must be in the usable scrollport, not behind the dock: "
+            f"{item}; usable={top}..{bottom}")
+    return bounds
+
+
 def driver_checks(exe, env, workspace, expected, root, size, appearance, contrast, zoom):
     prefs = profile(root, workspace, appearance, contrast, zoom)
     run_env = dict(env, LAWKB_DRIVER_CONFIG_DIR=str(prefs), LAWKB_DESKTOP_INSTANCE_LOCK=str(root / "lock"),
@@ -191,6 +212,21 @@ def driver_checks(exe, env, workspace, expected, root, size, appearance, contras
         d.command("key enter")
         d.command("wait 3600")
         assert_citation_versions(d.command("find role:label"), expected)
+        # No wheel/pointer pre-scroll: F6 itself must reveal the citation even
+        # when the first evidence row is hidden behind the fixed dock at 200%.
+        before = d.command('find "label:原文 1"')[0]
+        d.command("click label:输入法律问题")
+        d.command("key f6")
+        d.command("wait 250")
+        first = require_focused_citation_in_viewport(d, zoom, "initial F6")
+        if zoom == 100 and before.get("visible"):
+            dock_y = d.command("find label:输入法律问题")[0]["bounds"]["y"]
+            old = before["bounds"]
+            if 74 <= old["y"] and old["y"] + old["height"] <= dock_y - 28:
+                require(abs(first["y"] - old["y"]) <= 1,
+                        f"F6 moved an already fully visible row: {old} -> {first}")
+        print(f"PASS: initial F6 {size} {zoom}% before {before['bounds']} "
+              f"visible={before.get('visible')} -> {first}")
         expose_chat_button(d, "label:展开检索详情", zoom)
         d.command("click label:展开检索详情")
         d.command("wait 250")
@@ -199,13 +235,10 @@ def driver_checks(exe, env, workspace, expected, root, size, appearance, contras
         d.command("click label:收起检索详情")
         d.command("wait 250")
         require(len(d.command("find label:展开检索详情")) == 1, "Detail did not collapse")
-        expose_chat_button(d, '"label:原文 1"', zoom)
         d.command("click label:输入法律问题")
         d.command("key f6")
         d.command("wait 250")
-        focus = d.command('find "label:原文 1"')
-        require(len(focus) == 1 and focus[0].get("focused") and focus[0].get("visible"),
-                f"Expected visible focus on the exposed version citation: {focus}")
+        require_focused_citation_in_viewport(d, zoom, "F6 after detail collapse")
         d.command("key enter")
         d.command("wait 600")
         assert_reader_version(d.command("find role:label"), expected[0])
@@ -217,8 +250,7 @@ def driver_checks(exe, env, workspace, expected, root, size, appearance, contras
         assert_reader_version(d.command("find role:label"), expected[0])
         d.command("key escape")
         d.command("wait 300")
-        returned = d.command('find "label:原文 1"')
-        require(len(returned) == 1 and returned[0].get("focused"), "Citation must regain focus on Escape")
+        require_focused_citation_in_viewport(d, zoom, "Escape from reader")
 
 
 def native_uia(exe, env, workspace, expected, root):

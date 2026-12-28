@@ -1,3 +1,4 @@
+use std::cell::Cell;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
@@ -17,10 +18,10 @@ use gpui_kit::component::{
 };
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
-    AppContext as _, Context, Entity, FocusHandle, Focusable as _, FontWeight,
+    AppContext as _, Bounds, Context, Entity, FocusHandle, Focusable as _, FontWeight,
     InteractiveElement as _, IntoElement, KeyDownEvent, ParentElement as _, PathPromptOptions,
-    Render, ScrollHandle, StatefulInteractiveElement as _, Styled as _, Subscription, Task, Window,
-    div, px,
+    Pixels, Render, ScrollHandle, StatefulInteractiveElement as _, Styled as _, Subscription, Task,
+    Window, div, px,
 };
 
 use crate::chat::{ChatBook, RequestKind, RequestTarget, Requests, SessionId};
@@ -143,11 +144,33 @@ impl NoteDrafts {
     }
 }
 
+/// The conversation scrollport excludes the fixed query dock. Scroll only as
+/// far as needed to reveal the target and its focus ring. If a very short
+/// viewport cannot contain the whole row, expose its start rather than jump
+/// back and forth between its edges.
+fn citation_reveal_delta(viewport: Bounds<Pixels>, citation: Bounds<Pixels>) -> Pixels {
+    if viewport.size.height <= px(0.) {
+        return px(0.);
+    }
+    let margin = px(10_f32.min(viewport.size.height.as_f32() / 10.));
+    let top = viewport.top() + margin;
+    let bottom = viewport.bottom() - margin;
+    if citation.size.height > bottom - top || citation.top() < top {
+        top - citation.top()
+    } else if citation.bottom() > bottom {
+        bottom - citation.bottom()
+    } else {
+        px(0.)
+    }
+}
+
 #[derive(Clone)]
 struct ChatUi {
     reader_focus: FocusHandle,
     citation_focus: Option<FocusHandle>,
     result_focus: Vec<FocusHandle>,
+    // Last painted bounds in this chat, including the current scroll offset.
+    first_citation_bounds: Rc<Cell<Option<Bounds<Pixels>>>>,
     chat_scroll: ScrollHandle,
     result_limit: Option<usize>,
     _query_changes: Rc<Subscription>,
@@ -223,6 +246,7 @@ impl ChatUi {
             reader_focus: cx.focus_handle(),
             citation_focus: None,
             result_focus: Vec::new(),
+            first_citation_bounds: Rc::new(Cell::new(None)),
             chat_scroll: ScrollHandle::new(),
             reader_scroll: ScrollHandle::new(),
             retrieval_details: false,
@@ -2015,6 +2039,9 @@ impl DesktopView {
                 .iter()
                 .position(|handle| handle.is_focused(window))
                 .map_or(0, |index| (index + 1) % stops.len());
+            if !self.settings_open && self.chat_ui.result_focus.first() == Some(&stops[next]) {
+                self.reveal_first_citation(cx);
+            }
             stops[next].focus(window, cx);
         } else if (m.control || m.platform) && key.key == "," {
             self.switch_page(true, window, cx);
@@ -2041,13 +2068,33 @@ impl DesktopView {
         cx.stop_propagation();
     }
 
+    fn reveal_first_citation(&self, cx: &mut Context<Self>) {
+        let Some(citation) = self.chat_ui.first_citation_bounds.get() else {
+            return;
+        };
+        let scroll = &self.chat_ui.chat_scroll;
+        let dy = citation_reveal_delta(scroll.bounds(), citation);
+        if dy != px(0.) {
+            let current = scroll.offset();
+            let y = (current.y + dy)
+                .as_f32()
+                .clamp(-scroll.max_offset().y.as_f32(), 0.);
+            scroll.set_offset(gpui_kit::point(current.x, px(y)));
+            cx.notify();
+        }
+    }
+
     fn close_reader(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.chat_ui.reader_visible = false;
-        self.chat_ui
+        let target = self
+            .chat_ui
             .citation_focus
             .take()
-            .unwrap_or_else(|| self.chat_ui.query_input.read(cx).focus_handle(cx))
-            .focus(window, cx);
+            .unwrap_or_else(|| self.chat_ui.query_input.read(cx).focus_handle(cx));
+        if self.chat_ui.result_focus.first() == Some(&target) {
+            self.reveal_first_citation(cx);
+        }
+        target.focus(window, cx);
         cx.notify();
     }
 
@@ -3537,6 +3584,12 @@ impl Render for DesktopView {
                             .border_b_1()
                             .border_color(cx.theme().border)
                             .child(row)
+                            .when(index == 0, |el| {
+                                let bounds = self.chat_ui.first_citation_bounds.clone();
+                                el.on_children_prepainted(move |children, _, _| {
+                                    bounds.set(children.first().copied());
+                                })
+                            })
                             .when(distinct && (compact || expanded), |el| {
                                 el.child(
                                     Label::new(excerpt).id(("result-excerpt", index)).text_sm(),
@@ -5385,6 +5438,29 @@ mod composer_tests;
 mod tests {
     use super::{PathPicker, validate_picked_path};
     use std::fs;
+
+    #[test]
+    fn reveal_citation_uses_minimal_scroll_and_leaves_visible_rows_unchanged() {
+        use gpui_kit::{Bounds, point, px, size};
+        let rect = |y, h| Bounds::new(point(px(0.), px(y)), size(px(100.), px(h)));
+        let viewport = rect(100., 500.);
+        assert_eq!(
+            super::citation_reveal_delta(viewport, rect(220., 90.)),
+            px(0.)
+        );
+        assert_eq!(
+            super::citation_reveal_delta(viewport, rect(550., 90.)),
+            px(-50.)
+        );
+        assert_eq!(
+            super::citation_reveal_delta(viewport, rect(80., 90.)),
+            px(30.)
+        );
+        assert_eq!(
+            super::citation_reveal_delta(rect(100., 60.), rect(140., 90.)),
+            px(-34.)
+        );
+    }
 
     #[test]
     fn reader_titles_preserve_independent_headings_and_shorten_auto_excerpts() {
