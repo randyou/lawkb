@@ -85,6 +85,7 @@ fn main() {
     application().with_assets(assets::Assets).run(|cx| {
         startup_log("GPUI event loop entered");
         init(cx);
+        gpui_kit::component::set_locale("zh-CN");
         startup_log("GPUI initialization completed");
         let options = WindowOptions {
             window_bounds: Some(WindowBounds::centered(

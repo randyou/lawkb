@@ -54,6 +54,39 @@ def smoke(binaries, root):
     def open_settings():
         return "wait 500\nclick label:设置\nwait 250\n"
 
+    # The visible presentation is Chinese, while technical names, path examples,
+    # API environment variable names and safety conditions remain meaningful.
+    localized = drive(exe, env, open_settings() + """click label:工作区与资料
+wait 150
+find role:label
+find id:clear-filters
+click label:模型与生成
+wait 150
+find role:label
+click label:索引与备份
+wait 150
+find role:label
+quit
+""")
+    workspace, clear_filters, models, index = localized
+    def label_text(elements):
+        return "\n".join(str(e.get("value") or e.get("label") or "") for e in elements)
+    workspace_text, model_text, index_text = map(label_text, (workspace, models, index))
+    require("元数据筛选（可选）" in workspace_text
+            and any(e.get("label") == "清除筛选" for e in clear_filters),
+            "Workspace metadata controls are not localized")
+    require("嵌入模型包（可选本地目录）" in model_text
+            and "LAWKB_EMBEDDING_PACK" in model_text
+            and "打开工作区以加载嵌入模型。" in model_text
+            and "未明确同意时禁止外发生成" in model_text
+            and "选中的本地证据、协议提示词和模型参数" in model_text
+            and "API 密钥" in model_text,
+            "Model UI localization lost the explicit external-send or local-model contract")
+    require("备份与恢复" in index_text and "本地索引恢复" in index_text
+            and "恢复始终创建新工作区并重建派生索引" in index_text,
+            "Backup/index UI localization did not retain the restore safety guarantee")
+    print("PASS: Chinese workspace, model/privacy and backup/index labels retain technical and safety details")
+
     # The approved compact toolbar expands search to fill the normal narrow
     # row. The short or highly zoomed layout uses equal columns instead.
     # Confirm the final category is actually selected; a driver click on a

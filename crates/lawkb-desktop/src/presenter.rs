@@ -73,6 +73,104 @@ impl std::ops::DerefMut for Presenter {
 }
 
 impl Presenter {
+    /// Chinese display text only. The event status itself remains unchanged
+    /// for startup diagnostics, session bookkeeping and existing automation contracts.
+    pub fn localized_status(&self) -> String {
+        let status = self.status.as_str();
+        let exact = match status {
+            "Searching local library..." => "正在检索本地知识库…",
+            "Opening workspace..." => "正在打开工作区…",
+            "Opening workspace with requested local model..." => "正在使用所选本地模型打开工作区…",
+            "Importing and indexing document..." => "正在导入资料并构建索引…",
+            "Rebuilding hybrid index..." => "正在重建混合索引…",
+            "Creating backup..." => "正在创建备份…",
+            "Restoring backup and rebuilding index..." => "正在恢复备份并重建索引…",
+            "Refreshing index recovery state..." => "正在刷新索引恢复状态…",
+            "Reconciling interrupted index generations..." => "正在恢复中断的索引代际…",
+            "Cleaning retired index generations..." => "正在清理已停用的索引代际…",
+            "Workspace ready" => "工作区已就绪",
+            "Workspace ready; embedding model differs from the active index — rebuild the index" => {
+                "工作区已就绪；当前嵌入模型与现有索引不同，请重建索引。"
+            }
+            "Workspace opened; import or rebuild the index" => {
+                "已打开工作区，请导入资料或重建索引。"
+            }
+            "Document was already imported; index refreshed" => "资料已存在，索引已刷新。",
+            "Document imported and indexed" => "资料已导入并建立索引。",
+            "Backup created" => "备份已创建",
+            "Index maintenance state refreshed" => "索引维护状态已刷新",
+            "Generation failed; local search remains available" => "生成失败，本地检索仍可使用。",
+            "Operation failed" => "操作失败",
+            _ => "",
+        };
+        if !exact.is_empty() {
+            return exact.into();
+        }
+        for (prefix, translated) in [
+            ("Selected ", "已选择："),
+            (
+                "Backup restored and index rebuilt: ",
+                "备份已恢复，索引已重建：",
+            ),
+            ("Hybrid index ready: ", "混合索引已就绪："),
+        ] {
+            if let Some(detail) = status.strip_prefix(prefix) {
+                return format!("{translated}{detail}");
+            }
+        }
+        if let Some(count) = status.strip_suffix(" results")
+            && !count.is_empty()
+            && count.bytes().all(|b| b.is_ascii_digit())
+        {
+            return format!("本地检索完成，共 {count} 条结果");
+        }
+        if status.starts_with("Showing ") {
+            return "已加载引用原文".into();
+        }
+        if status.starts_with("Draft complete;") {
+            return self.answer_outcome.as_ref().map_or_else(
+                || "回答草稿已生成；请核验引用。".into(),
+                |outcome| {
+                    format!(
+                        "回答草稿已生成；独立检索证据 {} 条，请核验引用。",
+                        outcome.retrieved_evidence.len()
+                    )
+                },
+            );
+        }
+        if status.starts_with("Recovery complete:")
+            && let Some(report) = &self.last_recovery
+        {
+            let activated = report
+                .activated
+                .map_or_else(|| "无".into(), |id| id.to_string());
+            let mut result = format!(
+                "索引恢复完成：验证 {} 项，失败 {} 项，回收 {} 项，激活代际：{activated}",
+                report.verified.len(),
+                report.failed.len(),
+                report.recycled.len()
+            );
+            if !report.warnings.is_empty() {
+                let _ = write!(result, "；诊断警告：{}", report.warnings.join("；"));
+            }
+            return result;
+        }
+        if status.starts_with("Cleanup complete:")
+            && let Some(report) = &self.last_cleanup
+        {
+            let mut result = format!(
+                "索引清理完成：回收 {} 项，因使用中租约保留 {} 项",
+                report.recycled.len(),
+                report.kept_by_lease.len()
+            );
+            if !report.warnings.is_empty() {
+                let _ = write!(result, "；诊断警告：{}", report.warnings.join("；"));
+            }
+            return result;
+        }
+        status.to_owned()
+    }
+
     pub fn begin_operation(&mut self, label: &str) {
         self.phase = Some(Phase::Busy);
         self.status = label.into();
@@ -192,7 +290,7 @@ impl Presenter {
                 self.phase = Some(Phase::Ready);
                 self.error = None;
                 self.import_outcome = Some(format!(
-                    "Imported {} blocks; generation {}",
+                    "已导入 {} 个文本块；索引代际 {}",
                     outcome.blocks_created, generation
                 ));
                 if maintenance.is_some() {
@@ -214,7 +312,7 @@ impl Presenter {
                 self.error = None;
                 self.status = "Backup created".into();
                 self.last_backup = Some(format!(
-                    "Backup created: {} · database {} bytes · {} objects · SHA-256 {}",
+                    "已创建备份：{} · 数据库 {} 字节 · {} 个对象 · SHA-256 {}",
                     backup_dir.display(),
                     database_size,
                     object_count,
@@ -234,7 +332,7 @@ impl Presenter {
                 self.error = None;
                 self.status = format!("Backup restored and index rebuilt: {generation}");
                 self.last_restore = Some(format!(
-                    "Restored {} objects from {} into {} · generation {} · embedding {}",
+                    "已恢复 {} 个对象：{} → {} · 索引代际 {} · 嵌入模型 {}",
                     objects_restored,
                     backup_dir.display(),
                     restored_dir.display(),
@@ -427,6 +525,72 @@ impl Presenter {
     }
 }
 
+/// Localize application-defined errors at the desktop presentation boundary.
+/// Keep unfamiliar engine/OS diagnostics verbatim after a Chinese explanation;
+/// do not change their machine-readable messages, paths or identifiers.
+pub fn localized_error(message: &str) -> String {
+    let exact = match message {
+        "open a workspace first" => "请先打开工作区。",
+        "enter a workspace directory first" => "请先填写或选择工作区目录。",
+        "enter a local document path first" => "请先填写或选择本地资料路径。",
+        "enter or choose a backup parent directory first" => "请先填写或选择备份父目录。",
+        "enter or choose both the backup source and a restore parent directory" => {
+            "请先选择待恢复的备份目录及恢复父目录。"
+        }
+        "restore parent must be outside the currently active workspace" => {
+            "恢复父目录必须位于当前工作区之外。"
+        }
+        "backup parent must be outside the active workspace" => {
+            "备份父目录必须位于当前工作区之外。"
+        }
+        "only .md, .markdown, and .txt documents are supported"
+        | "only .md, .markdown, and .txt files are supported" => {
+            "仅支持 .md、.markdown 和 .txt 资料。"
+        }
+        "the selected document is empty" => "所选资料为空。",
+        "could not allocate a new output directory" => "无法创建新的输出目录。",
+        "unable to start background application thread" => "无法启动后台应用线程。",
+        "background application thread is unavailable" => "后台应用线程不可用。",
+        "explicit consent is required before sending evidence" => "发送证据前必须明确授权。",
+        "enter a question for the model" => "请先输入要提交给模型的问题。",
+        "the API key environment variable is not valid Unicode" => {
+            "API 密钥环境变量不是有效的 Unicode 文本。"
+        }
+        _ => "",
+    };
+    if !exact.is_empty() {
+        return exact.into();
+    }
+    for (prefix, translated) in [
+        ("path picker failed: ", "路径选择失败："),
+        ("path picker response failed: ", "路径选择响应失败："),
+        ("selected document is unavailable: ", "所选资料不可访问："),
+        ("selected directory is unavailable: ", "所选目录不可访问："),
+        (
+            "backup directory does not exist or is not a directory: ",
+            "备份目录不存在或不是目录：",
+        ),
+        ("restore parent directory is invalid: ", "恢复父目录无效："),
+        ("parent directory is unavailable: ", "父目录不可访问："),
+        ("parent path is not a directory: ", "父路径不是目录："),
+        ("unable to start async runtime: ", "无法启动异步运行时："),
+        ("read failed: ", "读取资料失败："),
+    ] {
+        if let Some(detail) = message.strip_prefix(prefix) {
+            return format!("{translated}{detail}");
+        }
+    }
+    if message.is_empty()
+        || message
+            .chars()
+            .any(|c| ('\u{3400}'..='\u{9fff}').contains(&c))
+    {
+        message.to_owned()
+    } else {
+        format!("操作失败。原始诊断：{message}")
+    }
+}
+
 fn format_recovery(report: &RecoveryReport) -> String {
     let activated = report
         .activated
@@ -462,6 +626,34 @@ mod tests {
         AnchorStatus, AnswerEvidence, BlockRevisionId, EvidenceStatus, LegalVersionId, Note,
         NoteId, NoteRevisionId, NoteTarget, RetrievalMode, SourceKind, StoredBlock,
     };
+
+    #[test]
+    fn desktop_localization_preserves_internal_status_and_technical_details() {
+        let mut presenter = Presenter::default();
+        presenter.begin_operation("Opening workspace...");
+        assert_eq!(presenter.status, "Opening workspace...");
+        assert_eq!(presenter.localized_status(), "正在打开工作区…");
+        presenter.status = "Workspace ready".into();
+        assert_eq!(presenter.localized_status(), "工作区已就绪");
+        assert_eq!(presenter.status, "Workspace ready");
+        presenter.status = "3 results".into();
+        assert_eq!(presenter.localized_status(), "本地检索完成，共 3 条结果");
+        presenter.status = "Selected X:/test-lawkb".into();
+        assert_eq!(presenter.localized_status(), "已选择：X:/test-lawkb");
+        assert_eq!(
+            localized_error("open a workspace first"),
+            "请先打开工作区。"
+        );
+        assert_eq!(localized_error("read failed: UTF-8"), "读取资料失败：UTF-8");
+        assert_eq!(
+            localized_error("Windows 索引路径可能过长。原始错误：os error 3"),
+            "Windows 索引路径可能过长。原始错误：os error 3"
+        );
+        assert_eq!(
+            localized_error("Lance os error 3"),
+            "操作失败。原始诊断：Lance os error 3"
+        );
+    }
 
     #[test]
     fn interrupted_answer_state_survives_local_notices_and_rejects_late_events() {
@@ -522,8 +714,8 @@ mod tests {
             object_count: 2,
         });
         let backup = presenter.last_backup.as_deref().unwrap();
-        assert!(backup.contains("1234 bytes"));
-        assert!(backup.contains("2 objects"));
+        assert!(backup.contains("1234 字节"));
+        assert!(backup.contains("2 个对象"));
         assert!(backup.contains(&"a".repeat(64)));
         assert_eq!(presenter.status, "Backup created");
 
@@ -548,7 +740,7 @@ mod tests {
             maintenance: None,
         });
         let restore = presenter.last_restore.as_deref().unwrap();
-        assert!(restore.contains("2 objects"));
+        assert!(restore.contains("2 个对象"));
         assert!(restore.contains("restored"));
         assert!(restore.contains("00000000-0000-0000-0000-000000000001"));
         assert_eq!(

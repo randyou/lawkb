@@ -1252,12 +1252,12 @@ impl DesktopView {
         self.presenter.error = None;
         let selects_file = picker == PathPicker::Import;
         let prompt = match picker {
-            PathPicker::Workspace => "Choose or create a LawKB workspace folder",
-            PathPicker::EmbeddingPack => "Choose a verified embedding-pack folder",
-            PathPicker::Import => "Choose a Markdown or text document",
-            PathPicker::BackupParent => "Choose the parent folder for a new backup",
-            PathPicker::RestoreSource => "Choose a LawKB backup directory",
-            PathPicker::RestoreParent => "Choose the parent folder for a restored workspace",
+            PathPicker::Workspace => "选择或创建 LawKB 工作区文件夹",
+            PathPicker::EmbeddingPack => "选择已校验的嵌入模型包文件夹",
+            PathPicker::Import => "选择 Markdown 或文本资料",
+            PathPicker::BackupParent => "选择新备份的父目录",
+            PathPicker::RestoreSource => "选择 LawKB 备份目录",
+            PathPicker::RestoreParent => "选择恢复工作区的父目录",
         };
         let receiver = cx.prompt_for_paths(PathPromptOptions {
             files: selects_file,
@@ -3296,7 +3296,7 @@ impl Render for DesktopView {
                     {
                         "已加载引用原文".to_owned()
                     }
-                    _ => self.presenter.status.clone(),
+                    _ => self.presenter.localized_status(),
                 });
                 let delay = cx
                     .background_executor()
@@ -3837,9 +3837,9 @@ impl Render for DesktopView {
             .rounded_md()
             .border_1()
             .border_color(cx.theme().border)
-            .child(Label::new("Backup and restore").font_weight(FontWeight::SEMIBOLD))
+            .child(Label::new("备份与恢复").font_weight(FontWeight::SEMIBOLD))
             .child(Label::new(
-                "Backup writes the authority database and objects; restore always creates a new workspace and rebuilds its derived index.",
+                "备份保存权威数据库及资料对象；恢复始终创建新工作区并重建派生索引。",
             ))
             .child(
                 div()
@@ -3919,26 +3919,16 @@ impl Render for DesktopView {
             )
             .when(self.presenter.last_backup.is_some(), |panel| {
                 panel.child(
-                    Label::new(
-                        self.presenter
-                            .last_backup
-                            .clone()
-                            .unwrap_or_default(),
-                    )
-                    .id("backup-result")
-                    .text_color(cx.theme().muted_foreground),
+                    Label::new(self.presenter.last_backup.clone().unwrap_or_default())
+                        .id("backup-result")
+                        .text_color(cx.theme().muted_foreground),
                 )
             })
             .when(self.presenter.last_restore.is_some(), |panel| {
                 panel.child(
-                    Label::new(
-                        self.presenter
-                            .last_restore
-                            .clone()
-                            .unwrap_or_default(),
-                    )
-                    .id("restore-result")
-                    .text_color(cx.theme().muted_foreground),
+                    Label::new(self.presenter.last_restore.clone().unwrap_or_default())
+                        .id("restore-result")
+                        .text_color(cx.theme().muted_foreground),
                 )
             });
 
@@ -3946,28 +3936,29 @@ impl Render for DesktopView {
             let active = snapshot
                 .index
                 .active()
-                .map_or_else(|| "none".into(), |generation| generation.id.to_string());
+                .map_or_else(|| "无".into(), |generation| generation.id.to_string());
             let mut generation_rows = div().flex().flex_col().gap_1();
             if snapshot.index.generations.is_empty() {
-                generation_rows =
-                    generation_rows.child(Label::new("No index generations have been built."));
+                generation_rows = generation_rows.child(Label::new("尚未构建索引代际。"));
             }
             for (index, entry) in snapshot.index.generations.iter().enumerate() {
                 let status = match entry.info.status {
-                    lawkb_app::GenerationStatus::Building => "building",
-                    lawkb_app::GenerationStatus::Verified => "verified",
-                    lawkb_app::GenerationStatus::Active => "active",
-                    lawkb_app::GenerationStatus::Retired => "retired",
-                    lawkb_app::GenerationStatus::Failed => "failed",
+                    lawkb_app::GenerationStatus::Building => "构建中",
+                    lawkb_app::GenerationStatus::Verified => "已验证",
+                    lawkb_app::GenerationStatus::Active => "当前启用",
+                    lawkb_app::GenerationStatus::Retired => "已停用",
+                    lawkb_app::GenerationStatus::Failed => "失败",
                 };
                 let error = entry
                     .info
                     .last_error
                     .as_ref()
-                    .map_or_else(String::new, |error| format!(" error={error}"));
+                    .map_or_else(String::new, |error| {
+                        format!("；{}", crate::presenter::localized_error(error))
+                    });
                 generation_rows = generation_rows.child(
                     Label::new(format!(
-                        "{status} {} items={} leases={}{error}",
+                        "{status} · 代际 {} · 条目 {} · 使用中租约 {}{error}",
                         entry.info.id, entry.info.expected_items, entry.active_leases
                     ))
                     .id(("generation-row", index))
@@ -3982,9 +3973,9 @@ impl Render for DesktopView {
                 .rounded_md()
                 .border_1()
                 .border_color(cx.theme().border)
-                .child(Label::new("Local index recovery").font_weight(FontWeight::SEMIBOLD))
+                .child(Label::new("本地索引恢复").font_weight(FontWeight::SEMIBOLD))
                 .child(Label::new(format!(
-                    "Active generation: {active}; pending/unindexed estimate: {}; notes needing review: {}",
+                    "当前索引代际：{active}；待处理或未索引条目估计：{}；待复核笔记：{}",
                     snapshot.index.pending_items, snapshot.notes_needing_review
                 )))
                 .child(generation_rows)
@@ -3995,17 +3986,19 @@ impl Render for DesktopView {
                         .as_ref()
                         .expect("checked above");
                     this.child(Label::new(format!(
-                        "Last recovery: verified={} failed={} recycled={} activated={:?}",
+                        "上次恢复：验证 {} 项，失败 {} 项，回收 {} 项，激活代际：{}",
                         report.verified.len(),
                         report.failed.len(),
                         report.recycled.len(),
-                        report.activated
+                        report
+                            .activated
+                            .map_or_else(|| "无".into(), |id| id.to_string()),
                     )))
                 })
                 .when(self.presenter.last_cleanup.is_some(), |this| {
                     let report = self.presenter.last_cleanup.as_ref().expect("checked above");
                     this.child(Label::new(format!(
-                        "Last cleanup: recycled={} kept_by_active_lease={}",
+                        "上次清理：回收 {} 项，因使用中租约保留 {} 项",
                         report.recycled.len(),
                         report.kept_by_lease.len()
                     )))
@@ -4017,21 +4010,21 @@ impl Render for DesktopView {
                         .gap_2()
                         .child(
                             Button::new("refresh-maintenance")
-                                .label("Refresh state")
+                                .label("刷新状态")
                                 .on_click(cx.listener(|view, _, _, cx| {
                                     view.refresh_maintenance(cx);
                                 })),
                         )
                         .child(
                             Button::new("recover-generations")
-                                .label("Recover interrupted")
+                                .label("恢复中断代际")
                                 .on_click(cx.listener(|view, _, _, cx| {
                                     view.recover_generations(cx);
                                 })),
                         )
                         .child(
                             Button::new("cleanup-retired")
-                                .label("Clean retired")
+                                .label("清理已停用代际")
                                 .on_click(cx.listener(|view, _, _, cx| {
                                     view.cleanup_retired_generations(cx);
                                 })),
@@ -4046,9 +4039,9 @@ impl Render for DesktopView {
                 .rounded_md()
                 .border_1()
                 .border_color(cx.theme().border)
-                .child(Label::new("Local index recovery").font_weight(FontWeight::SEMIBOLD))
+                .child(Label::new("本地索引恢复").font_weight(FontWeight::SEMIBOLD))
                 .child(Label::new(
-                    "Open a workspace to inspect active, retired, failed, and leased generations.",
+                    "打开工作区后查看当前、已停用、失败及使用中索引代际。",
                 ))
         };
 
@@ -4061,11 +4054,11 @@ impl Render for DesktopView {
             .border_1()
             .border_color(cx.theme().border)
             .child(
-                Label::new("Optional model draft")
+                Label::new("外部模型生成（可选）")
                     .font_weight(FontWeight::SEMIBOLD),
             )
             .child(Label::new(
-                "Generation is disabled unless consent is checked. The question, selected local evidence, protocol prompt, and model parameters will be sent to the endpoint below. The API key is read from the named environment variable and is never stored in this workspace.",
+                "未明确同意时禁止外发生成。授权后，问题、选中的本地证据、协议提示词和模型参数将发送至下方服务地址。API 密钥从指定环境变量读取，绝不会存入此工作区。",
             ))
             .child(
                 div()
@@ -4256,12 +4249,12 @@ impl Render for DesktopView {
             self.presenter.embedding_pack.as_deref(),
             self.presenter.embedding_identity.as_deref(),
         ) {
-            (Some(pack), Some(identity)) => format!("Active embedding: {identity} (pack: {pack})"),
-            (None, Some(identity)) => format!("Active embedding: {identity}"),
-            (_, None) => "Open a workspace to load an embedding model.".to_owned(),
+            (Some(pack), Some(identity)) => format!("当前嵌入模型：{identity}（模型包：{pack}）"),
+            (None, Some(identity)) => format!("当前嵌入模型：{identity}"),
+            (_, None) => "打开工作区以加载嵌入模型。".to_owned(),
         };
         let embedding_summary = if self.presenter.embedding_needs_rebuild {
-            format!("{embedding_summary} · Rebuild the index before searching this model.")
+            format!("{embedding_summary} · 使用此模型检索前须重建索引。")
         } else {
             embedding_summary
         };
@@ -4499,10 +4492,7 @@ impl Render for DesktopView {
                         .flex()
                         .flex_col()
                         .gap_1()
-                        .child(
-                            Label::new("Optional metadata filters")
-                                .font_weight(FontWeight::SEMIBOLD),
-                        )
+                        .child(Label::new("元数据筛选（可选）").font_weight(FontWeight::SEMIBOLD))
                         .child(
                             div()
                                 .flex()
@@ -4537,13 +4527,11 @@ impl Render for DesktopView {
                                             .aria_label("排除标签"),
                                     ),
                                 )
-                                .child(
-                                    Button::new("clear-filters")
-                                        .label("Clear filters")
-                                        .on_click(cx.listener(|view, _, window, cx| {
-                                            view.clear_search_filters(window, cx);
-                                        })),
-                                ),
+                                .child(Button::new("clear-filters").label("清除筛选").on_click(
+                                    cx.listener(|view, _, window, cx| {
+                                        view.clear_search_filters(window, cx);
+                                    }),
+                                )),
                         ),
                 )
                 .when(self.presenter.selected_block.is_some(), |el| {
@@ -4556,7 +4544,7 @@ impl Render for DesktopView {
                     .flex_col()
                     .gap_1()
                     .child(Label::new(
-                        "Embedding model pack (optional local directory). Leave empty for default or LAWKB_EMBEDDING_PACK.",
+                        "嵌入模型包（可选本地目录）。留空则使用默认模型包或 LAWKB_EMBEDDING_PACK 指定目录。",
                     ))
                     .child(
                         div()
@@ -4659,8 +4647,13 @@ impl Render for DesktopView {
                 .settings_ui
                 .notice
                 .clone()
-                .or_else(|| self.presenter.error.clone())
-                .or_else(|| self.global_busy.then(|| self.presenter.status.clone()))
+                .or_else(|| {
+                    self.presenter
+                        .error
+                        .as_deref()
+                        .map(crate::presenter::localized_error)
+                })
+                .or_else(|| self.global_busy.then(|| self.presenter.localized_status()))
                 .unwrap_or_else(|| {
                     if self.settings_dirty(cx) {
                         "有未保存的更改"
@@ -4996,7 +4989,7 @@ impl Render for DesktopView {
                         .border_1()
                         .border_color(cx.theme().danger)
                         .text_color(cx.theme().danger)
-                        .child(error.clone()),
+                        .child(crate::presenter::localized_error(error)),
                 )
             })
             .child(self.history_context_panel(layout, col_width, cx))
