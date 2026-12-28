@@ -219,6 +219,25 @@ pub fn display_value(kind: Kind, value: &Value) -> String {
         _ => value.to_string(),
     }
 }
+/// Scalar numeric validation shared by persisted drafts and native slider synchronization.
+pub fn numeric_draft(kind: Kind, text: &str) -> Option<Value> {
+    match kind {
+        Kind::Integer { min, max } => text
+            .trim()
+            .parse::<usize>()
+            .ok()
+            .filter(|n| (min..=max).contains(n))
+            .map(|n| serde_json::json!(n)),
+        Kind::Decimal { min, max } => text
+            .trim()
+            .parse::<f64>()
+            .ok()
+            .filter(|n| n.is_finite() && (min..=max).contains(n))
+            .map(|n| serde_json::json!(n)),
+        _ => None,
+    }
+}
+
 pub fn parse_value(field: &Field, text: &str) -> Result<Value, DraftError> {
     let err = || {
         DraftError::at(
@@ -227,20 +246,9 @@ pub fn parse_value(field: &Field, text: &str) -> Result<Value, DraftError> {
         )
     };
     match field.kind {
-        Kind::Integer { min, max } => text
-            .trim()
-            .parse::<usize>()
-            .ok()
-            .filter(|n| (min..=max).contains(n))
-            .map(|n| serde_json::json!(n))
-            .ok_or_else(err),
-        Kind::Decimal { min, max } => text
-            .trim()
-            .parse::<f64>()
-            .ok()
-            .filter(|n| n.is_finite() && (min..=max).contains(n))
-            .map(|n| serde_json::json!(n))
-            .ok_or_else(err),
+        Kind::Integer { .. } | Kind::Decimal { .. } => {
+            numeric_draft(field.kind, text).ok_or_else(err)
+        }
         Kind::Text { max_chars } => {
             if (1..=max_chars).contains(&text.chars().count()) {
                 Ok(Value::String(text.to_owned()))
@@ -372,6 +380,30 @@ mod tests {
         let parsed: Value = serde_json::from_str(&candidate).unwrap();
         assert_eq!(parsed["overrides"].as_object().unwrap().len(), 2);
     }
+    #[test]
+    fn numeric_slider_drafts_share_precise_storage_validation() {
+        let integer = Kind::Integer { min: 1, max: 100 };
+        for invalid in ["6.5", "1e1", "0", "101", "", "NaN"] {
+            assert!(numeric_draft(integer, invalid).is_none(), "{invalid}");
+        }
+        for valid in [1, 12, 100] {
+            assert_eq!(
+                numeric_draft(integer, &valid.to_string()).unwrap(),
+                serde_json::json!(valid)
+            );
+        }
+        let decimal = Kind::Decimal { min: 0., max: 0.5 };
+        assert_eq!(
+            numeric_draft(decimal, "0.031234").unwrap(),
+            serde_json::json!(0.031234)
+        );
+        assert!(numeric_draft(decimal, "0").is_some());
+        assert!(numeric_draft(decimal, "0.5").is_some());
+        for invalid in ["0.50000001", "-0.00000001", "", "NaN", "inf"] {
+            assert!(numeric_draft(decimal, invalid).is_none(), "{invalid}");
+        }
+    }
+
     #[test]
     fn advanced_fields_reject_duplicate_keys_and_duplicate_terms() {
         let preset = Preset::load(None).unwrap();

@@ -65,7 +65,11 @@ impl Row {
                             .min(min)
                             .max(max)
                             .step(step)
-                            .default_value(text.parse::<f32>().unwrap_or(min))
+                            .default_value(
+                                settings::numeric_draft(kind, &text)
+                                    .and_then(|v| v.as_f64())
+                                    .map_or(min, |v| v as f32),
+                            )
                     });
                     let target = input.clone();
                     let integral = matches!(kind, Kind::Integer { .. });
@@ -91,12 +95,12 @@ impl Row {
                         window,
                         move |_, input, event, window, cx| {
                             if matches!(event, InputEvent::Change) {
-                                if let Ok(value) = input.read(cx).value().trim().parse::<f32>()
-                                    && value.is_finite()
-                                    && (min..=max).contains(&value)
+                                if let Some(value) =
+                                    settings::numeric_draft(kind, input.read(cx).value().as_ref())
+                                        .and_then(|v| v.as_f64())
                                 {
                                     target.update(cx, |slider, cx| {
-                                        slider.set_value(value, window, cx)
+                                        slider.set_value(value as f32, window, cx)
                                     });
                                 }
                                 cx.notify();
@@ -126,8 +130,11 @@ impl Row {
     pub fn set_value(&self, text: String, window: &mut Window, cx: &mut Context<DesktopView>) {
         match &self.editor {
             Editor::Scalar { input, slider } => {
-                if let (Some(slider), Ok(value)) = (slider, text.parse::<f32>()) {
-                    slider.update(cx, |s, cx| s.set_value(value, window, cx));
+                if let (Some(slider), Some(value)) = (
+                    slider,
+                    settings::numeric_draft(self.field.kind, &text).and_then(|v| v.as_f64()),
+                ) {
+                    slider.update(cx, |s, cx| s.set_value(value as f32, window, cx));
                 }
                 input.update(cx, |input, cx| input.set_value(text, window, cx));
             }
