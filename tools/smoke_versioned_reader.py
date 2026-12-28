@@ -8,12 +8,13 @@ import argparse
 import json
 import os
 from pathlib import Path
+import queue
 import shutil
 import subprocess
 import tempfile
+import threading
 
-from smoke_chat_sessions import drive
-from smoke_desktop_navigation import ROOT, require, stage
+from smoke_desktop_navigation import ROOT, require, stage, uia_note_persistence
 from smoke_settings_center import remove_staged_exe
 
 QUERY = "第一条 合成版本验收要求完整核对原文并保留版本。"
@@ -92,52 +93,132 @@ def assert_reader_version(items, record):
     require(labels.count(metadata) == 1, "Selected source must show its exact version, block and status")
 
 
+class VersionDriver:
+    """Single native driver process, allowing bounded viewport-aware scrolling."""
+
+    def __init__(self, exe, env, root):
+        self.exe, self.env, self.root = exe, env, root
+        self.replies = queue.Queue()
+
+    def __enter__(self):
+        self.stderr = (self.root / "driver-stderr.log").open("wb")
+        self.child = subprocess.Popen([self.exe], cwd=self.exe.parent, env=self.env,
+                                      stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=self.stderr)
+
+        def reader():
+            try:
+                for line in self.child.stdout:
+                    if line.startswith(b'{"'):
+                        self.replies.put(json.loads(line))
+            finally:
+                self.replies.put(None)
+
+        self.thread = threading.Thread(target=reader, daemon=True)
+        self.thread.start()
+        return self
+
+    def command(self, line):
+        require(self.child.poll() is None, f"Driver exited before {line!r}")
+        self.child.stdin.write((line + "\n").encode("utf-8"))
+        self.child.stdin.flush()
+        try:
+            result = self.replies.get(timeout=20)
+        except queue.Empty as error:
+            raise RuntimeError(f"Driver did not respond to {line!r}") from error
+        require(result is not None and result.get("ok"),
+                f"Driver command {line!r} failed: {(result or {}).get('error')}")
+        return result.get("elements", [])
+
+    def __exit__(self, exc_type, exc, tb):
+        try:
+            if self.child.poll() is None:
+                try:
+                    self.command("quit")
+                finally:
+                    try:
+                        self.child.wait(timeout=8)
+                    except subprocess.TimeoutExpired:
+                        self.child.kill()
+                        self.child.wait()
+        finally:
+            self.child.stdin.close()
+            self.child.stdout.close()
+            self.stderr.close()
+        if exc_type is None:
+            require(self.child.returncode == 0, f"Driver exited with {self.child.returncode}")
+
+
+def expose_chat_button(driver, selector, zoom):
+    """Bring a known control into the chat scrollport before clicking/focusing it.
+
+    Hosted viewport dimensions and native font metrics differ. Use measured
+    controls and a bounded scroll instead of assuming a single wheel delta
+    makes an off-screen button clickable. This does not claim that F6 itself
+    scrolls the entire conversation automatically.
+    """
+    inputs = driver.command("find label:输入法律问题")
+    require(len(inputs) == 1, "Missing the fixed input dock")
+    dock = inputs[0]["bounds"]
+    top = 64 * zoom / 100 + 2
+    bottom = dock["y"] - 18 * zoom / 100
+    scroll_x = round(dock["x"] + dock["width"] / 2)
+    scroll_y = round((top + bottom) / 2)
+    require(bottom > top, "Chat scrollport is not usable")
+    for _ in range(10):
+        matches = driver.command("find " + selector)
+        require(len(matches) == 1, f"Could not locate {selector}: {matches}")
+        button = matches[0]
+        bounds = button["bounds"]
+        middle = bounds["y"] + bounds["height"] / 2
+        if button.get("visible") and top <= bounds["y"] and bounds["y"] + bounds["height"] <= bottom:
+            return button
+        delta = round(max(100, min(400, abs(middle - scroll_y))))
+        direction = -1 if middle > scroll_y else 1
+        driver.command(f"scroll {scroll_x} {scroll_y} 0 {direction * delta}")
+        driver.command("wait 200")
+    raise RuntimeError(f"Could not scroll {selector} into the actual chat viewport: {matches}")
+
+
 def driver_checks(exe, env, workspace, expected, root, size, appearance, contrast, zoom):
     prefs = profile(root, workspace, appearance, contrast, zoom)
     run_env = dict(env, LAWKB_DRIVER_CONFIG_DIR=str(prefs), LAWKB_DESKTOP_INSTANCE_LOCK=str(root / "lock"),
                    LAWKB_DESKTOP_STARTUP_LOG=str(root / "startup.log"), GPUI_KIT_DRIVER="stdin",
                    GPUI_KIT_DRIVER_SIZE=size)
-    scroll = "scroll 800 500 0 -400\nwait 200\n" if zoom == 200 else ""
-    rows = drive(exe, run_env, f"""wait 800
-click label:输入法律问题
-type {QUERY}
-key enter
-wait 3600
-find role:label
-{scroll}click label:展开检索详情
-wait 250
-find label:收起检索详情
-find role:label
-click label:收起检索详情
-wait 250
-find label:展开检索详情
-click label:输入法律问题
-key f6
-wait 250
-find "label:原文 1"
-key enter
-wait 600
-find role:label
-click id:reader-next
-wait 600
-find role:label
-click id:reader-previous
-wait 400
-find role:label
-key escape
-wait 300
-find "label:原文 1"
-quit
-""")
-    require(len(rows) == 9, f"Expected nine snapshots, got {len(rows)}")
-    collapsed, expand_btn, expanded, collapse_btn, focus, first, second, previous, returned = rows
-    assert_citation_versions(collapsed, expected)
-    assert_citation_versions(expanded, expected, expanded=True)
-    require(len(expand_btn) == len(collapse_btn) == 1, "Detail did not toggle")
-    require(len(focus) == len(returned) == 1 and focus[0].get("focused") and returned[0].get("focused"),
-            "Version citation must be keyboard-reachable and regain focus on Escape")
-    for actual, record in ((first, expected[0]), (second, expected[1]), (previous, expected[0])):
-        assert_reader_version(actual, record)
+    with VersionDriver(exe, run_env, root) as d:
+        d.command("wait 800")
+        d.command("click label:输入法律问题")
+        d.command("type " + QUERY)
+        d.command("key enter")
+        d.command("wait 3600")
+        assert_citation_versions(d.command("find role:label"), expected)
+        expose_chat_button(d, "label:展开检索详情", zoom)
+        d.command("click label:展开检索详情")
+        d.command("wait 250")
+        expose_chat_button(d, "label:收起检索详情", zoom)
+        assert_citation_versions(d.command("find role:label"), expected, expanded=True)
+        d.command("click label:收起检索详情")
+        d.command("wait 250")
+        require(len(d.command("find label:展开检索详情")) == 1, "Detail did not collapse")
+        expose_chat_button(d, '"label:原文 1"', zoom)
+        d.command("click label:输入法律问题")
+        d.command("key f6")
+        d.command("wait 250")
+        focus = d.command('find "label:原文 1"')
+        require(len(focus) == 1 and focus[0].get("focused") and focus[0].get("visible"),
+                f"Expected visible focus on the exposed version citation: {focus}")
+        d.command("key enter")
+        d.command("wait 600")
+        assert_reader_version(d.command("find role:label"), expected[0])
+        d.command("click id:reader-next")
+        d.command("wait 600")
+        assert_reader_version(d.command("find role:label"), expected[1])
+        d.command("click id:reader-previous")
+        d.command("wait 400")
+        assert_reader_version(d.command("find role:label"), expected[0])
+        d.command("key escape")
+        d.command("wait 300")
+        returned = d.command('find "label:原文 1"')
+        require(len(returned) == 1 and returned[0].get("focused"), "Citation must regain focus on Escape")
 
 
 def native_uia(exe, env, workspace, expected, root):
@@ -163,9 +244,13 @@ def native_uia(exe, env, workspace, expected, root):
                 child.wait()
                 raise
         print(result.stdout.decode("utf-8", errors="replace"), end="")
-        require(result.returncode == 0 and child.returncode == 0,
+        persistence = uia_note_persistence(workspace)
+        startup_path = root / "startup.log"
+        startup = startup_path.read_text(encoding="utf-8", errors="replace")[-1800:] if startup_path.is_file() else "<missing>"
+        require(result.returncode == 0 and child.returncode == 0 and persistence["ok"],
                 f"Native version UIA failed: {result.stderr.decode('utf-8', errors='replace')[-1800:]} "
-                f"{stderr.decode('utf-8', errors='replace')[-1200:]}")
+                f"{stderr.decode('utf-8', errors='replace')[-1200:]}; "
+                f"startup={startup!r}; synthetic note persistence={persistence}")
 
 
 def smoke(binaries, root, check_native_uia):

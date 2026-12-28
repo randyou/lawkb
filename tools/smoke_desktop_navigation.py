@@ -1,10 +1,12 @@
 """Offline GPUI driver smoke. Run after building desktop (driver), CLI and worker."""
 
 import argparse
+from contextlib import closing
 import json
 import os
 from pathlib import Path
 import shutil
+import sqlite3
 import subprocess
 import tempfile
 import threading
@@ -16,6 +18,20 @@ QUESTION = "第一条 资料管理员应当登记借阅记录。"
 def require(condition, message):
     if not condition:
         raise RuntimeError(message)
+
+
+
+def uia_note_persistence(workspace):
+    """Inspect only the two exact synthetic UIA note markers in the test library."""
+    expected = ("隔离 UIA 合成笔记 1", "隔离 UIA 合成笔记 2")
+    try:
+        with closing(sqlite3.connect((workspace / "library.sqlite3").resolve().as_uri() + "?mode=ro", uri=True)) as db:
+            rows = db.execute("SELECT note_id, body FROM note_revisions WHERE body IN (?, ?)", expected).fetchall()
+    except sqlite3.Error as error:
+        return {"ok": False, "read_error": str(error)}
+    counts = [sum(body == value for _, body in rows) for value in expected]
+    distinct = len({note_id for note_id, _ in rows})
+    return {"ok": counts == [1, 1] and distinct == 2, "synthetic_marker_counts": counts, "distinct_notes": distinct}
 
 
 def stage(source, dest, product):
@@ -197,11 +213,12 @@ def smoke(binaries, root, long_workspace=False):
             if uia.stdout:
                 print(uia.stdout.decode("utf-8", errors="replace"), end="")
             startup = uia_log.read_text(encoding="utf-8", errors="replace")[-2500:] if uia_log.is_file() else "<missing>"
-            require(uia.returncode == 0 and child.returncode == 0,
+            persistence = uia_note_persistence(uia_workspace)
+            require(uia.returncode == 0 and child.returncode == 0 and persistence["ok"],
                     f"UIA exit={uia.returncode}, desktop={child.returncode}; "
                     f"UIA stderr={uia.stderr.decode('utf-8', errors='replace')[-1800:]!r}; "
                     f"desktop stderr={child_stderr.decode('utf-8', errors='replace')[-1800:]!r}; "
-                    f"startup={startup!r}")
+                    f"startup={startup!r}; synthetic note persistence={persistence}")
     mac = os.sys.platform == "darwin"
     mod = "cmd" if mac else "ctrl"
     back = "cmd-[" if mac else "alt-left"

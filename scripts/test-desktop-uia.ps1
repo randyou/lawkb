@@ -198,108 +198,177 @@ Write-Output 'PASS: UIA roles, focusability, isolation, localized input placehol
 # citations and multiple notes. Driver-only finds do not activate AccessKit.
 if ($MultiEvidenceQuery) {
     $value = [System.Windows.Automation.ValuePattern]::Pattern
-    function Wait-LawKbControls([string]$Name, $Type, [int]$Minimum = 1) {
-        $deadline = [DateTime]::UtcNow.AddSeconds(15)
-        do {
-            if ($app.HasExited) { throw "Desktop exited waiting for '$Name'" }
+    function Test-LawKbTransientUia($ErrorRecord) {
+        $exception = $ErrorRecord.Exception
+        while ($exception) {
+            if ($exception -is [System.Windows.Automation.ElementNotAvailableException] -or
+                ($exception -is [System.Runtime.InteropServices.COMException] -and $exception.HResult -eq -2147220991)) {
+                return $true
+            }
+            $exception = $exception.InnerException
+        }
+        return $false
+    }
+    function Get-LawKbControlSnapshot([string]$Name, $Type, [bool]$RequireEnabled = $true) {
+        if ($app.HasExited) { throw "Desktop exited waiting for '$Name'" }
+        $matches = @()
+        try {
             $handle = [LawKbTestWindow]::Find($app)
             if ($handle -ne [IntPtr]::Zero) {
                 $window = $element::FromHandle($handle)
                 if ($window -and $window.Current.ProcessId -eq $DesktopProcessId) {
-                    $matches = @()
-                    foreach ($node in $window.FindAll($scope::Descendants, [System.Windows.Automation.Condition]::TrueCondition)) {
-                        $info = $node.Current
-                        if ($info.Name -eq $Name -and $info.ControlType -eq $Type -and $info.IsEnabled) {
-                            $matches += $node
+                    $nodes = $window.FindAll($scope::Descendants, [System.Windows.Automation.Condition]::TrueCondition)
+                    if ($nodes -and $nodes.Count -gt 0) {
+                        foreach ($node in $nodes) {
+                            $info = $node.Current
+                            if ($info.Name -eq $Name -and $info.ControlType -eq $Type -and
+                                (!$RequireEnabled -or $info.IsEnabled)) { $matches += $node }
                         }
+                        return [pscustomobject]@{ Ready = $true; Matches = $matches }
                     }
-                    if ($matches.Count -ge $Minimum) { return $matches }
                 }
             }
+        } catch {
+            if (!(Test-LawKbTransientUia $_)) { throw }
+        }
+        return [pscustomobject]@{ Ready = $false; Matches = @() }
+    }
+    function Wait-LawKbControls([string]$Name, $Type, [int]$Minimum = 1) {
+        $deadline = [DateTime]::UtcNow.AddSeconds(15)
+        do {
+            $snapshot = Get-LawKbControlSnapshot $Name $Type
+            if ($snapshot.Ready -and $snapshot.Matches.Count -ge $Minimum) { return $snapshot.Matches }
             Start-Sleep -Milliseconds 150
         } while ([DateTime]::UtcNow -lt $deadline)
         throw "Expected $Minimum native controls named '$Name'"
     }
+    function Wait-LawKbControlAbsent([string]$Name, $Type) {
+        $deadline = [DateTime]::UtcNow.AddSeconds(15)
+        $settled = 0
+        do {
+            $snapshot = Get-LawKbControlSnapshot $Name $Type $false
+            if ($snapshot.Ready -and $snapshot.Matches.Count -eq 0) {
+                $settled += 1
+                if ($settled -ge 2) { return }
+            } else { $settled = 0 }
+            Start-Sleep -Milliseconds 150
+        } while ([DateTime]::UtcNow -lt $deadline)
+        throw "Native control '$Name' did not close"
+    }
+    function Wait-LawKbPattern([string]$Name, $Type, $PatternId) {
+        $deadline = [DateTime]::UtcNow.AddSeconds(15)
+        do {
+            $snapshot = Get-LawKbControlSnapshot $Name $Type
+            if ($snapshot.Ready -and $snapshot.Matches.Count -gt 0) {
+                try {
+                    $pattern = $null
+                    if ($snapshot.Matches[0].TryGetCurrentPattern($PatternId, [ref]$pattern) -and $null -ne $pattern) {
+                        return $pattern
+                    }
+                } catch {
+                    if (!(Test-LawKbTransientUia $_)) { throw }
+                }
+            }
+            Start-Sleep -Milliseconds 150
+        } while ([DateTime]::UtcNow -lt $deadline)
+        throw "Native control '$Name' never supplied its required UIA pattern"
+    }
+    function Invoke-LawKbButton([string]$Name) {
+        # Retry observing a fresh pattern, never a potentially completed action.
+        $pattern = Wait-LawKbPattern $Name $control::Button $invoke
+        $pattern.Invoke()
+    }
     function Set-LawKbValue([string]$Name, [string]$Text) {
-        $field = @(Wait-LawKbControls $Name $control::Edit)[0]
-        $field.GetCurrentPattern($value).SetValue($Text)
-        # AccessKit dispatches the action to the GPUI thread asynchronously.
-        $deadline = [DateTime]::UtcNow.AddSeconds(3)
+        $pattern = Wait-LawKbPattern $Name $control::Edit $value
+        $pattern.SetValue($Text)
+        $deadline = [DateTime]::UtcNow.AddSeconds(5)
         do {
             Start-Sleep -Milliseconds 150
-            $field = @(Wait-LawKbControls $Name $control::Edit)[0]
-            $actual = $field.GetCurrentPattern($value).Current.Value
-            if ($actual -eq $Text) { return }
+            try {
+                $actual = (Wait-LawKbPattern $Name $control::Edit $value).Current.Value
+                if ($actual -eq $Text) { return }
+            } catch {
+                if (!(Test-LawKbTransientUia $_)) { throw }
+            }
         } while ([DateTime]::UtcNow -lt $deadline)
         throw "Native value not retained for '$Name': expected '$Text', got '$actual'"
     }
     function Get-ReaderContent([string]$PreviousBody = '') {
-        # Scope the native check to the source drawer. The chat's result
-        # excerpt often contains the same sentence and is not evidence that
-        # the original itself can be read.
+        # Only accept a complete, coherent, fresh reader snapshot. A UIA element
+        # or DocumentRange can be temporarily invalidated by page transitions.
         $textPattern = [System.Windows.Automation.TextPattern]::Pattern
         $walker = [System.Windows.Automation.TreeWalker]::ContentViewWalker
         $deadline = [DateTime]::UtcNow.AddSeconds(15)
+        $lastReason = 'No complete native source body yet'
         do {
-            $reader = @(Wait-LawKbControls '权威原文，按 Escape 返回引用' $control::Group)[0]
-            $names = @()
-            $bodies = @()
-            $node = $walker.GetFirstChild($reader)
-            while ($node) {
-                $info = $node.Current
-                if ($info.ControlType -eq $control::Text) {
-                    $names += $info.Name
-                    if ($info.IsKeyboardFocusable) { throw 'Reader text must not add a Tab stop' }
-                    $pattern = $null
-                    if ($node.TryGetCurrentPattern($textPattern, [ref]$pattern)) {
-                        $body = $pattern.DocumentRange.GetText(-1)
-                        $bodies += [pscustomobject]@{
-                            Body = $body
-                            Name = $info.Name
-                            RuntimeId = ($node.GetRuntimeId() -join ',')
-                            Pattern = $pattern
+            $snapshot = Get-LawKbControlSnapshot '权威原文，按 Escape 返回引用' $control::Group
+            if ($snapshot.Ready -and $snapshot.Matches.Count -gt 0) {
+                try {
+                    $reader = $snapshot.Matches[0]
+                    $names = @()
+                    $bodies = @()
+                    $node = $walker.GetFirstChild($reader)
+                    while ($node) {
+                        $info = $node.Current
+                        if ($info.ControlType -eq $control::Text) {
+                            $names += $info.Name
+                            if ($info.IsKeyboardFocusable) { throw 'Reader text must not add a Tab stop' }
+                            $pattern = $null
+                            if ($node.TryGetCurrentPattern($textPattern, [ref]$pattern) -and $null -ne $pattern) {
+                                $document = $pattern.DocumentRange
+                                if ($null -ne $document) {
+                                    $runtimeId = $node.GetRuntimeId() -join ','
+                                    if ($runtimeId) {
+                                        $bodies += [pscustomobject]@{ Body = $document.GetText(-1); Name = $info.Name;
+                                                                       RuntimeId = $runtimeId; Pattern = $pattern }
+                                    }
+                                }
+                            }
                         }
+                        $node = $walker.GetNextSibling($node)
                     }
-                }
-                $node = $walker.GetNextSibling($node)
-            }
-            # AccessKit's platform tree updates asynchronously when paging.
-            if ($bodies.Count -eq 1 -and $bodies[0].Body -cne $PreviousBody) {
-                $actual = $bodies[0]
-                $expected = @($readerExpected | Where-Object { $_.text -ceq $actual.Body })
-                if ($expected.Count -eq 1) {
-                    $title = $expected[0].document_title
-                    $titleIndex = [Array]::IndexOf($names, $title)
-                    $bodyIndex = [Array]::IndexOf($names, $actual.Name)
-                    if ($titleIndex -lt 0 -or $bodyIndex -lt ($titleIndex + 2)) {
-                        throw 'Source title, heading and body must appear in reading order'
+                    if ($bodies.Count -eq 1 -and $bodies[0].Body -cne $PreviousBody) {
+                        $actual = $bodies[0]
+                        $expected = @($readerExpected | Where-Object { $_.text -ceq $actual.Body })
+                        if ($expected.Count -eq 1) {
+                            $record = $expected[0]
+                            $titleIndex = [Array]::IndexOf($names, $record.document_title)
+                            $bodyIndex = [Array]::IndexOf($names, $actual.Name)
+                            $status = switch ($record.authority_status) {
+                                'effective' { '资料标记为有效' }
+                                'not_yet_effective' { '资料标记为尚未生效' }
+                                'repealed_or_amended' { '资料标记为已废止或修订' }
+                                'unknown' { '效力未知' }
+                                'conflicting' { '效力冲突' }
+                                default { throw 'Unexpected authority status in source expectations' }
+                            }
+                            $identifier = "版本 $($record.version_id) · 块 $($record.block_id) · 来源 $($record.source_id) · $status"
+                            if ($titleIndex -lt 0 -or $bodyIndex -lt ($titleIndex + 2)) {
+                                $lastReason = 'Source title, heading and body not yet in reading order'
+                            } elseif ($actual.Name -cne $actual.Body) {
+                                $lastReason = 'Source body name/text mismatch'
+                            } elseif (@($names | Where-Object { $_ -ceq $identifier }).Count -ne 1) {
+                                $lastReason = 'Native source body does not match its exact version, block, source and status'
+                            } else {
+                                $document = $actual.Pattern.DocumentRange
+                                $range = if ($null -ne $document) { $document.Clone() } else { $null }
+                                if ($null -ne $range) {
+                                    $range.ExpandToEnclosingUnit([System.Windows.Automation.Text.TextUnit]::Character)
+                                    $null = $range.Move([System.Windows.Automation.Text.TextUnit]::Character, 1)
+                                    if ($actual.Body.Length -le 1 -or $range.GetText(-1)) { return $actual }
+                                    $lastReason = 'Source TextPattern does not support character navigation'
+                                } else { $lastReason = 'DocumentRange was temporarily unavailable' }
+                            }
+                        } else { $lastReason = 'Native source body differs from both exact expectations' }
                     }
-                    if ($actual.Name -cne $actual.Body) { throw 'Source body name/text mismatch' }
-                    $record = $expected[0]
-                    $status = switch ($record.authority_status) {
-                        'effective' { '资料标记为有效' }
-                        'not_yet_effective' { '资料标记为尚未生效' }
-                        'repealed_or_amended' { '资料标记为已废止或修订' }
-                        'unknown' { '效力未知' }
-                        'conflicting' { '效力冲突' }
-                        default { throw 'Unexpected authority status in source expectations' }
-                    }
-                    $identifier = "版本 $($record.version_id) · 块 $($record.block_id) · 来源 $($record.source_id) · $status"
-                    if (@($names | Where-Object { $_ -ceq $identifier }).Count -ne 1) {
-                        throw 'Native source text did not match its exact version, block, source and authority status'
-                    }
-                    $range = $actual.Pattern.DocumentRange.Clone()
-                    $range.ExpandToEnclosingUnit([System.Windows.Automation.Text.TextUnit]::Character)
-                    $null = $range.Move([System.Windows.Automation.Text.TextUnit]::Character, 1)
-                    if ($actual.Body.Length -gt 1 -and !$range.GetText(-1)) {
-                        throw 'Source TextPattern does not support character navigation'
-                    }
-                    return $actual
+                } catch {
+                    if (!(Test-LawKbTransientUia $_)) { throw }
+                    $lastReason = 'Native reader element temporarily unavailable during layout'
                 }
             }
             Start-Sleep -Milliseconds 150
         } while ([DateTime]::UtcNow -lt $deadline)
-        throw 'Reader content did not expose one complete expected source via native TextPattern'
+        throw "Reader did not expose a complete expected source via native TextPattern: $lastReason"
     }
     $readerExpected = @()
     if ($ReaderExpectationsPath) {
@@ -307,45 +376,40 @@ if ($MultiEvidenceQuery) {
         if ($readerExpected.Count -ne 2) { throw 'Expected two distinct synthetic source blocks' }
     }
     Set-LawKbValue '输入法律问题' $MultiEvidenceQuery
-    $search = @(Wait-LawKbControls '混合检索' $control::Button)[0]
-    $search.GetCurrentPattern($invoke).Invoke()
+    Invoke-LawKbButton '混合检索'
     $null = @(Wait-LawKbControls '原文 2' $control::Button)[0]
-    $first = @(Wait-LawKbControls '原文 1' $control::Button)[0]
-    $first.GetCurrentPattern($invoke).Invoke()
+    Invoke-LawKbButton '原文 1'
     if ($ReaderExpectationsPath) {
         $original = Get-ReaderContent
-        $next = @(Wait-LawKbControls '下一条引用' $control::Button)[0]
-        $next.GetCurrentPattern($invoke).Invoke()
+        Invoke-LawKbButton '下一条引用'
         $second = Get-ReaderContent $original.Body
         if ($second.RuntimeId -eq $original.RuntimeId) { throw 'Two source blocks share an accessibility ID' }
-        $previous = @(Wait-LawKbControls '上一条引用' $control::Button)[0]
-        $previous.GetCurrentPattern($invoke).Invoke()
+        Invoke-LawKbButton '上一条引用'
         $back = Get-ReaderContent $second.Body
         if ($back.Body -cne $original.Body -or $back.RuntimeId -ne $original.RuntimeId) {
             throw 'Source content or ID did not return to the original citation'
         }
-        $close = @(Wait-LawKbControls '关闭原文' $control::Button)[0]
-        $close.GetCurrentPattern($invoke).Invoke()
-        $first = @(Wait-LawKbControls '原文 1' $control::Button)[0]
-        $first.GetCurrentPattern($invoke).Invoke()
+        Invoke-LawKbButton '关闭原文'
+        Wait-LawKbControlAbsent '权威原文，按 Escape 返回引用' $control::Group
+        Invoke-LawKbButton '原文 1'
         $reopened = Get-ReaderContent
         if ($reopened.Body -cne $original.Body -or $reopened.RuntimeId -ne $original.RuntimeId) {
             throw 'Reopened source differs from its original native text content or ID'
         }
         Write-Output 'PASS: scoped UIA source title/heading, complete TextPattern, exact version/block/source/status, paging, reopen and non-focusable text'
     }
-    $note = @(Wait-LawKbControls '记笔记' $control::Button)[0]
-    $note.GetCurrentPattern($invoke).Invoke()
+    Invoke-LawKbButton '记笔记'
     Assert-LawKbPlaceholder '条文笔记' '输入条文笔记或修订内容'
     for ($i = 1; $i -le 2; $i++) {
         $text = "隔离 UIA 合成笔记 $i"
         Set-LawKbValue '条文笔记' $text
-        $save = @(Wait-LawKbControls '保存笔记' $control::Button)[0]
-        $save.GetCurrentPattern($invoke).Invoke()
+        Invoke-LawKbButton '保存笔记'
         $null = @(Wait-LawKbControls '追加修订' $control::Button $i)
+        # A new revision row alone must not count if it does not show this exact body.
+        $null = @(Wait-LawKbControls "[已定位] $text" $control::Text)
     }
-    $close = @(Wait-LawKbControls '关闭原文' $control::Button)[0]
-    $close.GetCurrentPattern($invoke).Invoke()
+    Invoke-LawKbButton '关闭原文'
+    Wait-LawKbControlAbsent '权威原文，按 Escape 返回引用' $control::Group
     $null = @(Wait-LawKbControls '原文 2' $control::Button)[0]
     Write-Output 'PASS: live UIA multi-evidence tree, citation, two saved notes and return'
 }
