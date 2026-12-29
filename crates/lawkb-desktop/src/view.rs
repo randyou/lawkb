@@ -210,10 +210,94 @@ impl ReviewPage {
     }
 }
 
+type ReaderKey = (lawkb_app::BlockRevisionId, lawkb_app::LegalVersionId);
+type ReaderPaging = (usize, usize, Option<ReaderKey>, Option<ReaderKey>);
+
+/// The visible row's request identifies its exact source collection. A search
+/// can contain non-effective law that was deliberately excluded from an answer.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum ReaderOrigin {
+    Search(u64),
+    Answer(u64),
+}
+
+impl ReaderOrigin {
+    fn is_current(self, display: &ConversationDisplay) -> bool {
+        match self {
+            Self::Search(id) => {
+                id != 0
+                    && display.last_search_request == id
+                    && display.search.as_ref().is_some_and(|search| {
+                        search.evidence_status != lawkb_app::EvidenceStatus::Insufficient
+                    })
+            }
+            Self::Answer(id) => {
+                id != 0
+                    && display.last_answer_request == id
+                    && display.answer_outcome.is_some()
+                    && !display.answer_streaming
+                    && display.answer_interruption.is_none()
+            }
+        }
+    }
+}
+
+#[derive(Clone)]
+struct ReaderGroup {
+    origin: ReaderOrigin,
+    // Always retain the row order and exact paired revision identities from
+    // the opening collection; never rediscover neighbors in another list.
+    entries: Vec<ReaderKey>,
+}
+
+impl ReaderGroup {
+    fn capture(display: &ConversationDisplay, origin: ReaderOrigin) -> Option<Self> {
+        if !origin.is_current(display) {
+            return None;
+        }
+        let entries = match origin {
+            ReaderOrigin::Search(_) => display
+                .search
+                .as_ref()?
+                .hits
+                .iter()
+                .map(|hit| (hit.block_id, hit.version_id))
+                .collect(),
+            ReaderOrigin::Answer(_) => display
+                .answer_outcome
+                .as_ref()?
+                .retrieved_evidence
+                .iter()
+                .map(|evidence| (evidence.block_id, evidence.version_id))
+                .collect(),
+        };
+        Some(Self { origin, entries })
+    }
+
+    fn paging(&self, selected: ReaderKey) -> Option<ReaderPaging> {
+        let index = self.entries.iter().position(|key| *key == selected)?;
+        // If malformed input repeats an identity, the original is still
+        // readable but its paging position cannot be inferred unambiguously.
+        if self.entries[index + 1..].contains(&selected) {
+            return None;
+        }
+        Some((
+            index,
+            self.entries.len(),
+            index
+                .checked_sub(1)
+                .and_then(|i| self.entries.get(i))
+                .copied(),
+            self.entries.get(index + 1).copied(),
+        ))
+    }
+}
+
 #[derive(Clone)]
 struct ChatUi {
     reader_focus: FocusHandle,
     citation_focus: Option<FocusHandle>,
+    reader_group: Option<ReaderGroup>,
     result_focus: Vec<FocusHandle>,
     // Last painted bounds in this chat, including the current scroll offset.
     first_citation_bounds: Rc<Cell<Option<Bounds<Pixels>>>>,
@@ -294,6 +378,7 @@ impl ChatUi {
         Self {
             reader_focus: cx.focus_handle(),
             citation_focus: None,
+            reader_group: None,
             result_focus: Vec::new(),
             first_citation_bounds: Rc::new(Cell::new(None)),
             chat_scroll: ScrollHandle::new(),
@@ -2416,6 +2501,8 @@ impl DesktopView {
         self.presenter.answer_draft.clear();
         self.presenter.answer_outcome = None;
         self.chat_ui.answer_focus.clear();
+        self.chat_ui.reader_group = None;
+        self.chat_ui.citation_focus = None;
         self.chat_ui.reader_visible = false;
         self.chat_ui.retrieval_details = false;
         let retrieval_query = self.chats.contextual_question(&query);
@@ -2539,6 +2626,56 @@ impl DesktopView {
         cx.notify();
     }
 
+    fn open_citation(
+        &mut self,
+        origin: ReaderOrigin,
+        key: ReaderKey,
+        focus: Option<FocusHandle>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.global_busy {
+            return;
+        }
+        let Some(group) = ReaderGroup::capture(&self.presenter.conversation, origin)
+            .filter(|group| group.entries.contains(&key))
+        else {
+            return;
+        };
+        self.chat_ui.reader_group = Some(group);
+        self.chat_ui.citation_focus = focus;
+        self.chat_ui.reader_visible = true;
+        self.show_block(key.0, key.1, cx);
+        self.chat_ui.reader_focus.focus(window, cx);
+    }
+
+    fn reader_paging(&self) -> Option<ReaderPaging> {
+        if self.chat_ui.review_note.is_some() {
+            return None;
+        }
+        let selected = self.presenter.selected_block.as_ref()?;
+        let group = self.chat_ui.reader_group.as_ref()?;
+        if !group.origin.is_current(&self.presenter.conversation) {
+            return None;
+        }
+        group.paging((selected.block_id, selected.version_id))
+    }
+
+    fn page_reader(&mut self, forward: bool, window: &mut Window, cx: &mut Context<Self>) {
+        if self.global_busy || !self.chat_ui.reader_visible {
+            return;
+        }
+        // Recheck the current identity and group at activation, not just the
+        // previously rendered button's captured neighbor.
+        let Some((_, _, previous, next)) = self.reader_paging() else {
+            return;
+        };
+        if let Some((block, version)) = if forward { next } else { previous } {
+            self.chat_ui.reader_focus.focus(window, cx);
+            self.show_block(block, version, cx);
+        }
+    }
+
     fn show_block(
         &mut self,
         block_id: lawkb_app::BlockRevisionId,
@@ -2604,6 +2741,25 @@ impl DesktopView {
         });
         let (cancel, cancelled) = tokio::sync::watch::channel(false);
         self.chat_ui.answer_cancel = Some(cancel);
+        // A newly confirmed draft replaces the old generation rows. Keep any
+        // displayed original readable, but not its stale generation pager or
+        // a return target which no longer exists. Ordinary search is unchanged.
+        if self
+            .chat_ui
+            .reader_group
+            .as_ref()
+            .is_some_and(|g| matches!(g.origin, ReaderOrigin::Answer(_)))
+        {
+            self.chat_ui.reader_group = None;
+            if self
+                .chat_ui
+                .citation_focus
+                .as_ref()
+                .is_some_and(|focus| self.chat_ui.answer_focus.contains(focus))
+            {
+                self.chat_ui.citation_focus = None;
+            }
+        }
         self.presenter.begin_answer(request_id);
         self.presenter.answer_preview = None;
         let consent = std::mem::take(&mut self.ask_consent);
@@ -4487,6 +4643,7 @@ impl Render for DesktopView {
                 let scale = f32::from(self.settings_ui.ui.zoom_percent) / 100.;
                 let compact = f32::from(window.viewport_size().width) / scale < 760.;
                 let mut citations = div().flex().flex_col();
+                let origin = ReaderOrigin::Search(self.presenter.last_search_request);
                 for (index, hit) in outcome.hits.iter().enumerate() {
                     let excerpt = hit.excerpt.replace('\n', " ");
                     let duplicate = hit.title.split_whitespace().eq(excerpt.split_whitespace());
@@ -4595,10 +4752,13 @@ impl Render for DesktopView {
                                 ),
                         )
                         .on_click(cx.listener(move |view, _, window, cx| {
-                            view.chat_ui.citation_focus = Some(citation.clone());
-                            view.chat_ui.reader_visible = true;
-                            view.show_block(block_id, version_id, cx);
-                            view.chat_ui.reader_focus.focus(window, cx);
+                            view.open_citation(
+                                origin,
+                                (block_id, version_id),
+                                Some(citation.clone()),
+                                window,
+                                cx,
+                            );
                         }));
                     citations = citations.child(
                         div()
@@ -4671,6 +4831,9 @@ impl Render for DesktopView {
                     .label(format!("复核笔记 {}", index + 1))
                     .on_click(cx.listener(move |view, _, window, cx| {
                         view.chat_ui.review_note = Some(ReviewPage::Note(id));
+                        // Historical note review is a standalone source, never
+                        // an implicit member of either citation collection.
+                        view.chat_ui.reader_group = None;
                         view.chat_ui.notes_open = false;
                         view.chat_ui.reader_visible = true;
                         view.chat_ui
@@ -4777,6 +4940,7 @@ impl Render for DesktopView {
                             .disabled(self.global_busy)
                             .on_click(cx.listener(move |view, _, window, cx| {
                                 if let Some(block) = block {
+                                    view.chat_ui.reader_group = None;
                                     view.show_block(block, version, cx);
                                 } else {
                                     view.chat_ui.review_note = view
@@ -5525,6 +5689,7 @@ impl Render for DesktopView {
 
         let mut source_rows = div().flex().flex_col();
         let answer_status = if let Some(outcome) = &self.presenter.answer_outcome {
+            let origin = ReaderOrigin::Answer(self.presenter.last_answer_request);
             for (index, evidence) in outcome.retrieved_evidence.iter().enumerate() {
                 let block = evidence.block_id;
                 let version = evidence.version_id;
@@ -5591,10 +5756,7 @@ impl Render for DesktopView {
                     )
                     .when_some(focus.clone(), |btn, handle| btn.track_focus(&handle))
                     .on_click(cx.listener(move |view, _, window, cx| {
-                        view.chat_ui.citation_focus = focus.clone();
-                        view.chat_ui.reader_visible = true;
-                        view.show_block(block, version, cx);
-                        view.chat_ui.reader_focus.focus(window, cx);
+                        view.open_citation(origin, (block, version), focus.clone(), window, cx);
                     }));
                 source_rows = source_rows.child(
                     div()
@@ -6782,26 +6944,7 @@ impl Render for DesktopView {
                     .child(conversation),
             )
             .child(composer);
-        let reader_paging = self
-            .presenter
-            .selected_block
-            .as_ref()
-            .filter(|_| reviewing.is_none())
-            .and_then(|selected| {
-                let hits = &self.presenter.search.as_ref()?.hits;
-                let index = hits.iter().position(|hit| {
-                    hit.block_id == selected.block_id && hit.version_id == selected.version_id
-                })?;
-                Some((
-                    index,
-                    hits.len(),
-                    index
-                        .checked_sub(1)
-                        .and_then(|i| hits.get(i))
-                        .map(|h| (h.block_id, h.version_id)),
-                    hits.get(index + 1).map(|h| (h.block_id, h.version_id)),
-                ))
-            });
+        let reader_paging = self.reader_paging().filter(|_| reviewing.is_none());
         // The first enabled paging button varies with the selected citation.
         let has_reader_position = reader_paging.is_some();
         let (has_prev, has_next) =
@@ -6847,11 +6990,8 @@ impl Render for DesktopView {
                                 .icon(crate::visual::icon("left"))
                                 .accessibility_label("上一条引用")
                                 .disabled(previous.is_none() || self.global_busy)
-                                .on_click(cx.listener(move |view, _, window, cx| {
-                                    if let Some((block, version)) = previous {
-                                        view.chat_ui.reader_focus.focus(window, cx);
-                                        view.show_block(block, version, cx);
-                                    }
+                                .on_click(cx.listener(|view, _, window, cx| {
+                                    view.page_reader(false, window, cx);
                                 })),
                         )
                         .child(div().text_sm().child(LiveRegion::new(
@@ -6867,11 +7007,8 @@ impl Render for DesktopView {
                                 .icon(crate::visual::icon("right"))
                                 .accessibility_label("下一条引用")
                                 .disabled(next.is_none() || self.global_busy)
-                                .on_click(cx.listener(move |view, _, window, cx| {
-                                    if let Some((block, version)) = next {
-                                        view.chat_ui.reader_focus.focus(window, cx);
-                                        view.show_block(block, version, cx);
-                                    }
+                                .on_click(cx.listener(|view, _, window, cx| {
+                                    view.page_reader(true, window, cx);
                                 })),
                         )
                     })
@@ -7093,6 +7230,93 @@ mod tests {
         );
         answer.draft.clear();
         assert!(super::copyable_answer(&answer).is_none());
+    }
+
+    #[test]
+    fn reader_groups_bind_order_exact_revisions_and_current_request() {
+        use super::{ReaderGroup, ReaderKey, ReaderOrigin};
+        use lawkb_app::{
+            AnswerEvidence, AnswerOutcome, BlockRevisionId, EvidenceStatus, LegalVersionId,
+            RetrievalMode, SearchOutcome,
+        };
+        let a = (BlockRevisionId::new(), LegalVersionId::new());
+        let expired = (BlockRevisionId::new(), LegalVersionId::new());
+        let b = (BlockRevisionId::new(), LegalVersionId::new());
+        let wrong_version = (a.0, LegalVersionId::new());
+        let mut display = super::ConversationDisplay::default();
+        display.last_search_request = 11;
+        display.last_answer_request = 22;
+        let hit = |key: ReaderKey, authority| {
+            serde_json::from_value(serde_json::json!({
+                "block_id":key.0, "version_id":key.1, "title":"原文", "excerpt":"合成资料",
+                "source_kind":"regulation", "authority_status":authority, "exact_match":true
+            }))
+            .unwrap()
+        };
+        display.search = Some(SearchOutcome {
+            mode: RetrievalMode::Hybrid,
+            generation_id: None,
+            hits: vec![
+                hit(a, "effective"),
+                hit(expired, "repealed_or_amended"),
+                hit(b, "effective"),
+            ],
+            evidence_status: EvidenceStatus::Sufficient,
+            pending_index: 0,
+            notices: vec![],
+        });
+        let evidence = |id: &str, key: ReaderKey| AnswerEvidence {
+            evidence_id: id.into(),
+            block_id: key.0,
+            version_id: key.1,
+            title: "原文".into(),
+            excerpt: "合成资料".into(),
+            source_url: None,
+        };
+        display.answer_outcome = Some(AnswerOutcome {
+            draft: "[E1]".into(),
+            retrieved_evidence: vec![evidence("E1", b), evidence("E2", a)],
+            cited_evidence_ids: vec!["E1".into()],
+            invalid_citations: vec!["E99".into()],
+            finish_reason: None,
+            usage: None,
+        });
+        let retrieval = ReaderGroup::capture(&display, ReaderOrigin::Search(11)).unwrap();
+        let verified = ReaderGroup::capture(&display, ReaderOrigin::Answer(22)).unwrap();
+        assert_eq!(retrieval.paging(a), Some((0, 3, None, Some(expired))));
+        assert_eq!(retrieval.paging(expired), Some((1, 3, Some(a), Some(b))));
+        assert_eq!(verified.paging(b), Some((0, 2, None, Some(a))));
+        // Independently retrieved E2 remains in the verified rows even though
+        // the generated prose only cited E1; the expired search hit never is.
+        assert_eq!(verified.paging(a), Some((1, 2, Some(b), None)));
+        assert_eq!(verified.paging(expired), None);
+        assert_eq!(verified.paging(wrong_version), None);
+        display
+            .answer_outcome
+            .as_mut()
+            .unwrap()
+            .retrieved_evidence
+            .truncate(1);
+        let single = ReaderGroup::capture(&display, ReaderOrigin::Answer(22)).unwrap();
+        assert_eq!(single.paging(b), Some((0, 1, None, None)));
+        assert_eq!(verified.paging(b), Some((0, 2, None, Some(a))));
+        let ambiguous = ReaderGroup {
+            origin: ReaderOrigin::Answer(22),
+            entries: vec![b, b],
+        };
+        assert_eq!(ambiguous.paging(b), None);
+        assert!(ReaderGroup::capture(&display, ReaderOrigin::Answer(0)).is_none());
+        display.last_answer_request = 23;
+        assert!(!verified.origin.is_current(&display));
+        assert!(ReaderGroup::capture(&display, ReaderOrigin::Answer(22)).is_none());
+        display.answer_streaming = true;
+        assert!(ReaderGroup::capture(&display, ReaderOrigin::Answer(23)).is_none());
+        display.answer_streaming = false;
+        display.answer_interruption = Some(super::AnswerInterruption::Failed);
+        assert!(ReaderGroup::capture(&display, ReaderOrigin::Answer(23)).is_none());
+        assert!(ReaderGroup::capture(&display, ReaderOrigin::Search(11)).is_some());
+        display.search.as_mut().unwrap().evidence_status = EvidenceStatus::Insufficient;
+        assert!(!retrieval.origin.is_current(&display));
     }
 
     #[test]
