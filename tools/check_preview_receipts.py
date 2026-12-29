@@ -14,7 +14,12 @@ def require(condition, rule):
         raise ValueError(rule)
 
 
-def validate(folder, mode, data, driver):
+def inside(box, width, top, bottom):
+    return (0 <= box["x"] < box["x"] + box["width"] <= width
+            and top <= box["y"] < box["y"] + box["height"] <= bottom)
+
+
+def validate(folder, mode, data, driver, require_hint=False):
     large = mode in ("zoom", "keyboard")
     width, height = (1440, 920) if mode == "wide" else (780, 860)
     display = data["display"]
@@ -34,6 +39,16 @@ def validate(folder, mode, data, driver):
         require(len(item["contexts"]) == (4 if large else 1), "history")
         last = item["contexts"][-1]["bounds"]
         require(last["y"] + last["height"] <= title["y"], "history order")
+        if require_hint:
+            hint = item["scroll_hint"]
+            if large:
+                require(hint and hint["visible"] and hint["value"] == "向下滚动", "missing hint")
+                box = hint["bounds"]
+                require(inside(box, width, top, bottom)
+                        and title["x"] + title["width"] <= box["x"]
+                        and box["y"] + box["height"] <= target["y"], "hint bounds")
+            else:
+                require(hint is None, "unexpected hint")
         boxes = [title, target]
         if mode != "keyboard":
             query, first, second, protocol, consent, cancel, send = item["order"]
@@ -59,6 +74,10 @@ def validate(folder, mode, data, driver):
         require([x["sel"] for x in keys] == ["id:dismiss-preview", "id:ask-consent",
                                                "id:dismiss-preview", "id:ask"], "tab order")
         require(all(x["element"]["focused"] and x["element"]["visible"] for x in keys), "focus")
+        for step in keys:
+            top, bottom = step["viewport"]
+            require(0 <= top < bottom <= height and inside(step["element"]["bounds"], width, top, bottom),
+                    "clipped focus")
     approved = checks["approved"]
     require(approved["consent"]["checked"] and not approved["ask"]["disabled"]
             and approved["connections"] == approved["requests"] == 0, "approval")
@@ -101,11 +120,31 @@ def negatives(folder, data, driver):
     print(f"{len(cases) + 1} negative cases rejected")
 
 
+def keyboard_negatives(folder, data, driver):
+    cases = [
+        ("clipped focus", lambda c: c["keyboard"][-1]["element"]["bounds"].update(y=650)),
+        ("missing hint", lambda c: c["preview-recreated"].update(scroll_hint=None)),
+        ("hint bounds", lambda c: c["preview-first"]["scroll_hint"]["bounds"].update(x=0)),
+    ]
+    for rule, mutate in cases:
+        bad = deepcopy(data)
+        mutate(bad["checks"])
+        try:
+            validate(folder, "keyboard", bad, driver, require_hint=True)
+        except ValueError as error:
+            if str(error) == rule:
+                continue
+            raise
+        raise RuntimeError(f"Missed negative case: {rule}")
+    print(f"{len(cases)} hint and focus negative cases rejected")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("prefix", type=Path, help="Folder prefix without -wide, -narrow, -zoom, -keyboard")
     parser.add_argument("--driver-sha256", required=True)
     parser.add_argument("--self-test", action="store_true")
+    parser.add_argument("--require-hint", action="store_true", help="Require scroll_hint in first and recreated receipts")
     args = parser.parse_args()
     if len(args.driver_sha256) != 64 or any(c not in "0123456789abcdef" for c in args.driver_sha256):
         parser.error("Expected a lowercase SHA-256 digest from the tested driver")
@@ -113,7 +152,9 @@ def main():
         folder = args.prefix.with_name(args.prefix.name + "-" + mode)
         try:
             data = json.loads((folder / "receipt.json").read_text(encoding="utf8"))
-            validate(folder, mode, data, args.driver_sha256)
+            validate(folder, mode, data, args.driver_sha256, args.require_hint)
+            if mode == "keyboard" and args.self_test and args.require_hint:
+                keyboard_negatives(folder, data, args.driver_sha256)
             if mode == "wide" and args.self_test:
                 negatives(folder, data, args.driver_sha256)
         except (ValueError, KeyError, OSError, TypeError, IndexError) as error:

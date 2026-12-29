@@ -304,6 +304,7 @@ struct ChatUi {
     chat_scroll: ScrollHandle,
     answer_focus_reveal: FocusRevealTracker,
     pending_preview_reveal: Rc<Cell<Option<u64>>>,
+    overflow_preview: Rc<Cell<Option<u64>>>,
     result_limit: Option<usize>,
     _query_changes: Rc<Subscription>,
     query_input: Entity<TextareaState>,
@@ -384,6 +385,7 @@ impl ChatUi {
             chat_scroll: ScrollHandle::new(),
             answer_focus_reveal: FocusRevealTracker::default(),
             pending_preview_reveal: Rc::new(Cell::new(None)),
+            overflow_preview: Rc::new(Cell::new(None)),
             reader_scroll: ScrollHandle::new(),
             retrieval_details: false,
             reader_transition: ReaderTransition::default(),
@@ -5530,6 +5532,8 @@ impl Render for DesktopView {
             .scope((!self.settings_open).then(|| self.chat_ui.chat_scroll.clone()));
         let preview_request = self.presenter.last_preview_request;
         let reveal_pending = self.chat_ui.pending_preview_reveal.clone();
+        let overflow = self.chat_ui.overflow_preview.clone();
+        let show_scroll_hint = overflow.get() == Some(preview_request);
         let preview_scroll = self.chat_ui.chat_scroll.clone();
         let preview_session = self.chats.active();
         let preview_view = cx.entity().downgrade();
@@ -5549,14 +5553,24 @@ impl Render for DesktopView {
                         .mt(px(layout.px(16.)))
                         .p(px(layout.px(18.88)))
                         .on_children_prepainted(move |children, window, _| {
-                            if reveal_pending.get() != Some(preview_request) {
-                                return;
-                            }
                             let [title, .., actions] = children.as_slice() else {
                                 return;
                             };
                             let viewport = preview_scroll.bounds();
                             if viewport.size.height <= px(0.) {
+                                return;
+                            }
+                            // Follow resizing without re-arming the initial scroll or
+                            // tying the hint to the user's current scroll position.
+                            let margin = px(layout.px(20.)).min(viewport.size.height / 10.);
+                            let tall = actions.bottom() - title.top()
+                                > viewport.size.height - margin - margin;
+                            if overflow.replace(tall.then_some(preview_request))
+                                != tall.then_some(preview_request)
+                            {
+                                window.on_next_frame(|window, _| window.refresh());
+                            }
+                            if reveal_pending.get() != Some(preview_request) {
                                 return;
                             }
                             let dy = preview_reveal_delta(
@@ -5614,7 +5628,17 @@ impl Render for DesktopView {
                                     Label::new("本次外发预览（仅有效证据）")
                                         .id("answer-preview-heading")
                                         .font_weight(FontWeight::SEMIBOLD),
-                                ),
+                                )
+                                .when(show_scroll_hint, |el| {
+                                    el.child(
+                                        div().flex_1().min_w_0().flex().justify_end().child(
+                                            Label::new("向下滚动")
+                                                .id("answer-preview-scroll-hint")
+                                                .text_color(cx.theme().muted_foreground)
+                                                .text_size(px(layout.px(13.))),
+                                        ),
+                                    )
+                                }),
                         )
                         .child(
                             Label::new(format!(
