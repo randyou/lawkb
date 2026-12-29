@@ -3996,6 +3996,20 @@ fn validate_picked_path(picker: PathPicker, path: &Path) -> Result<(), String> {
     Ok(())
 }
 
+// GPUI Kit's Button already has an ID, but exposes descriptions only
+// through tooltip(). Delegate to its existing interaction state so UIA gets
+// the same description without adding a popup, node or extra focus stop.
+fn described_button(button: Button, description: String) -> Button {
+    struct NamedButton(Button);
+    impl gpui_kit::InteractiveElement for NamedButton {
+        fn interactivity(&mut self) -> &mut gpui_kit::Interactivity {
+            self.0.interactivity()
+        }
+    }
+    impl gpui_kit::StatefulInteractiveElement for NamedButton {}
+    NamedButton(button).aria_description(description).0
+}
+
 fn reader_heading<'a>(title: &'a str, text: &str) -> &'a str {
     let title = title.trim();
     if title.is_empty() || title.split_whitespace().eq(text.split_whitespace()) {
@@ -4312,10 +4326,6 @@ impl Render for DesktopView {
                     let row = Button::new(("show-block", index))
                         .track_focus(&citation)
                         .accessibility_label(format!("原文 {}", index + 1))
-                        // Keep the full description for assistive technology without
-                        // opening a large tooltip while the pointer crosses the list.
-                        .tooltip(description)
-                        .tooltip_show_delay(std::time::Duration::from_millis(950))
                         .ghost()
                         .w_full()
                         .h(px(45. * scale))
@@ -4408,7 +4418,7 @@ impl Render for DesktopView {
                             .flex_col()
                             .border_b_1()
                             .border_color(cx.theme().border)
-                            .child(row)
+                            .child(described_button(row, description))
                             .when(index == 0, |el| {
                                 let bounds = self.chat_ui.first_citation_bounds.clone();
                                 el.on_children_prepainted(move |children, _, _| {
