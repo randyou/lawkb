@@ -19,6 +19,7 @@ pub struct Palette {
     pub ring: u32,
     pub highlight: u32,
     pub error: u32,
+    pub error_surface: u32,
     pub primary_hover: u32,
 }
 pub const LIGHT: Palette = Palette {
@@ -38,6 +39,7 @@ pub const LIGHT: Palette = Palette {
     ring: 0x0016_5dcc,
     highlight: 0x00fd_f0c6,
     error: 0x00a8_2b21,
+    error_surface: 0x00ff_f1ed,
     primary_hover: 0x0009_4b3d,
 };
 pub const DARK: Palette = Palette {
@@ -57,6 +59,7 @@ pub const DARK: Palette = Palette {
     ring: 0x00a7_c5ff,
     highlight: 0x0055_4622,
     error: 0x00ff_b5a9,
+    error_surface: 0x0044_2a26,
     primary_hover: 0x0009_4b3d,
 };
 pub const CONTRAST: Palette = Palette {
@@ -94,6 +97,7 @@ pub const DARK_CONTRAST: Palette = Palette {
     ring: 0x00a7_c5ff,
     highlight: 0x0055_4622,
     error: 0x00ff_b5a9,
+    error_surface: 0x0044_2a26,
     primary_hover: 0x0016_4c3e,
 };
 pub const fn palette(dark: bool, contrast: bool) -> Palette {

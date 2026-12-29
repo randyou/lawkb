@@ -3528,14 +3528,28 @@ impl DesktopView {
             .flex_col()
             .gap(px(layout.px(12.)))
             .pt(px(layout.px(if layout.field_stacked { 24. } else { 36. })))
-            .when_some(self.settings_ui.tuning_load_error.as_ref(),|el, reason|
-                el.child(div().id("config-unreadable-alert").border_1().border_color(cx.theme().danger).rounded_lg()
-                    .p_4().flex().flex_col().gap_1()
-                    .child(heading("config-unreadable-title","无法读取调优文件"))
-                    .child(Label::new("已保留原件。请通过“定位配置目录”核对文件格式和字段范围，处理后重新打开应用。此页不会保存、还原或覆盖该文件。")
-                        .id("config-unreadable-help"))
-                    .child(hint("config-unreadable-reason",format!("读取详情：{}",reason)))
-                ))
+            .when_some(self.settings_ui.tuning_load_error.as_ref(), |el, reason| {
+                let contrast = self.settings_ui.ui.high_contrast;
+                let colors = crate::visual::palette(cx.theme().mode.is_dark(), contrast);
+                let ink = gpui_kit::rgb(colors.error);
+                el.child(
+                    div().id("config-unreadable-alert")
+                        .flex().items_start().gap(px(layout.px(10.4)))
+                        .bg(gpui_kit::rgb(colors.error_surface))
+                        .text_color(ink)
+                        .rounded(px(layout.px(10.4)))
+                        .when(contrast, |panel| panel.border_2().border_color(ink))
+                        .px(px(layout.px(18.))).py(px(layout.px(16.)))
+                        .child(div().flex_shrink_0().mt(px(layout.px(3.)))
+                            .child(crate::visual::icon("info").size(px(layout.px(17.))).text_color(ink)))
+                        .child(div().flex().flex_col().flex_1().min_w_0().gap(px(layout.px(4.)))
+                            .child(heading("config-unreadable-title","无法读取调优文件").text_color(ink))
+                            .child(Label::new("已保留原件。请通过“定位配置目录”核对文件格式和字段范围，处理后重新打开应用。此页不会保存、还原或覆盖该文件。")
+                                .id("config-unreadable-help").whitespace_normal()
+                                .text_size(px(layout.px(14.4))).line_height(px(layout.px(24.48))).text_color(ink))
+                            .child(hint("config-unreadable-reason",format!("读取详情：{reason}"))
+                                .whitespace_normal().text_color(ink))))
+            })
             .child(heading("config-file-heading", "调优配置文件"))
             .child(hint(
                 "config-file-help",
