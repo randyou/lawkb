@@ -2983,7 +2983,12 @@ impl DesktopView {
                             // Reserve the indicator inside the original row.
                             // The composite icon adds nine px; leading padding
                             // decreases by nine so the text/icon stay aligned.
-                            .when(selected == category, |item| item.pl(px(layout.px(3.))))
+                            .when(selected == category, |item| {
+                                item.pl(px(layout.px(3.))).label_style(
+                                    gpui_kit::StyleRefinement::default()
+                                        .font_weight(FontWeight(650.)),
+                                )
+                            })
                             .icon(crate::visual::settings_category_icon(
                                 match category {
                                     Category::Appearance => "access",
