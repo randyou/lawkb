@@ -416,7 +416,10 @@ struct ChatUi {
     result_limit: Option<usize>,
     _query_changes: Rc<Subscription>,
     query_input: Entity<TextareaState>,
-    note_input: Entity<InputState>,
+    note_input: Entity<TextareaState>,
+    note_save_focus: FocusHandle,
+    note_single_append_focus: FocusHandle,
+    reader_focus_reveal: FocusRevealTracker,
     note_drafts: NoteDrafts,
     reader_scroll: ScrollHandle,
     retrieval_details: bool,
@@ -474,8 +477,11 @@ fn query_enter(
 impl ChatUi {
     fn new(window: &mut Window, cx: &mut Context<DesktopView>) -> Self {
         let query_input = cx.new(|cx| query_editor(window, cx));
-        let note_input =
-            cx.new(|cx| InputState::new(window, cx).placeholder("输入条文笔记或修订内容"));
+        let note_input = cx.new(|cx| {
+            TextareaState::new(window, cx)
+                .rows(3)
+                .placeholder("输入条文笔记或修订内容")
+        });
         let query_changes = cx.subscribe_in(&query_input, window, |view, input, event, _, cx| {
             if input.entity_id() == view.chat_ui.query_input.entity_id()
                 && matches!(event, InputEvent::Change)
@@ -514,6 +520,9 @@ impl ChatUi {
             _query_changes: Rc::new(query_changes),
             query_input,
             note_input,
+            note_save_focus: cx.focus_handle(),
+            note_single_append_focus: cx.focus_handle(),
+            reader_focus_reveal: FocusRevealTracker::default(),
             note_drafts: NoteDrafts::default(),
         }
     }
@@ -647,7 +656,7 @@ impl DesktopView {
             if view.presenter.selected_block.is_none() {
                 view.chat_ui.reader_focus.focus(window, cx);
             } else if event.blurred.upgrade().as_ref() == Some(&view.reader_first) {
-                view.reader_last.focus(window, cx);
+                view.reader_last_handle().focus(window, cx);
             } else {
                 view.reader_first.focus(window, cx);
             }
@@ -971,7 +980,8 @@ impl DesktopView {
                     .read(cx)
                     .focus_handle(cx)
                     .is_focused(window)
-                    || self.reader_last.is_focused(window));
+                    || self.chat_ui.note_save_focus.is_focused(window)
+                    || self.chat_ui.note_single_append_focus.is_focused(window));
             self.presenter.apply(event);
             if keep_note_editor_visible {
                 self.chat_ui.reader_scroll.scroll_to_bottom();
@@ -1047,7 +1057,9 @@ impl DesktopView {
     }
 
     fn can_change_chat(&self, cx: &Context<Self>) -> bool {
-        !self.global_busy && !self.chat_ui.query_input.read(cx).is_composing()
+        !self.global_busy
+            && !self.chat_ui.query_input.read(cx).is_composing()
+            && !self.chat_ui.note_input.read(cx).is_composing()
     }
 
     fn new_chat(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -2213,6 +2225,7 @@ impl DesktopView {
         self.chat_ui.search_turn_reveal.set(None);
         self.settings_focus_reveal.clear();
         self.chat_ui.answer_focus_reveal.clear();
+        self.chat_ui.reader_focus_reveal.clear();
         self.settings_was_dirty = false;
         self.chat_toast_timer = None;
         self.chat_toast = None;
@@ -2383,6 +2396,23 @@ impl DesktopView {
             && !layout.can_dock_reader(width)
     }
 
+    fn reader_last_handle(&self) -> &FocusHandle {
+        if self.chat_ui.notes_open
+            && self.chat_ui.review_note.is_none()
+            && self.presenter.selected_block.is_some()
+        {
+            // Do not recycle a focused Save handle as Append when the first
+            // note arrives. The drawer boundary follows its real last action.
+            if self.presenter.selected_notes.len() == 1 {
+                &self.chat_ui.note_single_append_focus
+            } else {
+                &self.chat_ui.note_save_focus
+            }
+        } else {
+            &self.reader_last
+        }
+    }
+
     fn hide_rail(&mut self, docked: bool, window: &mut Window, cx: &mut Context<Self>) {
         self.rail_visible = false;
         if docked {
@@ -2411,7 +2441,7 @@ impl DesktopView {
             && self.presenter.selected_block.is_some()
             && !self.chat_ui.note_input.read(cx).is_composing()
         {
-            (&self.reader_first, &self.reader_last, "reader")
+            (&self.reader_first, self.reader_last_handle(), "reader")
         } else {
             return;
         };
@@ -2894,7 +2924,7 @@ impl DesktopView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if self.global_busy {
+        if self.global_busy || self.chat_ui.note_input.read(cx).is_composing() {
             return;
         }
         let Some(group) = ReaderGroup::capture(&self.presenter.conversation, origin)
@@ -2922,7 +2952,10 @@ impl DesktopView {
     }
 
     fn page_reader(&mut self, forward: bool, window: &mut Window, cx: &mut Context<Self>) {
-        if self.global_busy || !self.chat_ui.reader_visible {
+        if self.global_busy
+            || !self.chat_ui.reader_visible
+            || self.chat_ui.note_input.read(cx).is_composing()
+        {
             return;
         }
         // Recheck the current identity and group at activation, not just the
@@ -3152,7 +3185,7 @@ impl DesktopView {
                         // action; an active IME retains its candidate input.
                         .capture_action(move |_: &IndentInline, window, cx| {
                             let editor = forward_editor.read(cx);
-                            if quick_note_editor_can_navigate(editor, window, cx) {
+                            if note_editor_can_navigate(editor, window, cx) {
                                 keyboard_cancel.focus(window, cx);
                                 cx.stop_propagation();
                             } else {
@@ -3161,7 +3194,7 @@ impl DesktopView {
                         })
                         .capture_action(move |_: &OutdentInline, window, cx| {
                             let editor = backward_editor.read(cx);
-                            if quick_note_editor_can_navigate(editor, window, cx) {
+                            if note_editor_can_navigate(editor, window, cx) {
                                 keyboard_source.focus(window, cx);
                                 cx.stop_propagation();
                             } else {
@@ -3284,22 +3317,86 @@ impl DesktopView {
         window.on_next_frame(move |window, cx| editor_focus.focus(window, cx));
     }
 
-    fn create_note(&mut self, cx: &mut Context<Self>) {
-        let Some(block) = &self.presenter.selected_block else {
-            self.presenter.apply(WorkerEvent::Failed {
-                request_id: None,
-                message: "请先打开一条引用原文".into(),
-            });
-            cx.notify();
+    fn inline_note_submission(&self, cx: &Context<Self>) -> Option<(NoteAnchor, String)> {
+        let block = self.presenter.selected_block.as_ref()?;
+        let anchor = (block.block_id, block.version_id);
+        let input = self.chat_ui.note_input.read(cx);
+        if self.global_busy
+            || !self.chat_ui.reader_visible
+            || !self.chat_ui.notes_open
+            || self.chat_ui.review_note.is_some()
+            || self.chat_ui.note_drafts.anchor != Some(anchor)
+            || input.is_composing()
+        {
+            return None;
+        }
+        let body = input.value().to_string();
+        // Preserve the supplied multiline text. The engine's existing
+        // outer-whitespace normalization remains its persistence contract.
+        (!body.trim().is_empty()).then_some((anchor, body))
+    }
+
+    fn create_note(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(((block_id, _), body)) = self.inline_note_submission(cx) else {
+            if self.chat_ui.reader_visible
+                && self.chat_ui.notes_open
+                && !self.chat_ui.note_input.read(cx).is_composing()
+            {
+                self.chat_ui
+                    .note_input
+                    .read(cx)
+                    .focus_handle(cx)
+                    .focus(window, cx);
+            }
             return;
         };
-        let block_id = block.block_id;
-        let body = self.chat_ui.note_input.read(cx).value().trim().to_owned();
         self.send("正在保存笔记…", Command::CreateNote { block_id, body }, cx);
     }
 
-    fn append_note(&mut self, note_id: lawkb_app::NoteId, cx: &mut Context<Self>) {
-        let body = self.chat_ui.note_input.read(cx).value().trim().to_owned();
+    fn append_note(
+        &mut self,
+        note_id: lawkb_app::NoteId,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(((block_id, version_id), body)) = self.inline_note_submission(cx) else {
+            if self.chat_ui.reader_visible
+                && self.chat_ui.notes_open
+                && !self.chat_ui.note_input.read(cx).is_composing()
+            {
+                self.chat_ui
+                    .note_input
+                    .read(cx)
+                    .focus_handle(cx)
+                    .focus(window, cx);
+            }
+            return;
+        };
+        let Some(block) = self.presenter.selected_block.as_ref() else {
+            return;
+        };
+        // The selected note list is bound to this source. Recheck the exact
+        // note target at activation, including version-level and resolved quote
+        // notes supported by the application, never infer from a shared title.
+        if !self.presenter.selected_notes.iter().any(|note| {
+            note.id == note_id
+                && (note.resolved_block_id == Some(block_id)
+                    || match &note.target {
+                        lawkb_app::NoteTarget::LegalUnit {
+                            version_id: note_version,
+                            legal_unit_id,
+                        } => {
+                            *note_version == version_id
+                                && Some(*legal_unit_id) == block.legal_unit_id
+                        }
+                        lawkb_app::NoteTarget::Version {
+                            version_id: note_version,
+                        } => *note_version == version_id,
+                        _ => false,
+                    })
+        }) {
+            return;
+        }
         self.send(
             "正在追加笔记修订…",
             Command::AppendNote { note_id, body },
@@ -3308,11 +3405,7 @@ impl DesktopView {
     }
 }
 
-fn quick_note_editor_can_navigate(
-    editor: &TextareaState,
-    window: &Window,
-    cx: &gpui_kit::App,
-) -> bool {
+fn note_editor_can_navigate(editor: &TextareaState, window: &Window, cx: &gpui_kit::App) -> bool {
     !editor.is_composing() && editor.focus_handle(cx).is_focused(window)
 }
 
@@ -5315,6 +5408,11 @@ impl Render for DesktopView {
                     })),
             );
         }
+        let note_scale = f32::from(self.settings_ui.ui.zoom_percent) / 100.;
+        let note_reveal = self.chat_ui.reader_focus_reveal.scope(
+            (!self.settings_open && self.chat_ui.reader_visible)
+                .then(|| self.chat_ui.reader_scroll.clone()),
+        );
         let reviewing = self.chat_ui.review_note.and_then(|page| {
             self.presenter
                 .review_notes
@@ -5623,13 +5721,16 @@ impl Render for DesktopView {
                                                     .focus(window, cx);
                                             }
                                             cx.notify();
-                                        })),
+                                        }))
+                                        .reveal_in(&note_reveal),
                                 ),
                         )
                 },
             )
         };
 
+        let single_note =
+            (self.presenter.selected_notes.len() == 1).then(|| self.presenter.selected_notes[0].id);
         let mut note_rows = div().flex().flex_col().gap_2();
         for (index, note) in self.presenter.selected_notes.iter().enumerate() {
             let note_id = note.id;
@@ -5640,7 +5741,7 @@ impl Render for DesktopView {
             note_rows = note_rows.child(
                 div()
                     .flex()
-                    .flex_row()
+                    .flex_col()
                     .items_start()
                     .gap_2()
                     .p_2()
@@ -5651,68 +5752,124 @@ impl Render for DesktopView {
                         div()
                             .flex()
                             .flex_col()
+                            .w_full()
                             .min_w_0()
-                            .flex_1()
                             .gap_1()
                             .child(
                                 Label::new(format!("[{anchor}] {}", note.body))
-                                    .id(("note-body", index)),
+                                    .id(("note-body", index))
+                                    .whitespace_normal(),
                             )
                             .child(
                                 Label::new(format!("修订 {}", note.revision_id))
                                     .id(("note-revision", index))
                                     .text_sm()
-                                    .text_color(cx.theme().muted_foreground),
+                                    .text_color(cx.theme().muted_foreground)
+                                    .whitespace_normal(),
                             ),
                     )
-                    .child(
-                        Button::new(("append-note", index))
-                            .label("追加修订")
-                            .disabled(self.global_busy)
-                            .on_click(cx.listener(move |view, _, _, cx| {
-                                view.append_note(note_id, cx);
-                            })),
-                    ),
+                    // More than one note requires an explicit row-targeted
+                    // append. A single note can safely share the editor footer.
+                    .when(single_note.is_none(), |el| {
+                        el.child(
+                            Button::new(("append-note", index))
+                                .ghost()
+                                .h(px(36. * note_scale))
+                                .label("追加修订")
+                                .disabled(self.global_busy)
+                                .on_click(cx.listener(move |view, _, window, cx| {
+                                    view.append_note(note_id, window, cx);
+                                }))
+                                .reveal_in(&note_reveal),
+                        )
+                    }),
             );
         }
         let reveal = self.settings_reveal_scope(cx, self.settings_open);
         let note_panel = div()
+            .id("reader-note-panel")
             .flex()
             .flex_col()
-            .gap_2()
-            .p_3()
-            .rounded_md()
-            .border_1()
+            .gap(px(8. * note_scale))
+            .mt(px(19.2 * note_scale))
+            .pt(px(17.6 * note_scale))
+            .border_t_1()
             .border_color(cx.theme().border)
             .child(Label::new("本条笔记").font_weight(FontWeight::SEMIBOLD))
-            .child(Label::new(format!(
-                "工作区待复核笔记 · {}",
-                self.presenter.review_notes.len()
-            )))
+            .child(
+                Label::new(format!(
+                    "工作区待复核笔记 · {}",
+                    self.presenter.review_notes.len()
+                ))
+                .text_sm(),
+            )
             .child(note_rows)
+            .child(
+                Label::new("条文笔记")
+                    .id("note-field-label")
+                    .text_sm()
+                    .text_color(cx.theme().muted_foreground),
+            )
+            .child(
+                div()
+                    .id("reader-note-editor")
+                    .capture_action(cx.listener(|view, _: &IndentInline, window, cx| {
+                        if note_editor_can_navigate(view.chat_ui.note_input.read(cx), window, cx) {
+                            view.chat_ui.note_save_focus.focus(window, cx);
+                            cx.stop_propagation();
+                        } else {
+                            cx.propagate();
+                        }
+                    }))
+                    .capture_action(cx.listener(|view, _: &OutdentInline, window, cx| {
+                        if note_editor_can_navigate(view.chat_ui.note_input.read(cx), window, cx) {
+                            window.focus_prev(cx);
+                            cx.stop_propagation();
+                        } else {
+                            cx.propagate();
+                        }
+                    }))
+                    .child(
+                        Textarea::new(&self.chat_ui.note_input)
+                            .h(px(92. * note_scale))
+                            .accessibility_id("note-input")
+                            .aria_label("条文笔记")
+                            .reveal_in(&note_reveal),
+                    ),
+            )
             .child(
                 div()
                     .flex()
-                    .flex_row()
+                    .flex_wrap()
                     .items_center()
-                    .gap_2()
-                    .child(
-                        div().flex_1().child(
-                            Input::new(&self.chat_ui.note_input)
-                                .id("note-input")
-                                .accessibility_id("note-input")
-                                .aria_label("条文笔记")
-                                .reveal_in(&reveal),
-                        ),
-                    )
+                    .justify_end()
+                    .gap(px(8. * note_scale))
                     .child(
                         Button::new("create-note")
-                            .track_focus(&self.reader_last)
+                            .track_focus(&self.chat_ui.note_save_focus)
+                            .primary()
+                            .h(px(36. * note_scale))
                             .label("保存笔记")
                             .disabled(self.global_busy)
-                            .on_click(cx.listener(|view, _, _, cx| view.create_note(cx)))
-                            .reveal_in(&reveal),
-                    ),
+                            .on_click(
+                                cx.listener(|view, _, window, cx| view.create_note(window, cx)),
+                            )
+                            .reveal_in(&note_reveal),
+                    )
+                    .when_some(single_note, |el, note_id| {
+                        el.child(
+                            Button::new(("append-note", 0usize))
+                                .track_focus(&self.chat_ui.note_single_append_focus)
+                                .ghost()
+                                .h(px(36. * note_scale))
+                                .label("追加修订")
+                                .disabled(self.global_busy)
+                                .on_click(cx.listener(move |view, _, window, cx| {
+                                    view.append_note(note_id, window, cx);
+                                }))
+                                .reveal_in(&note_reveal),
+                        )
+                    }),
             );
 
         let viewport = window.viewport_size();
@@ -6655,11 +6812,13 @@ impl Render for DesktopView {
             })
             .when(!self.settings_open, |el| {
                 let tracker = self.chat_ui.answer_focus_reveal.clone();
+                let reader_tracker = self.chat_ui.reader_focus_reveal.clone();
                 el.on_children_prepainted(move |_, window, cx| {
                     // Each conversation tracks its own focus, including the
                     // composer, retrieval results and reader outside the targets.
                     // A later return to an answer row is thus a new focus.
                     tracker.observe(window, cx);
+                    reader_tracker.observe(window, cx);
                 })
             })
             .relative()
@@ -8283,12 +8442,12 @@ mod tests {
         let mut drafts = super::NoteDrafts::default();
         assert_eq!(drafts.switch_to(a, ""), Some(String::new()));
         assert_eq!(drafts.switch_to(a, "for a"), None);
-        assert_eq!(drafts.switch_to(b, "for a"), Some(String::new()));
+        assert_eq!(drafts.switch_to(b, "for a  \nsecond"), Some(String::new()));
         assert_eq!(
             drafts.switch_to(other_version, "for b"),
             Some(String::new())
         );
-        assert_eq!(drafts.switch_to(a, "other"), Some("for a".into()));
+        assert_eq!(drafts.switch_to(a, "other"), Some("for a  \nsecond".into()));
         assert_eq!(drafts.switch_to(b, ""), Some("for b".into()));
         assert_eq!(drafts.switch_to(a, "keep b"), Some(String::new()));
         assert_eq!(drafts.switch_to(other_version, ""), Some("other".into()));

@@ -23,7 +23,7 @@ def require(condition, message):
 
 def uia_note_persistence(workspace):
     """Inspect only the two exact synthetic UIA note markers in the test library."""
-    expected = ("隔离 UIA 合成笔记 1", "隔离 UIA 合成笔记 2")
+    expected = ("隔离 UIA 合成笔记 1\n第二行  保留空格", "隔离 UIA 合成笔记 2\n第二行  保留空格")
     try:
         with closing(sqlite3.connect((workspace / "library.sqlite3").resolve().as_uri() + "?mode=ro", uri=True)) as db:
             rows = db.execute("SELECT note_id, body FROM note_revisions WHERE body IN (?, ?)", expected).fetchall()
@@ -63,7 +63,7 @@ def check_reader_drawer(desktop, env, policy_notice):
         ("key shift-tab", "label:记笔记"),
         ("key tab", "label:下一条引用"),
         ("key f6\nwait 150\nkey shift-tab", "label:关闭原文"),
-        ("click label:下一条引用\nwait 500\nclick label:记笔记", "id:note-input"),
+        ("click label:下一条引用\nwait 500\nclick label:记笔记", "label:条文笔记"),
         ("type 笔记草稿\nkey tab", "label:保存笔记"),
         ("key tab", "label:上一条引用"),
         ("key escape", '"label:原文 1"'),

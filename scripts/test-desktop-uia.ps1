@@ -401,7 +401,7 @@ if ($MultiEvidenceQuery) {
     Invoke-LawKbButton '记笔记'
     Assert-LawKbPlaceholder '条文笔记' '输入条文笔记或修订内容'
     for ($i = 1; $i -le 2; $i++) {
-        $text = "隔离 UIA 合成笔记 $i"
+        $text = "隔离 UIA 合成笔记 $i`n第二行  保留空格"
         Set-LawKbValue '条文笔记' $text
         Invoke-LawKbButton '保存笔记'
         $null = @(Wait-LawKbControls '追加修订' $control::Button $i)

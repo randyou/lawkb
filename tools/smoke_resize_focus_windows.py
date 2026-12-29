@@ -165,15 +165,15 @@ def run(binaries,out):
                 if not inside(readbtn,*client(hwnd)):
                     for _ in range(3):cmd("scroll 1240 430 0 -1300");cmd("wait 100")
                 cmd("click id:open-note-editor");cmd("wait 200");note="note-resize-probe"
-                cmd("click id:note-input");form(note)
-                dnote=get("id:note-input");check("wide note focused",dnote["focused"] and dnote["value"]==note,dnote)
+                cmd("click label:条文笔记");form(note)
+                dnote=get("label:条文笔记");check("wide note focused",dnote["focused"] and dnote["value"]==note,dnote)
                 cmd(f"key {mod}-a")
                 resize(780,860)
-                n=get("id:note-input")
+                n=get("label:条文笔记")
                 check("overlay note retains focus and editor",n["value"]==note and n["focused"] and inside(n,*client(hwnd)),n)
-                resize(1440,920);n=get("id:note-input")
+                resize(1440,920);n=get("label:条文笔记")
                 check("docked note retains focus",n["value"]==note and n["focused"] and inside(n,*client(hwnd)),n)
-                form("note-selection");n=get("id:note-input")
+                form("note-selection");n=get("label:条文笔记")
                 check("note selection replacement",n["value"]=="note-selection",n)
                 cmd("key tab");save=get("id:create-note")
                 check("docked note save remains keyboard reachable",save["focused"],save)
@@ -181,7 +181,7 @@ def run(binaries,out):
                 for selector in ("id:rail-toggle","id:show-chat-rail","id:find-chat","id:search","label:新建会话","label:设置","label:输入法律问题","label:法条原文"):
                     outside.extend(find(selector))
                 check("docked reader releases modal trap",any(x["focused"] for x in outside),outside)
-                cmd("click id:note-input");cmd("key escape");cmd("wait 400")
+                cmd("click label:条文笔记");cmd("key escape");cmd("wait 400")
                 citer=get("label:\u539f\u6587 1")
                 check("reader close restores citation focus",citer["focused"],citer)
                 # Settings resize while search holds a selection.

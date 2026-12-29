@@ -45,19 +45,19 @@ wait 650
         rows = driver.run(f"""click id:open-note-editor
 wait 300
 type 合成笔记一
-find id:note-input
+find label:条文笔记
 find id:create-note
 click id:create-note
 wait 650
-find id:note-input
+find label:条文笔记
 find id:create-note
 find label:追加修订
-click id:note-input
+click label:条文笔记
 key {mod}-a
 type 合成笔记二
 click id:create-note
 wait 650
-find id:note-input
+find label:条文笔记
 find id:create-note
 find label:追加修订
 """)

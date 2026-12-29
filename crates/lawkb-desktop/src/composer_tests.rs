@@ -91,17 +91,17 @@ fn quick_note_navigation_guard_leaves_marked_ime_text_to_the_editor() {
     let (view, cx) = app.add_window_view(Composer::new);
     let input = cx.update(|_, cx| view.read(cx).input.clone());
     cx.update(|window, cx| {
-        assert!(quick_note_editor_can_navigate(input.read(cx), window, cx));
+        assert!(note_editor_can_navigate(input.read(cx), window, cx));
         input.update(cx, |state, cx| {
             state.replace_and_mark_text_in_range(None, "hetong", Some(6..6), window, cx);
         });
         assert!(input.read(cx).is_composing());
-        assert!(!quick_note_editor_can_navigate(input.read(cx), window, cx));
+        assert!(!note_editor_can_navigate(input.read(cx), window, cx));
         input.update(cx, |state, cx| {
             state.replace_text_in_range(None, "合同", window, cx);
         });
         assert_eq!(input.read(cx).value().as_ref(), "合同");
-        assert!(quick_note_editor_can_navigate(input.read(cx), window, cx));
+        assert!(note_editor_can_navigate(input.read(cx), window, cx));
     });
 }
 

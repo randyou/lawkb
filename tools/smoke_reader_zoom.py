@@ -70,22 +70,22 @@ wait 700
 find id:copy-authoritative-text
 {bottom}click id:open-note-editor
 wait 350
-find id:note-input
+find label:条文笔记
 find id:create-note
 type 甲条草稿
 click id:reader-next
 wait 700
-find id:note-input
+find label:条文笔记
 find id:copy-authoritative-text
-{bottom}click id:note-input
+{bottom}click label:条文笔记
 type 乙条草稿
 click id:reader-previous
 wait 700
-find id:note-input
+find label:条文笔记
 find id:copy-authoritative-text
 click id:reader-next
 wait 700
-find id:note-input
+find label:条文笔记
 key escape
 wait 350
 find "label:原文 1"
