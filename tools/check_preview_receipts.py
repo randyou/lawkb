@@ -21,7 +21,7 @@ def inside(box, width, top, bottom):
 
 def validate(folder, mode, data, driver, require_hint=False):
     large = mode in ("zoom", "keyboard")
-    width, height = (1440, 920) if mode == "wide" else (780, 860)
+    width, height = (1440, 920) if mode in ("wide", "resize") else (780, 860)
     display = data["display"]
     require(data["driver_sha256"] == driver, "driver")
     require(display == dict(size=f"{width}x{height}", appearance="light",
@@ -66,6 +66,18 @@ def validate(folder, mode, data, driver, require_hint=False):
     scroll = checks["manual_scroll"]
     require(scroll["first"]["y"] != scroll["manual"]["y"]
             and scroll["manual"] == scroll["stable"], "manual scroll")
+    if mode == "resize":
+        steps = checks["resizes"]
+        require(len(steps) == 2, "resize count")
+        for step, height in zip(steps, (520, 920)):
+            require(step["size"] == [1440, height] and step["connections"] == 0, "resize state")
+            require(step["focus"] and step["heading"] == scroll["stable"], "resize position")
+            hint = step["hint"]
+            if height == 520:
+                require(hint and hint["visible"] and hint["value"] == "向下滚动"
+                        and inside(hint["bounds"], 1440, *step["viewport"]), "resize hint")
+            else:
+                require(hint is None, "stale hint")
     if mode == "keyboard":
         switch = checks["session_switch"]
         require(switch["preview_cleared"] and switch["requests"] == switch["connections"] == 0,
@@ -145,10 +157,14 @@ def main():
     parser.add_argument("--driver-sha256", required=True)
     parser.add_argument("--self-test", action="store_true")
     parser.add_argument("--require-hint", action="store_true", help="Require scroll_hint in first and recreated receipts")
+    parser.add_argument("--resize", action="store_true", help="Check a fifth same-window resize receipt")
     args = parser.parse_args()
     if len(args.driver_sha256) != 64 or any(c not in "0123456789abcdef" for c in args.driver_sha256):
         parser.error("Expected a lowercase SHA-256 digest from the tested driver")
-    for mode in ("wide", "narrow", "zoom", "keyboard"):
+    modes = ["wide", "narrow", "zoom", "keyboard"]
+    if args.resize:
+        modes.append("resize")
+    for mode in modes:
         folder = args.prefix.with_name(args.prefix.name + "-" + mode)
         try:
             data = json.loads((folder / "receipt.json").read_text(encoding="utf8"))
