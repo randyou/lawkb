@@ -293,6 +293,18 @@ impl ReaderGroup {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum SearchTurnReveal {
+    Waiting(u64, usize),
+    Ready(u64, usize),
+}
+
+impl SearchTurnReveal {
+    fn completed(self, id: u64, turn: usize) -> Option<Self> {
+        (self == Self::Waiting(id, turn)).then_some(Self::Ready(id, turn))
+    }
+}
+
 #[derive(Clone)]
 struct ChatUi {
     reader_focus: FocusHandle,
@@ -302,6 +314,10 @@ struct ChatUi {
     // Last painted bounds in this chat, including the current scroll offset.
     first_citation_bounds: Rc<Cell<Option<Bounds<Pixels>>>>,
     chat_scroll: ScrollHandle,
+    // Per-session, one-shot intent. A new query supersedes the last, while
+    // navigation and manual scrolling always win over a late result.
+    search_turn_reveal: Rc<Cell<Option<SearchTurnReveal>>>,
+    chat_viewport_height: Rc<Cell<Pixels>>,
     answer_focus_reveal: FocusRevealTracker,
     pending_preview_reveal: Rc<Cell<Option<u64>>>,
     overflow_preview: Rc<Cell<Option<u64>>>,
@@ -383,6 +399,8 @@ impl ChatUi {
             result_focus: Vec::new(),
             first_citation_bounds: Rc::new(Cell::new(None)),
             chat_scroll: ScrollHandle::new(),
+            search_turn_reveal: Rc::new(Cell::new(None)),
+            chat_viewport_height: Rc::new(Cell::new(px(0.))),
             answer_focus_reveal: FocusRevealTracker::default(),
             pending_preview_reveal: Rc::new(Cell::new(None)),
             overflow_preview: Rc::new(Cell::new(None)),
@@ -701,6 +719,14 @@ impl DesktopView {
                 _ => None,
             };
             if target.session == self.chats.active() {
+                if target.kind == RequestKind::Search && terminal {
+                    let state = self.chat_ui.search_turn_reveal.take();
+                    if matches!(event, WorkerEvent::Search { .. }) && !self.settings_open {
+                        self.chat_ui
+                            .search_turn_reveal
+                            .set(state.and_then(|s| s.completed(id, target.turn)));
+                    }
+                }
                 self.presenter.apply(event);
                 // Wait for the actual preview bounds after its associated
                 // question and history, rather than resetting to the top.
@@ -915,6 +941,7 @@ impl DesktopView {
         if !self.can_change_chat(cx) {
             return;
         }
+        self.chat_ui.search_turn_reveal.set(None);
         self.chats.new_session(ParkedChat {
             ui: self.chat_ui.clone(),
             display: std::mem::take(&mut self.presenter.conversation),
@@ -939,6 +966,7 @@ impl DesktopView {
         if !self.can_change_chat(cx) || !self.chats.can_switch(id) {
             return;
         }
+        self.chat_ui.search_turn_reveal.set(None);
         let current = ParkedChat {
             ui: self.chat_ui.clone(),
             display: std::mem::take(&mut self.presenter.conversation),
@@ -1027,12 +1055,15 @@ impl DesktopView {
 
     fn history_context_panel(
         &self,
+        indices: std::ops::Range<usize>,
+        latest: bool,
         layout: crate::visual::Layout,
         col_width: f32,
         cx: &Context<Self>,
     ) -> impl IntoElement + use<> {
         let mut rows = div().flex().flex_col().gap(px(layout.px(24.)));
-        for (index, question) in self.chats.active_questions().iter().enumerate() {
+        for index in indices {
+            let question = &self.chats.active_questions()[index];
             let submitted = self
                 .chats
                 .active_responses()
@@ -1123,8 +1154,8 @@ impl DesktopView {
         }
         div().flex().flex_col().gap_2()
             .when(!self.chats.active_questions().is_empty(), |el| el
-                .child(div().id("session-history").child(rows))
-                .child(Label::new("历史问题和结果摘要 · 非当前有效证据；选中的历史问题仅用于下一次本地检索，外部生成不会自动使用。").text_sm().text_color(cx.theme().muted_foreground)))
+                .child(div().id(if latest { "session-history" } else { "older-history" }).child(rows))
+                .when(latest, |el| el.child(Label::new("历史问题和结果摘要 · 非当前有效证据；选中的历史问题仅用于下一次本地检索，外部生成不会自动使用。").text_sm().text_color(cx.theme().muted_foreground))))
     }
 
     // Only the initial placeholder may be hidden. A second in-memory draft
@@ -2026,6 +2057,7 @@ impl DesktopView {
         self.tuning_preview = None;
         self.settings_ui.confirm_reset = false;
         self.settings_open = settings;
+        self.chat_ui.search_turn_reveal.set(None);
         self.settings_focus_reveal.clear();
         self.chat_ui.answer_focus_reveal.clear();
         self.settings_was_dirty = false;
@@ -2387,6 +2419,7 @@ impl DesktopView {
     }
 
     fn reveal_first_citation(&self, cx: &mut Context<Self>) {
+        self.chat_ui.search_turn_reveal.set(None);
         let Some(citation) = self.chat_ui.first_citation_bounds.get() else {
             return;
         };
@@ -2519,6 +2552,9 @@ impl DesktopView {
             kind: RequestKind::Search,
         });
         self.save_history();
+        self.chat_ui
+            .search_turn_reveal
+            .set(Some(SearchTurnReveal::Waiting(request_id, turn)));
         self.presenter.begin_search(request_id);
         if let Err(message) = self.service.send(Command::Search {
             limit: self.chat_ui.result_limit,
@@ -2526,6 +2562,7 @@ impl DesktopView {
             scope,
         }) {
             self.requests.stop(request_id);
+            self.chat_ui.search_turn_reveal.set(None);
             self.presenter.apply(WorkerEvent::Failed {
                 request_id: Some(request_id),
                 message,
@@ -2577,6 +2614,7 @@ impl DesktopView {
         if self.global_busy {
             return;
         }
+        self.chat_ui.search_turn_reveal.set(None);
         self.chat_ui.pending_preview_reveal.set(None);
         self.ask_consent = false;
         self.presenter.answer_preview = None;
@@ -6790,6 +6828,70 @@ impl Render for DesktopView {
                 )
             });
 
+        let count = self.chats.active_questions().len();
+        let last = count.saturating_sub(1);
+        let viewport_height = self.chat_ui.chat_viewport_height.clone();
+        let intent = self.chat_ui.search_turn_reveal.clone();
+        let scroll = self.chat_ui.chat_scroll.clone();
+        let request = self.presenter.last_search_request;
+        let margin = px(layout.px(if last == 0 { 32. } else { 8. }));
+        // Keep only enough trailing space for a short latest turn to reach the
+        // top. Long answers retain their natural height and remain scrollable.
+        let current_turn = div()
+            .flex()
+            .flex_col()
+            .gap_3()
+            .when(last > 0, |el| {
+                el.min_h((viewport_height.get() - margin - px(layout.px(24.))).max(px(0.)))
+            })
+            .on_children_prepainted(move |children, window, _| {
+                if intent.get() != Some(SearchTurnReveal::Ready(request, last)) {
+                    return;
+                }
+                let Some(question) = children.first() else {
+                    return;
+                };
+                let viewport = scroll.bounds();
+                if viewport.size.height <= px(0.) {
+                    return;
+                }
+                let previous = scroll.offset();
+                let y = (previous.y + viewport.top() + margin - question.top())
+                    .clamp(-scroll.max_offset().y, px(0.));
+                let scroll = scroll.clone();
+                let intent = intent.clone();
+                window.on_next_frame(move |window, _| {
+                    if intent.get() != Some(SearchTurnReveal::Ready(request, last)) {
+                        return;
+                    }
+                    if scroll.bounds() != viewport {
+                        window.refresh();
+                        return;
+                    }
+                    intent.set(None);
+                    if scroll.offset() == previous && y != previous.y {
+                        scroll.set_offset(gpui_kit::point(previous.x, y));
+                        window.refresh();
+                    }
+                });
+            })
+            .child(self.history_context_panel(last..count, true, layout, col_width, cx))
+            .when(self.presenter.answer_preview.is_some(), |el| {
+                el.child(preview_panel)
+            })
+            .child(answer_panel)
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap_2()
+                    .id("search-results-scroll")
+                    .child(results),
+            )
+            .when(
+                self.presenter.search.is_some() && self.presenter.answer_preview.is_none(),
+                |el| el.child(prepare_button),
+            );
         let calibration = self.presenter.calibration_notice;
         let conversation = div()
             .flex()
@@ -6832,23 +6934,14 @@ impl Render for DesktopView {
                         .child(crate::presenter::localized_error(error)),
                 )
             })
-            .child(self.history_context_panel(layout, col_width, cx))
-            .when(self.presenter.answer_preview.is_some(), |el| {
-                el.child(preview_panel)
+            .when(last > 0, |el| {
+                el.child(
+                    div()
+                        .mb(px(layout.px(24.) - 12.))
+                        .child(self.history_context_panel(0..last, false, layout, col_width, cx)),
+                )
             })
-            .child(answer_panel)
-            .child(
-                div()
-                    .flex()
-                    .flex_col()
-                    .gap_2()
-                    .id("search-results-scroll")
-                    .child(results),
-            )
-            .when(
-                self.presenter.search.is_some() && self.presenter.answer_preview.is_none(),
-                |el| el.child(prepare_button),
-            );
+            .child(current_turn);
         let send_enabled = can_submit_query(
             self.chat_ui.query_input.read(cx).text().slice(..).chars(),
             self.global_busy || self.same_query_pending(cx),
@@ -6976,10 +7069,20 @@ impl Render for DesktopView {
             .flex_1()
             .min_h_0()
             .min_w_0()
+            .on_children_prepainted(move |children, window, _| {
+                if let [_, scroll, _] = children.as_slice()
+                    && viewport_height.replace(scroll.size.height) != scroll.size.height
+                {
+                    window.on_next_frame(|window, _| window.refresh());
+                }
+            })
             .child(header)
             .child(
                 div()
                     .id("conversation-scroll")
+                    .on_scroll(
+                        cx.listener(|view, _, _, _| view.chat_ui.search_turn_reveal.set(None)),
+                    )
                     .flex_1()
                     .min_h_0()
                     .track_scroll(&self.chat_ui.chat_scroll)
@@ -7383,6 +7486,15 @@ mod tests {
             super::citation_reveal_delta(rect(100., 60.), rect(140., 90.)),
             px(-34.)
         );
+    }
+
+    #[test]
+    fn only_the_expected_search_and_turn_can_arm_reveal() {
+        use super::SearchTurnReveal::{Ready, Waiting};
+        assert_eq!(Waiting(8, 2).completed(8, 2), Some(Ready(8, 2)));
+        assert_eq!(Waiting(8, 2).completed(7, 2), None);
+        assert_eq!(Waiting(8, 2).completed(8, 1), None);
+        assert_eq!(Ready(8, 2).completed(8, 2), None);
     }
 
     #[test]
