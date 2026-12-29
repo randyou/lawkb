@@ -3263,10 +3263,11 @@ impl DesktopView {
                     let count = maybe_array.as_ref().map_or(0, Vec::len);
                     let defaults = row.field.preset.as_array().map_or(0, Vec::len);
                     let add_id = format!("term-add-{index}");
+                    let lexicon = category == Category::Lexicons;
                     // The lexicon design uses an 8 px vertical rhythm, not
                     // the scalar-field card's gap. Keep zoom and wrapping dynamic.
                     card = card
-                        .when(category == Category::Lexicons, |el| el.gap(px(layout.px(8.))))
+                        .when(lexicon, |el| el.gap(px(layout.px(8.))))
                         .child(
                         Label::new(format!("{path} · 当前 {count} 项 · 预设 {defaults} 项。修改仅在保存并通过完整校验后生效。"))
                             .id(format!("list-summary-{index}"))
@@ -3278,6 +3279,9 @@ impl DesktopView {
                             .flex()
                             .items_center()
                             .gap_2()
+                            .when(lexicon, |el| {
+                                el.gap(px(layout.px(10.))).mt(px(layout.px(4.)))
+                            })
                             .w_full()
                             .when(layout.field_stacked, |el| el.flex_col().items_start())
                             .child(
@@ -3314,6 +3318,9 @@ impl DesktopView {
                             entry.child(
                                 Button::new(format!("add-term-{index}"))
                                     .label("添加")
+                                    .when(lexicon, |el| {
+                                        el.w(px(layout.px(56.))).h(px(layout.px(36.)))
+                                    })
                                     .accessibility_label(format!(
                                         "添加到{}",
                                         row.field.accessible_label
@@ -3329,7 +3336,14 @@ impl DesktopView {
                             .flex()
                             .flex_wrap()
                             .gap(px(layout.px(8.)))
+                            .when(lexicon, |el| {
+                                el.gap(px(layout.px(10.))).mt(px(layout.px(4.)))
+                            })
                             .w_full();
+                        let palette = crate::visual::palette(
+                            cx.theme().mode.is_dark(),
+                            self.settings_ui.ui.high_contrast,
+                        );
                         for (n, item) in array.iter().enumerate() {
                             let label = item
                                 .as_str()
@@ -3342,7 +3356,11 @@ impl DesktopView {
                                 .items_center()
                                 .max_w_full()
                                 .when(chars <= 10, |el| {
-                                    el.w(px(layout.px(122. + 13.5 * chars.max(2) as f32)))
+                                    // Include the native rounded button/border widths so CJK
+                                    // labels stay on one line when the chip has room.
+                                    let (controls, char_width) =
+                                        if lexicon { (124., 14.) } else { (122., 13.5) };
+                                    el.w(px(layout.px(controls + char_width * chars.max(2) as f32)))
                                 })
                                 .when(chars > 10, |el| el.w_full())
                                 .pl(px(layout.px(10.)))
@@ -3350,12 +3368,24 @@ impl DesktopView {
                                 .py(px(layout.px(5.)))
                                 .rounded(px(layout.px(6.)))
                                 .bg(cx.theme().sidebar)
+                                .when(lexicon, |el| {
+                                    el.border(px(layout.px(1.)))
+                                        .border_color(gpui_kit::rgb(palette.divider))
+                                        .px(px(layout.px(10.)))
+                                        .py(px(layout.px(3.8)))
+                                        .gap(px(layout.px(8.)))
+                                        .rounded(px(layout.px(5.6)))
+                                })
                                 .child(
                                     div().flex_1().min_w_0().child(
                                         Label::new(label.clone())
                                             .id(format!("term-label-{index}-{n}"))
                                             .whitespace_normal()
-                                            .text_size(px(layout.px(13.))),
+                                            .text_size(px(layout.px(if lexicon {
+                                                13.44
+                                            } else {
+                                                13.
+                                            }))),
                                     ),
                                 );
                             for (key, name, glyph, action, edge) in [
@@ -3371,6 +3401,9 @@ impl DesktopView {
                                         .tooltip(name)
                                         .w(px(layout.px(26.)))
                                         .h(px(layout.px(28.)))
+                                        .when(lexicon, |el| {
+                                            el.w(px(layout.px(25.6))).h(px(layout.px(26.4)))
+                                        })
                                         .px_0()
                                         .disabled(disabled || edge)
                                         .on_click(cx.listener(move |view, _, window, cx| {
@@ -3389,21 +3422,27 @@ impl DesktopView {
                     }
                     if !forced {
                         card = card.child(
-                            div().flex().child(
-                                Button::new(format!("toggle-json-{index}"))
-                                    .ghost()
-                                    .label(if expanded {
-                                        "收起 JSON 编辑"
-                                    } else {
-                                        "查看或编辑 JSON"
-                                    })
-                                    .on_click(cx.listener(move |view, _, _, cx| {
-                                        if !view.expanded_lists.remove(&path) {
-                                            view.expanded_lists.insert(path.clone());
-                                        }
-                                        cx.notify();
-                                    })),
-                            ),
+                            div()
+                                .flex()
+                                .when(lexicon, |el| el.mt(px(layout.px(2.))))
+                                .child(
+                                    Button::new(format!("toggle-json-{index}"))
+                                        .ghost()
+                                        // Keep the native target at least 24 px, even though
+                                        // the prototype uses a 22 px summary line.
+                                        .when(lexicon, |el| el.h(px(layout.px(24.))))
+                                        .label(if expanded {
+                                            "收起 JSON 编辑"
+                                        } else {
+                                            "查看或编辑 JSON"
+                                        })
+                                        .on_click(cx.listener(move |view, _, _, cx| {
+                                            if !view.expanded_lists.remove(&path) {
+                                                view.expanded_lists.insert(path.clone());
+                                            }
+                                            cx.notify();
+                                        })),
+                                ),
                         );
                     }
                     if expanded {

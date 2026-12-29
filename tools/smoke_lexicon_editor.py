@@ -7,12 +7,17 @@ from smoke_desktop_navigation import require
 from smoke_settings_navigation import select_category
 
 
-def check_lexicon_editor(exe, env, root):
+def check_lexicon_editor(exe, env, root, *, zoom_percent=100):
     """Only edit an isolated profile. No model or network is involved."""
     mod = "cmd" if sys.platform == "darwin" else "ctrl"
     path = "/evidence/lexicons/generic_legal_bigrams"
     profile = root / "lexicon-profile"
     profile.mkdir()
+    if zoom_percent != 100:
+        (profile / "desktop.ui.json").write_text(json.dumps(dict(
+            schema_version=1, appearance="light", high_contrast=True,
+            zoom_percent=zoom_percent, reduce_motion=True, announce_summary=True,
+        )), encoding="utf-8")
     config = profile / "tuning.user.json"
     with NativeDriver(exe, dict(env, LAWKB_DRIVER_CONFIG_DIR=str(profile)), root) as d:
         cmd = d.command
@@ -52,8 +57,20 @@ def check_lexicon_editor(exe, env, root):
         first = element(chip(0, "remove"))["label"].removeprefix("删除词条 ")
         second = element(chip(1, "remove"))["label"].removeprefix("删除词条 ")
         require(first != second and element(chip(0, "up"))["disabled"], "Invalid order guard")
-        hit(chip(0, "down"))
-        require(element(chip(1, "remove"))["label"] == "删除词条 " + first, "Move down failed")
+        controls = [element(chip(0, op))["bounds"] for op in ("up", "down", "remove")]
+        require(all(b["width"] >= 24 and b["height"] >= 24 for b in controls),
+                "Lexicon chip control fell below the minimum target")
+        require(all(b["x"] - (a["x"] + a["width"]) >= 7
+                    for a, b in zip(controls, controls[1:])),
+                "Lexicon chip controls lost their independent spacing")
+        hit(add)
+        cmd("key tab")
+        require(element(insert)["focused"], "Keyboard did not advance to Add")
+        cmd("key tab")
+        require(element(chip(0, "down"))["focused"], "Keyboard did not skip disabled Up")
+        cmd("key enter")
+        cmd("wait 120")
+        require(element(chip(1, "remove"))["label"] == "删除词条 " + first, "Keyboard move down failed")
         hit(chip(1, "up"))
         require(element(chip(0, "remove"))["label"] == "删除词条 " + first, "Move up failed")
 
@@ -66,7 +83,10 @@ def check_lexicon_editor(exe, env, root):
                 "Duplicate input changed the list or lost focus")
         cmd(f"key {mod}-a")
         cmd("type 验收")
-        hit(insert)
+        cmd("key tab")
+        require(element(insert)["focused"], "Keyboard could not reach Add after editing")
+        cmd("key enter")
+        cmd("wait 120")
         require(element(add)["focused"] and element(add)["value"] == ""
                 and element(summary)["value"] != original, "Add did not retain input focus")
         require(not config.exists(), "Unsaved edits reached disk")
