@@ -349,6 +349,7 @@ struct ChatUi {
     chat_viewport_height: Rc<Cell<Pixels>>,
     answer_focus_reveal: FocusRevealTracker,
     pending_preview_reveal: Rc<Cell<Option<u64>>>,
+    preview_problem: Option<String>,
     overflow_preview: Rc<Cell<Option<u64>>>,
     result_limit: Option<usize>,
     _query_changes: Rc<Subscription>,
@@ -433,6 +434,7 @@ impl ChatUi {
             chat_viewport_height: Rc::new(Cell::new(px(0.))),
             answer_focus_reveal: FocusRevealTracker::default(),
             pending_preview_reveal: Rc::new(Cell::new(None)),
+            preview_problem: None,
             overflow_preview: Rc::new(Cell::new(None)),
             reader_scroll: ScrollHandle::new(),
             retrieval_details: false,
@@ -675,6 +677,7 @@ impl DesktopView {
     }
 
     fn invalidate_preview(&mut self) {
+        self.chat_ui.preview_problem = None;
         self.chat_ui.pending_preview_reveal.set(None);
         self.ask_consent = false;
         self.requests.stop(self.presenter.last_preview_request);
@@ -765,6 +768,17 @@ impl DesktopView {
                     self.chat_ui
                         .pending_preview_reveal
                         .set(self.presenter.answer_preview.is_some().then_some(id));
+                    // Errors from preparing evidence belong beside the action,
+                    // not above a potentially long conversation history.
+                    self.chat_ui.preview_problem = self
+                        .presenter
+                        .error
+                        .take()
+                        .map(|error| crate::presenter::localized_error(&error));
+                    if let Some(problem) = self.chat_ui.preview_problem.clone() {
+                        self.chat_feedback_seen = self.presenter.status.clone();
+                        self.show_chat_feedback(format!("预览失败，未发送。{problem}"), window, cx);
+                    }
                 }
                 self.chat_ui.answer_focus.resize_with(
                     self.presenter
@@ -792,6 +806,11 @@ impl DesktopView {
                         .ui
                         .pending_preview_reveal
                         .set(parked.display.answer_preview.is_some().then_some(id));
+                    parked.ui.preview_problem = parked
+                        .display
+                        .error
+                        .take()
+                        .map(|error| crate::presenter::localized_error(&error));
                 }
                 parked.ui.answer_focus.resize_with(
                     parked
@@ -1683,6 +1702,21 @@ impl DesktopView {
         input.update(cx, |input, cx| input.set_value(value, window, cx));
         self.presenter.error = None;
         self.presenter.status = format!("Selected {}", path.display());
+    }
+
+    fn show_chat_feedback(&mut self, message: String, window: &mut Window, cx: &mut Context<Self>) {
+        self.chat_toast_timer = None;
+        self.chat_toast = Some(message);
+        let delay = cx
+            .background_executor()
+            .timer(std::time::Duration::from_millis(3400));
+        self.chat_toast_timer = Some(cx.spawn_in(window, async move |this, cx| {
+            delay.await;
+            let _ = this.update_in(cx, |view, _, cx| {
+                view.chat_toast = None;
+                cx.notify();
+            });
+        }));
     }
 
     fn local_error(&mut self, message: impl Into<String>, cx: &mut Context<Self>) {
@@ -2666,24 +2700,41 @@ impl DesktopView {
         )
     }
 
-    fn prepare_answer(&mut self, cx: &mut Context<Self>) {
-        if self.global_busy {
+    fn reject_preview(
+        &mut self,
+        message: impl Into<String>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let message = message.into();
+        self.chat_ui.preview_problem = Some(message.clone());
+        // A preflight refusal does not invalidate the completed local search.
+        // Repeated presses re-arm the existing non-layout-changing live toast.
+        self.chat_feedback_seen = self.presenter.status.clone();
+        self.show_chat_feedback(format!("未发送。{message}"), window, cx);
+        cx.notify();
+    }
+
+    fn prepare_answer(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.global_busy || self.requests.pending_preview(self.chats.active()) {
             return;
         }
         self.chat_ui.search_turn_reveal.set(None);
         self.chat_ui.pending_preview_reveal.set(None);
+        self.chat_ui.preview_problem = None;
         self.ask_consent = false;
         self.presenter.answer_preview = None;
         let Some((scope, expected_snapshot)) = self.verified_scope(cx) else {
-            self.local_error(
+            self.reject_preview(
                 "请先按当前问题、上下文和筛选条件完成一次充分的本地检索，再预览外发证据。",
+                window,
                 cx,
             );
             return;
         };
         let (endpoint, model, env) = self.model_profile_values(cx);
         if endpoint.is_empty() || model.is_empty() {
-            self.local_error("请先在设置中配置模型服务地址和模型 ID。", cx);
+            self.reject_preview("请先在设置中配置模型服务地址和模型 ID。", window, cx);
             return;
         }
         self.chat_ui.preview_key_env = env;
@@ -2706,6 +2757,13 @@ impl DesktopView {
                 request_id,
                 result: Err(message),
             });
+            let problem = self
+                .presenter
+                .error
+                .take()
+                .map(|error| crate::presenter::localized_error(&error))
+                .unwrap_or_else(|| "本地预览服务不可用，请重试。".to_owned());
+            self.reject_preview(problem, window, cx);
         }
         cx.notify();
     }
@@ -4535,7 +4593,7 @@ impl Render for DesktopView {
             self.chat_toast_timer = None;
             self.chat_toast = None;
             if !self.settings_open && !self.presenter.status.is_empty() {
-                self.chat_toast = Some(match self.presenter.search.as_ref() {
+                let message = match self.presenter.search.as_ref() {
                     Some(search)
                         if self.presenter.status == format!("{} results", search.hits.len()) =>
                     {
@@ -4548,17 +4606,8 @@ impl Render for DesktopView {
                         "已加载引用原文".to_owned()
                     }
                     _ => self.presenter.localized_status(),
-                });
-                let delay = cx
-                    .background_executor()
-                    .timer(std::time::Duration::from_millis(3400));
-                self.chat_toast_timer = Some(cx.spawn_in(window, async move |this, cx| {
-                    delay.await;
-                    let _ = this.update_in(cx, |view, _, cx| {
-                        view.chat_toast = None;
-                        cx.notify();
-                    });
-                }));
+                };
+                self.show_chat_feedback(message, window, cx);
             }
         }
         let mut results = div().flex().flex_col().gap_1();
@@ -5653,10 +5702,39 @@ impl Render for DesktopView {
             .child(div().mt(px(layout.px(if compact {8.} else {20.}))).p(px(layout.px(16.))).rounded(px(layout.px(10.)))
                 .bg(cx.theme().accent).text_color(cx.theme().accent_foreground)
                 .child(Label::new("未明确同意时禁止外发生成。授权后，问题、选中的本地证据、协议提示词和模型参数将发送至上述服务地址。API 密钥从指定环境变量读取，绝不会存入此工作区。").text_size(px(layout.px(14.)))));
-        let prepare_button = Button::new("prepare-answer")
-            .label("预览模型外发内容")
-            .disabled(self.global_busy)
-            .on_click(cx.listener(|view, _, _, cx| view.prepare_answer(cx)));
+        let preview_pending = self.requests.pending_preview(self.chats.active());
+        let (endpoint, model, _) = self.model_profile_values(cx);
+        let preview_hint = if preview_pending {
+            "正在本地核对预览范围，尚未发送。".to_owned()
+        } else if let Some(problem) = &self.chat_ui.preview_problem {
+            problem.clone()
+        } else if self.verified_scope(cx).is_none() {
+            "请先完成当前问题的充分本地检索。".to_owned()
+        } else if endpoint.is_empty() || model.is_empty() {
+            "请先在设置中配置模型服务地址和模型 ID。".to_owned()
+        } else {
+            "只在本机准备预览，未经逐次确认不会发送。".to_owned()
+        };
+        let prepare_button = div()
+            .flex()
+            .flex_col()
+            .gap_2()
+            .child(
+                Button::new("prepare-answer")
+                    .label(if preview_pending {
+                        "正在准备本地预览…"
+                    } else {
+                        "预览模型外发内容"
+                    })
+                    .disabled(self.global_busy || preview_pending)
+                    .on_click(cx.listener(|view, _, window, cx| view.prepare_answer(window, cx))),
+            )
+            .child(
+                Label::new(preview_hint)
+                    .id("preview-feedback")
+                    .text_sm()
+                    .text_color(cx.theme().muted_foreground),
+            );
         let answer_reveal = self
             .chat_ui
             .answer_focus_reveal

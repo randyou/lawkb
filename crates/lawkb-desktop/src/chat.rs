@@ -79,6 +79,11 @@ impl Requests {
             .values()
             .any(|r| r.session == session && r.kind == RequestKind::Search)
     }
+    pub fn pending_preview(&self, session: SessionId) -> bool {
+        self.pending
+            .values()
+            .any(|r| r.session == session && r.kind == RequestKind::Preview)
+    }
     pub fn route(&mut self, id: u64, terminal: bool) -> Option<RequestTarget> {
         if terminal {
             self.pending.remove(&id)
@@ -367,6 +372,28 @@ mod tests {
         assert_eq!(book.switch(second, ("changed", 101)), Ok(("draft B", 4)));
         assert_eq!(book.active_questions(), ["租房合同"]);
         assert_eq!(book.switch(second, ("stay", 0)), Err(("stay", 0)));
+    }
+
+    #[test]
+    fn preview_pending_is_scoped_to_the_session_and_terminal_result() {
+        let book = ChatBook::<()>::default();
+        let session = book.active();
+        let mut requests = Requests::default();
+        let target = RequestTarget {
+            session,
+            turn: 0,
+            kind: RequestKind::Preview,
+        };
+        let id = requests.start(target);
+        assert!(requests.pending_preview(session));
+        assert!(!requests.pending_search(session));
+        assert_eq!(requests.route(id, false), Some(target));
+        assert!(requests.pending_preview(session));
+        assert_eq!(requests.route(id, true), Some(target));
+        assert!(!requests.pending_preview(session));
+        let id = requests.start(target);
+        requests.stop(id);
+        assert!(!requests.pending_preview(session));
     }
 
     #[test]
