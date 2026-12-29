@@ -11,6 +11,7 @@ import tempfile
 import time
 
 from smoke_desktop_navigation import ROOT, require, stage
+from smoke_settings_navigation import select_category
 from smoke_chat_sessions import NativeDriver, drive, field_value
 
 
@@ -28,7 +29,7 @@ def remove_staged_exe(path):
             time.sleep(delay)
 
 
-def smoke(binaries, root):
+def smoke(binaries, root, base_size):
     exe = stage(binaries, root / "desktop", "desktop")
     prefs = root / "preferences"
     prefs.mkdir()
@@ -38,7 +39,7 @@ def smoke(binaries, root):
     env.update(LAWKB_DRIVER_CONFIG_DIR=str(prefs),
                LAWKB_DESKTOP_INSTANCE_LOCK=str(root / "lock"),
                LAWKB_DESKTOP_STARTUP_LOG=str(root / "startup.log"),
-               GPUI_KIT_DRIVER="stdin", GPUI_KIT_DRIVER_SIZE="1200x900")
+               GPUI_KIT_DRIVER="stdin", GPUI_KIT_DRIVER_SIZE=base_size)
     mod = "cmd" if os.sys.platform == "darwin" else "ctrl"
     tuning = prefs / "tuning.user.json"
     ui = prefs / "desktop.ui.json"
@@ -56,19 +57,15 @@ def smoke(binaries, root):
 
     # The visible presentation is Chinese, while technical names, path examples,
     # API environment variable names and safety conditions remain meaningful.
-    localized = drive(exe, env, open_settings() + """click label:工作区与资料
-wait 150
-find role:label
-find id:clear-filters
-click label:模型与生成
-wait 150
-find role:label
-click label:索引与备份
-wait 150
-find role:label
-quit
-""")
-    workspace, clear_filters, models, index = localized
+    with NativeDriver(exe, env, root) as d:
+        d.run(open_settings())
+        select_category(d, "工作区与资料")
+        workspace = d.command("find role:label")
+        clear_filters = d.command("find id:clear-filters")
+        select_category(d, "模型与生成")
+        models = d.command("find role:label")
+        select_category(d, "索引与备份")
+        index = d.command("find role:label")
     def label_text(elements):
         return "\n".join(str(e.get("value") or e.get("label") or "") for e in elements)
     workspace_text, model_text, index_text = map(label_text, (workspace, models, index))
@@ -87,6 +84,14 @@ quit
             and "恢复始终创建新工作区并重建派生索引" in index_text,
             "Backup/index UI localization did not retain the restore safety guarantee")
     print("PASS: Chinese workspace, model/privacy and backup/index labels retain technical and safety details")
+
+    # At the same width a short desktop can clip the last sidebar rows.
+    # Revisit the first category too; navigation must scroll in both directions.
+    for size in ("1200x620", "780x620"):
+        with NativeDriver(exe, dict(env, GPUI_KIT_DRIVER_SIZE=size), root) as d:
+            d.run(open_settings())
+            for category in ("索引与备份", "调优配置", "界面与无障碍"):
+                select_category(d, category)
 
     from smoke_lexicon_editor import check_lexicon_editor
     check_lexicon_editor(exe, env, root)
@@ -291,7 +296,9 @@ quit
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--bin-dir", type=Path, default=ROOT / "target/debug")
+    parser.add_argument("--base-size", default="1200x900",
+                        help="Requested native viewport for the general settings flow, e.g. 1200x620")
     args = parser.parse_args()
     with tempfile.TemporaryDirectory(prefix="lawkb-settings-smoke-") as directory:
-        smoke(args.bin_dir.resolve(), Path(directory))
+        smoke(args.bin_dir.resolve(), Path(directory), args.base_size)
     print("PASS: compact toolbar geometry and category selection, lookup, invalid/valid cross-field drafts, save in place, export, reset cancel/focus/draft/navigation, undo, appearance isolation, leave confirmation")

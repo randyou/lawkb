@@ -4,6 +4,7 @@ import sys
 
 from smoke_chat_sessions import NativeDriver
 from smoke_desktop_navigation import require
+from smoke_settings_navigation import select_category
 
 
 def check_lexicon_editor(exe, env, root):
@@ -38,10 +39,7 @@ def check_lexicon_editor(exe, env, root):
         cmd("wait 550")
         cmd("click label:设置")
         cmd("wait 200")
-        if cmd("find id:settings-category-select"):
-            cmd("click id:settings-category-select")
-        cmd("click label:词表与主张方向")
-        cmd("wait 220")
+        select_category(d, "词表与主张方向")
         add = element('"label:新增 词表 · 法律通用二元组"')
         idx = add["path"][-1].split("-")[-1]
         raw = '"label:词表 · 法律通用二元组 高级 JSON"'

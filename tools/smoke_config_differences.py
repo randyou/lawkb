@@ -4,6 +4,7 @@ import sys
 
 from smoke_chat_sessions import NativeDriver
 from smoke_desktop_navigation import require
+from smoke_settings_navigation import select_category
 
 
 def check_config_differences(exe, env, root):
@@ -46,15 +47,7 @@ def check_config_differences(exe, env, root):
         c("wait 600")
         c("click label:设置")
         c("wait 200")
-        if by_id("settings-category-select"):
-            c("click id:settings-category-select")
-            c("wait 150")
-            c("click label:调优配置")
-            c("wait 200")
-            require(by_id("settings-category-select")[0]["value"] == "调优配置", "Wrong settings category")
-        else:
-            c("click label:调优配置")
-        c("wait 220")
+        select_category(d, "调优配置")
         require(by_id("config-saved-heading") and not by_id("config-draft-heading"),
                 "A clean profile must have no pending overrides")
         delta_labels = labels()
@@ -138,17 +131,11 @@ def check_unreadable_config(exe, env, root):
     prefs.write_bytes(original)
     with NativeDriver(exe, dict(env, LAWKB_DRIVER_CONFIG_DIR=str(profile)), root) as d:
         c = d.command
-        def page(label):
-            if c("find id:settings-category-select"):
-                c("click id:settings-category-select")
-                c("wait 130")
-            c("click label:"+label)
-            c("wait 200")
         c("wait 550")
         c("click label:设置")
         c("wait 200")
         for visit in range(2):
-            page("调优配置")
+            select_category(d, "调优配置")
             require(c("find id:config-unreadable-title")[0]["value"]=="无法读取调优文件"
                     and "已保留原件" in c("find id:config-unreadable-help")[0]["value"],
                     "Persistent error is missing on the configuration page")
@@ -163,6 +150,6 @@ def check_unreadable_config(exe, env, root):
             require(prefs.read_bytes()==original and not c("find id:config-draft-heading"),
                     "Save changed the invalid original or invented a draft")
             if visit==0:
-                page("界面与无障碍")
+                select_category(d, "界面与无障碍")
         require(prefs.read_bytes()==original, "The original bytes changed across navigation")
     print("PASS: corrupt tuning warning persists across navigation, writes are disabled and original bytes are preserved")
