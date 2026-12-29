@@ -3,15 +3,17 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
+use gpui_kit::base::TestSupportExt as _;
 use gpui_kit::component::Disableable as _;
 use gpui_kit::component::{
     ActiveTheme, FocusTrapElement as _, Sizable as _, Size, Theme, ThemeMode, WindowExt as _,
     button::{Button, ButtonVariants},
     checkbox::Checkbox,
     dialog::DialogFooter,
-    input::{Input, InputEvent, InputState, Textarea, TextareaState},
+    input::{IndentInline, Input, InputEvent, InputState, OutdentInline, Textarea, TextareaState},
     label::Label,
     live_region::LiveRegion,
+    scroll::ScrollableElement as _,
     select::Select,
     sidebar::{Sidebar, SidebarGroup, SidebarMenu, SidebarMenuItem},
     slider::Slider,
@@ -3067,88 +3069,217 @@ impl DesktopView {
         let version = hit.version_id;
         let workspace = self.workspace_path.clone();
         let session = self.chats.active();
-        let anchor = format!(
-            "{} · {} · 版本 {}。保存到此工作区的对应原文，不会发送给模型。",
-            hit.document_title, hit.title, version
-        );
+        let source = format!("{} · {}", hit.document_title, hit.title);
+        let anchor = format!("版本 {version}");
         let input = cx.new(|cx| {
             TextareaState::new(window, cx)
-                .auto_grow(4, 6)
+                .rows(6)
                 .placeholder("输入条文笔记")
         });
         let editor_focus = input.read(cx).focus_handle(cx);
+        let source_focus = cx.focus_handle();
+        let cancel_focus = cx.focus_handle();
+        let save_focus = cx.focus_handle();
+        let source_scroll = ScrollHandle::new();
         let parent = cx.entity();
-        window.open_dialog(cx, move |dialog, _, _| {
+        let scale = f32::from(self.settings_ui.ui.zoom_percent) / 100.;
+        window.open_dialog(cx, move |dialog, window, cx| {
             let app = parent.clone();
             let draft = input.clone();
             let expected_workspace = workspace.clone();
+            let viewport = window.viewport_size();
+            let geometry =
+                quick_note_geometry(f32::from(viewport.width), f32::from(viewport.height), scale);
+            let scroll = source_scroll.clone();
+            let keyboard_source = source_focus.clone();
+            let keyboard_cancel = cancel_focus.clone();
+            let forward_editor = input.clone();
+            let backward_editor = input.clone();
+            let source_line = px(20.8 * scale);
+            // Pointer/Space activation and explicit focused-Enter share exactly
+            // the same existing revision, workspace and session checks.
+            let save_note = Rc::new(move |window: &mut Window, cx: &mut gpui_kit::App| {
+                let body = draft.read(cx).value().trim().to_owned();
+                if body.is_empty() || draft.read(cx).is_composing() {
+                    draft.read(cx).focus_handle(cx).focus(window, cx);
+                    return false;
+                }
+                app.update(cx, |view, cx| {
+                    let matches = view.workspace_path == expected_workspace
+                        && view.chats.active() == session
+                        && !view.global_busy
+                        && !view.requests.pending_search(session)
+                        && view.presenter.search.as_ref().is_some_and(|out| {
+                            out.evidence_status == lawkb_app::EvidenceStatus::Sufficient
+                                && out
+                                    .hits
+                                    .iter()
+                                    .any(|h| h.block_id == block && h.version_id == version)
+                        });
+                    if matches {
+                        view.send(
+                            "正在保存笔记…",
+                            Command::CreateNote {
+                                block_id: block,
+                                body,
+                            },
+                            cx,
+                        );
+                    }
+                    matches
+                })
+            });
+            let click_save = save_note.clone();
+            let enter_cancel = cancel_focus.clone();
+            let enter_save = save_focus.clone();
             dialog
                 .centered()
-                .width(px(480.))
+                .width(px(geometry.width))
+                .p(px(geometry.padding))
+                .rounded(px(16. * scale))
+                // Keep the plain title: this is also the native dialog's
+                // accessible name. A composed title loses that association.
                 .title("条文笔记")
                 .overlay_closable(false)
                 .child(
                     div()
+                        .id("quick-note-body")
                         .flex()
                         .flex_col()
-                        .gap_2()
-                        .child(Label::new(anchor.clone()).id("quick-note-anchor").text_sm())
+                        .gap(px(8. * scale))
+                        // GPUI's multiline input binds Tab to IndentInline
+                        // before raw key callbacks. Catch only that editor's
+                        // action; an active IME retains its candidate input.
+                        .capture_action(move |_: &IndentInline, window, cx| {
+                            let editor = forward_editor.read(cx);
+                            if quick_note_editor_can_navigate(editor, window, cx) {
+                                keyboard_cancel.focus(window, cx);
+                                cx.stop_propagation();
+                            } else {
+                                cx.propagate();
+                            }
+                        })
+                        .capture_action(move |_: &OutdentInline, window, cx| {
+                            let editor = backward_editor.read(cx);
+                            if quick_note_editor_can_navigate(editor, window, cx) {
+                                keyboard_source.focus(window, cx);
+                                cx.stop_propagation();
+                            } else {
+                                cx.propagate();
+                            }
+                        })
+                        .child(
+                            div()
+                                .id("quick-note-source-scroll")
+                                .test_support()
+                                .accessibility_id("quick-note-source-scroll")
+                                .role(gpui_kit::Role::Group)
+                                .aria_label("条文笔记来源，可上下滚动")
+                                .track_focus(&source_focus)
+                                .tab_stop(true)
+                                .border_1()
+                                .border_color(if source_focus.is_focused(window) {
+                                    cx.theme().ring
+                                } else {
+                                    cx.theme().background
+                                })
+                                .w_full()
+                                .max_h(px(geometry.source_height))
+                                .track_scroll(&source_scroll)
+                                .overflow_y_scroll()
+                                .on_key_down(move |event: &KeyDownEvent, window, cx| {
+                                    let key = &event.keystroke;
+                                    if key.modifiers.control
+                                        || key.modifiers.platform
+                                        || key.modifiers.alt
+                                    {
+                                        return;
+                                    }
+                                    let offset = scroll.offset();
+                                    let max = scroll.max_offset().y;
+                                    let y = match key.key.as_str() {
+                                        "up" => offset.y + source_line,
+                                        "down" => offset.y - source_line,
+                                        "pageup" => offset.y + scroll.bounds().size.height,
+                                        "pagedown" => offset.y - scroll.bounds().size.height,
+                                        "home" => px(0.),
+                                        "end" => -max,
+                                        _ => return,
+                                    };
+                                    scroll.set_offset(gpui_kit::point(
+                                        offset.x,
+                                        y.clamp(-max, px(0.)),
+                                    ));
+                                    window.refresh();
+                                    cx.stop_propagation();
+                                })
+                                .child(
+                                    Label::new(source.clone())
+                                        .id("quick-note-source")
+                                        .text_size(px(14. * scale))
+                                        .line_height(source_line)
+                                        .whitespace_normal(),
+                                )
+                                .vertical_scrollbar(&source_scroll),
+                        )
+                        .child(
+                            Label::new(anchor.clone())
+                                .id("quick-note-anchor")
+                                .text_size(px(14. * scale))
+                                .line_height(source_line)
+                                .whitespace_normal(),
+                        )
+                        .child(
+                            Label::new("保存到此工作区的对应原文，不会发送给模型。")
+                                .id("quick-note-privacy")
+                                .text_size(px(14. * scale))
+                                .line_height(source_line)
+                                .whitespace_normal(),
+                        )
                         .child(
                             Textarea::new(&input)
+                                .h(px(geometry.editor_height))
                                 .accessibility_id("quick-note-input")
                                 .aria_label("条文笔记正文"),
                         ),
                 )
                 .footer(
                     DialogFooter::new()
+                        .flex_wrap()
+                        .gap(px(8. * scale))
                         .child(
                             Button::new("quick-note-cancel")
+                                .track_focus(&cancel_focus)
+                                .h(px(36. * scale))
+                                .px(px(14. * scale))
                                 .label("取消")
                                 .on_click(|_, window, cx| window.close_dialog(cx)),
                         )
                         .child(
                             Button::new("quick-note-save")
                                 .primary()
+                                .track_focus(&save_focus)
+                                .h(px(36. * scale))
+                                .px(px(14. * scale))
                                 .label("保存本次笔记")
                                 .on_click(move |_, window, cx| {
-                                    let body = draft.read(cx).value().trim().to_owned();
-                                    if body.is_empty() {
-                                        draft.read(cx).focus_handle(cx).focus(window, cx);
-                                        return;
-                                    }
-                                    let saved = app.update(cx, |view, cx| {
-                                        let matches = view.workspace_path == expected_workspace
-                                            && view.chats.active() == session
-                                            && !view.global_busy
-                                            && !view.requests.pending_search(session)
-                                            && view.presenter.search.as_ref().is_some_and(|out| {
-                                                out.evidence_status
-                                                    == lawkb_app::EvidenceStatus::Sufficient
-                                                    && out.hits.iter().any(|h| {
-                                                        h.block_id == block
-                                                            && h.version_id == version
-                                                    })
-                                            });
-                                        if matches {
-                                            view.send(
-                                                "正在保存笔记…",
-                                                Command::CreateNote {
-                                                    block_id: block,
-                                                    body,
-                                                },
-                                                cx,
-                                            );
-                                        }
-                                        matches
-                                    });
-                                    if saved {
+                                    if click_save(window, cx) {
                                         window.close_dialog(cx);
                                     }
                                 }),
                         ),
                 )
-                // Enter inside the multiline editor is never implicit permission to save.
-                .on_ok(|_, _, _| false)
+                // Enter in the multiline body or on the source is not
+                // permission. Only an explicitly focused action may confirm.
+                .on_ok(move |_, window, cx| {
+                    if enter_cancel.is_focused(window) {
+                        true
+                    } else if enter_save.is_focused(window) {
+                        save_note(window, cx)
+                    } else {
+                        false
+                    }
+                })
         });
         window.on_next_frame(move |window, cx| editor_focus.focus(window, cx));
     }
@@ -3174,6 +3305,59 @@ impl DesktopView {
             Command::AppendNote { note_id, body },
             cx,
         );
+    }
+}
+
+fn quick_note_editor_can_navigate(
+    editor: &TextareaState,
+    window: &Window,
+    cx: &gpui_kit::App,
+) -> bool {
+    !editor.is_composing() && editor.focus_handle(cx).is_focused(window)
+}
+
+#[derive(Debug)]
+struct QuickNoteGeometry {
+    width: f32,
+    padding: f32,
+    editor_height: f32,
+    source_height: f32,
+}
+
+fn quick_note_geometry(viewport_width: f32, viewport_height: f32, scale: f32) -> QuickNoteGeometry {
+    let width = 480. * scale;
+    // A centered native dialog clips its body before the footer. Budget that
+    // body from the real viewport (including the dialog's edge margins) so a
+    // long source cannot hide the focused editor or the explicit save action.
+    let padding = (24. * scale)
+        .min(viewport_width / 16.)
+        .min(viewport_height / 24.)
+        .max(12.);
+    let inner = (width.min((viewport_width - 32.).max(0.)) - 2. * padding - 2.).max(1.);
+    let footer = if inner < 176. * scale {
+        80. * scale
+    } else {
+        36. * scale
+    };
+    let body = viewport_height - 32. - 3. * padding - 28. * scale - footer - 8.;
+    // Identity has 36 ASCII characters and a short prefix, while the privacy
+    // sentence contains CJK glyphs. Reserve wrapped space for both instead of
+    // clipping the exact version or the no-send reminder in a long title.
+    let line = 20.8 * scale;
+    let version_lines = (26. * 14. * scale / inner).ceil().max(1.);
+    let privacy_lines = (23. * 14. * scale / inner).ceil().max(1.);
+    let remaining =
+        (body - (version_lines + privacy_lines) * line - 24. * scale - 8.).max(2. * line + 2.);
+    let source_min = line + 2.;
+    let editor_height = (140. * scale)
+        .min(remaining * 0.7)
+        .min(remaining - source_min)
+        .max(line);
+    QuickNoteGeometry {
+        width,
+        padding,
+        editor_height,
+        source_height: (remaining - editor_height).max(source_min),
     }
 }
 
@@ -7788,6 +7972,21 @@ mod composer_tests;
 mod tests {
     use super::{PathPicker, validate_picked_path};
     use std::fs;
+
+    #[test]
+    fn quick_note_geometry_matches_normal_design_and_fits_short_viewports() {
+        use super::quick_note_geometry;
+        let normal = quick_note_geometry(1440., 920., 1.);
+        assert_eq!(normal.width, 480.);
+        assert_eq!(normal.padding, 24.);
+        assert_eq!(normal.editor_height, 140.);
+        let compact = quick_note_geometry(780., 860., 2.);
+        let short = quick_note_geometry(640., 640., 2.);
+        assert_eq!(compact.width, 960.);
+        assert!(compact.editor_height >= 140. && compact.editor_height <= 280.);
+        assert!(short.padding < compact.padding && short.editor_height < compact.editor_height);
+        assert!(short.editor_height >= 41.6 && short.source_height >= 43.6);
+    }
 
     #[test]
     fn recovery_actions_only_belong_to_an_interrupted_search_answer() {

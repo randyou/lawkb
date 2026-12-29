@@ -85,6 +85,27 @@ fn marked_text_and_multiline_paste_require_a_separate_submit() {
 }
 
 #[test]
+fn quick_note_navigation_guard_leaves_marked_ime_text_to_the_editor() {
+    let mut app = TestAppContext::single();
+    app.update(gpui_kit::init);
+    let (view, cx) = app.add_window_view(Composer::new);
+    let input = cx.update(|_, cx| view.read(cx).input.clone());
+    cx.update(|window, cx| {
+        assert!(quick_note_editor_can_navigate(input.read(cx), window, cx));
+        input.update(cx, |state, cx| {
+            state.replace_and_mark_text_in_range(None, "hetong", Some(6..6), window, cx);
+        });
+        assert!(input.read(cx).is_composing());
+        assert!(!quick_note_editor_can_navigate(input.read(cx), window, cx));
+        input.update(cx, |state, cx| {
+            state.replace_text_in_range(None, "合同", window, cx);
+        });
+        assert_eq!(input.read(cx).value().as_ref(), "合同");
+        assert!(quick_note_editor_can_navigate(input.read(cx), window, cx));
+    });
+}
+
+#[test]
 fn multiline_clipboard_edits_preserve_long_drafts_without_submit() {
     // Test platform clipboard only. Timing is for the simulated GPUI action,
     // not an OS clipboard, keyboard-to-photon latency, or a frame budget.
