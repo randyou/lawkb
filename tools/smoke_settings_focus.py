@@ -104,3 +104,34 @@ def check_settings_focus(exe, env, root, *, size="1440x920", zoom=200):
         require(json.loads(draft), "Synthetic raw draft lost its contents")
         print(f"PASS: settings focus reveal {size} {zoom}% initial y={initial['bounds']['y']} "
               f"final y={e['bounds']['y']}; F6, disabled controls, Tab/Enter, raw editor")
+
+
+def check_dark_transfer_focus(exe, env, root):
+    """Check the short settings page without invoking import, export or reset."""
+    profile = root / "dark-transfer"
+    profile.mkdir()
+    (profile / "desktop.ui.json").write_text(json.dumps(dict(
+        schema_version=1, appearance="dark", zoom_percent=200,
+        high_contrast=False, reduce_motion=True, announce_summary=True,
+    )), encoding="utf-8")
+    stops = ("tuning-transfer-path", "preview-import-tuning", "export-tuning",
+             "reveal-tuning-dir", "toggle-tuning-json", "reset-all-tuning",
+             "discard-settings", "save-settings")
+    with NativeDriver(exe, dict(env, GPUI_KIT_DRIVER_SIZE="760x640",
+                               LAWKB_DRIVER_CONFIG_DIR=str(profile)), root) as d:
+        d.run("wait 850\nclick label:设置\nwait 300")
+        select_category(d, "调优配置")
+        width, height = d.viewport()
+        for key, targets in (("tab", stops), ("shift-tab", reversed(stops[:-1]))):
+            for target in targets:
+                d.run(f"key {key}\nwait 280")
+                hits = d.command("find id:" + target)
+                require(len(hits) == 1, f"Expected one {target}, got {hits}")
+                row = hits[0]
+                b = row["bounds"]
+                require(row["focused"] and row["visible"]
+                        and 0 <= b["x"] < b["x"] + b["width"] <= width
+                        and 0 <= b["y"] < b["y"] + b["height"] <= height,
+                        f"{key} did not fully reveal {target}: {row}")
+    require(not (profile / "tuning.user.json").exists(), "Focus navigation saved tuning")
+    print("PASS: dark compact tuning transfer and footer focus in both directions")

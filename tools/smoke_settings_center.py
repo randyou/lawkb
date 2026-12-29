@@ -123,8 +123,9 @@ def smoke(binaries, root, base_size):
 
     from smoke_lexicon_editor import check_lexicon_editor
     check_lexicon_editor(exe, env, root)
-    from smoke_settings_focus import check_settings_focus
+    from smoke_settings_focus import check_dark_transfer_focus, check_settings_focus
     check_settings_focus(exe, env, root)
+    check_dark_transfer_focus(exe, env, root)
     from smoke_config_differences import check_config_differences, check_unreadable_config
     check_config_differences(exe, env, root)
     check_unreadable_config(exe, env, root)
