@@ -4,7 +4,7 @@ Two same-title authority records have different explicit version identities and
 status/effectivity dates. This tests display and binding, not work aggregation
 or the correctness of real legal advice. Run with desktop driver, CLI and worker.
 """
-from contextlib import closing
+from contextlib import closing, contextmanager
 import argparse
 import json
 import os
@@ -491,10 +491,34 @@ def smoke(binaries, root, check_native_uia):
     print("PASS: actual versioned authority records, current-only retrieval, explicit statuses/IDs, light/dark/200%, exact reader paging and keyboard focus")
 
 
+@contextmanager
+def annotate_windows_ci_failure():
+    """Expose only a known stage and repository line; never disclose exception text."""
+    try:
+        yield
+    except Exception as error:
+        if os.environ.get("GITHUB_ACTIONS") == "true" and os.environ.get("RUNNER_OS") == "Windows":
+            stages = {"prepare_library": "fixture", "driver_checks": "driver-layout",
+                      "native_uia": "native-uia", "check_quick_note": "quick-note",
+                      "check_local_result_action_focus": "result-focus",
+                      "check_pending_index": "pending-index"}
+            stage, location = "entry-or-cleanup", ""
+            frame = error.__traceback__
+            while frame is not None:
+                code = frame.tb_frame
+                if code.f_globals is globals() and code.f_code.co_name != "annotate_windows_ci_failure":
+                    stage = stages.get(code.f_code.co_name, stage)
+                    location = f",line={frame.tb_lineno}"
+                frame = frame.tb_next
+            print(f"::error file=tools/smoke_versioned_reader.py{location},"
+                  f"title=Versioned citation smoke::Windows stage: {stage}", flush=True)
+        raise
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--bin-dir", type=Path, default=ROOT / "target/debug")
     parser.add_argument("--native-uia", action="store_true", help="Also exercise real Windows UIA")
     args = parser.parse_args()
-    with tempfile.TemporaryDirectory(prefix="lawkb-versions-") as directory:
+    with annotate_windows_ci_failure(), tempfile.TemporaryDirectory(prefix="lawkb-versions-") as directory:
         smoke(args.bin_dir.resolve(), Path(directory), args.native_uia)
