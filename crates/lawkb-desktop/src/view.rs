@@ -4442,6 +4442,7 @@ impl DesktopView {
                                 .child(
                                     Button::new(format!("toggle-json-{index}"))
                                         .ghost()
+                                        .aria_expanded(expanded)
                                         // Keep the native target at least 24 px, even though
                                         // the prototype uses a 22 px summary line.
                                         .when(lexicon, |el| {
@@ -4449,7 +4450,6 @@ impl DesktopView {
                                             el.text()
                                                 .h(px(layout.px(24.)))
                                                 .accessibility_label(summary)
-                                                .aria_expanded(expanded)
                                                 .child(
                                                     // Align the native marker/text baseline with
                                                     // the folio summary without moving its hit area.

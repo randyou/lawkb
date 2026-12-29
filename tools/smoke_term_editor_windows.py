@@ -61,10 +61,13 @@ def run(binaries,out):
                     toggle = "id:toggle-json-" + index
                     raw_selector = "label:" + ("法名解析 · 弱后缀" if s == "weak_suffixes"
                                                else "词表 · 其他法域及别名") + " 高级 JSON"
-                    if not find(raw_selector):
+                    expanded = bool(find(raw_selector))
+                    assert get(toggle).get("expanded") is expanded, (s, "before", expanded)
+                    if not expanded:
                         click(toggle)
                         cmd("wait 200")
                     get(raw_selector)
+                    assert get(toggle).get("expanded") is True, (s, "after")
                     return index
                 click("label:设置");cmd("wait 250")
                 index = choose("weak_suffixes")
