@@ -2980,13 +2980,12 @@ impl DesktopView {
                             .px(px(layout.px(12.)))
                             .gap_x(px(layout.px(11.2)))
                             .text_size(px(layout.px(14.)))
-                            .when(selected == category, |item| {
-                                item.border_l(px(layout.px(3.)))
-                                    .pl(px(layout.px(9.)))
-                                    .border_color(cx.theme().accent_foreground)
-                            })
-                            .icon(
-                                crate::visual::icon(match category {
+                            // Reserve the indicator inside the original row.
+                            // The composite icon adds nine px; leading padding
+                            // decreases by nine so the text/icon stay aligned.
+                            .when(selected == category, |item| item.pl(px(layout.px(3.))))
+                            .icon(crate::visual::settings_category_icon(
+                                match category {
                                     Category::Appearance => "access",
                                     Category::Workspace => "database",
                                     Category::Search => "tune",
@@ -2997,9 +2996,10 @@ impl DesktopView {
                                     Category::Models => "chat",
                                     Category::Index => "undo",
                                     Category::Tuning => "gear",
-                                })
-                                .size(px(layout.px(19.))),
-                            )
+                                },
+                                layout,
+                                selected == category,
+                            ))
                             .id(format!("setting-{}", category.label()))
                             .active(selected == category)
                             .on_click(cx.listener(move |view, _, window, cx| {

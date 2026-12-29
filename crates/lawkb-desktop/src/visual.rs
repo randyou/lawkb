@@ -222,8 +222,8 @@ pub fn brand_logo(dark: bool) -> gpui_kit::Img {
 }
 
 #[cfg(feature = "gpui-ui")]
-pub fn icon(name: &str) -> gpui_kit::component::Icon {
-    let path = match name {
+fn icon_path(name: &str) -> &'static str {
+    match name {
         "back" => "M20 12H4m7-7-7 7 7 7",
         "panel" => "M3 4h18v16H3zM9 4v16",
         "plus" => "M12 5v14M5 12h14",
@@ -255,10 +255,37 @@ pub fn icon(name: &str) -> gpui_kit::component::Icon {
             "M10 14a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-2 2m3 4a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l2-2"
         }
         _ => "",
-    };
+    }
+}
+
+#[cfg(feature = "gpui-ui")]
+pub fn icon(name: &str) -> gpui_kit::component::Icon {
+    let path = icon_path(name);
     gpui_kit::component::Icon::default().data(format!(
         r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="{path}"/></svg>"#
     ).as_bytes())
+}
+
+/// Leading icon for an active settings category. The extra nine logical pixels
+/// paint the folio's inset 3 × 17.6 px rounded indicator; the existing 19 px
+/// pictogram stays in the same position and the marker adds no accessibility node.
+#[cfg(feature = "gpui-ui")]
+pub fn settings_category_icon(
+    name: &str,
+    layout: Layout,
+    active: bool,
+) -> gpui_kit::component::Icon {
+    use gpui_kit::{Styled as _, px};
+    if !active {
+        return icon(name).size(px(layout.px(19.)));
+    }
+    let path = icon_path(name);
+    gpui_kit::component::Icon::default()
+        .data(format!(
+            r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 28 19"><rect x="0" y="1.4" width="3" height="17.6" rx="1.5" fill="currentColor"/><g transform="translate(9 0) scale(.7916666667)" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="{path}"/></g></svg>"#
+        ).as_bytes())
+        .w(px(layout.px(28.)))
+        .h(px(layout.px(19.)))
 }
 
 /// Native disclosure marker matching the solid triangle in the folio summary.

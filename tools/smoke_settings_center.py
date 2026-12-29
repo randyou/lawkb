@@ -90,8 +90,36 @@ def smoke(binaries, root, base_size):
     for size in ("1200x620", "780x620"):
         with NativeDriver(exe, dict(env, GPUI_KIT_DRIVER_SIZE=size), root) as d:
             d.run(open_settings())
+            def selected_tree():
+                return [e for e in d.command("find role:treeitem") if e.get("selected")]
+            def require_selected(label):
+                rows = selected_tree()
+                if not d.command("find role:treeitem"):
+                    return  # compact navigation is the real combobox instead
+                require(len(rows) == 1 and rows[0]["label"] == label and rows[0]["visible"]
+                        and rows[0]["bounds"]["width"] >= 24
+                        and rows[0]["bounds"]["height"] >= 24,
+                        f"Sidebar selection or its hit target changed: {label}: {rows}")
             for category in ("索引与备份", "调优配置", "界面与无障碍"):
                 select_category(d, category)
+                require_selected(category)
+            if d.command("find role:treeitem"):
+                d.run(f"key {mod}-f\nwait 150\nkey tab\nwait 180")
+                require(any(e["focused"] for e in d.command("find role:tree")),
+                        "Sidebar tree lost keyboard focus")
+                d.run("key end\nwait 250\nkey enter\nwait 200")
+                # A short, virtualized sidebar may need Down to reveal its
+                # remaining group. Never substitute a physical pointer scroll.
+                for _ in range(12):
+                    current = selected_tree()
+                    if len(current) == 1 and current[0]["label"] == "调优配置" and current[0]["visible"]:
+                        break
+                    d.run("key down\nwait 120\nkey enter\nwait 150")
+                require_selected("调优配置")
+                d.run("key up\nwait 140\nkey enter\nwait 160")
+                require_selected("索引与备份")
+                d.run("key home\nwait 180\nkey enter\nwait 180")
+                require_selected("界面与无障碍")
 
     from smoke_lexicon_editor import check_lexicon_editor
     check_lexicon_editor(exe, env, root)
