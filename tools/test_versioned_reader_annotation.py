@@ -37,3 +37,22 @@ class VersionedReaderAnnotation(unittest.TestCase):
             with reader.annotate_windows_ci_failure():
                 pass
         self.assertEqual(output.getvalue(), "")
+
+class ResultScrollTests(unittest.TestCase):
+    start = "search scroll 4 0 0 false\n"
+    instant = "search scroll 4 instant -151.25\n"
+
+    def test_interruption_requires_motion_from_the_same_turn(self):
+        for tail in ("", "4 60 0 false", "4 145 -10 false", "4 90 -100 true", "5 25 -30 false"):
+            with self.subTest(tail=tail):
+                self.assertFalse(reader.scroll_ready(self.start + "search scroll " + tail, False))
+        self.assertTrue(reader.scroll_ready(self.start + "search scroll 4 68 -45.3 false", False))
+
+    def test_reduced_motion_requires_exactly_one_real_jump(self):
+        self.assertFalse(reader.scroll_ready("", True))
+        self.assertTrue(reader.scroll_ready(self.instant, True))
+        self.assertFalse(reader.scroll_ready(self.instant * 2, True))
+        with self.assertRaises(RuntimeError):
+            reader.scroll_ready(self.start + self.instant, True)
+        with self.assertRaises(RuntimeError):
+            reader.scroll_ready(self.instant, False)

@@ -329,12 +329,41 @@ def check_pending_index(exe, cli, workspace, root, env):
         require(not cmd("find id:pending-index-title"), "Pending warning survived successful rebuild")
 
 
+def windows_reduces_motion():
+    # GPUI Base reads SPI_GETCLIENTAREAANIMATION at startup. False in the
+    # preferences file means follow the system, not force animations on.
+    import ctypes
+    from ctypes import wintypes
+
+    enabled = wintypes.BOOL()
+    if not ctypes.windll.user32.SystemParametersInfoW(0x1042, 0, ctypes.byref(enabled), 0):
+        raise RuntimeError("Cannot read the system animation preference")
+    return not enabled.value
+
+
+SCROLL_FRAME = r"search scroll (\d+) (\d+) ([\-\d.]+) (true|false)"
+SCROLL_INSTANT = r"search scroll (\d+) instant ([\-\d.]+)"
+
+
+def scroll_ready(observed, reduced):
+    frames = re.findall(SCROLL_FRAME, observed)
+    instant = re.findall(SCROLL_INSTANT, observed)
+    if reduced:
+        require(not frames, "Animation ran despite Windows reduced motion")
+        return len(instant) == 1
+    require(not instant, "Unexpected instant scroll with animations enabled")
+    return (len(frames) >= 2 and frames[-1][0] == frames[0][0]
+            and frames[-1][2] != frames[0][2] and frames[-1][3] == "false"
+            and int(frames[-1][1]) < 145)
+
+
 def check_local_result_action_focus(exe, workspace, root, env):
     """Real 760x640 high-zoom focus and actual interrupted search motion.
 
     Unlike a visibility boolean the complete action rectangle must fit above
     the composer, with the native focus still on that exact control.
     """
+    reduced = windows_reduces_motion()
     prefs = profile(root, workspace, "dark", True, 200)
     ui = prefs / "desktop.ui.json"
     data = json.loads(ui.read_text(encoding="utf-8"))
@@ -411,16 +440,20 @@ def check_local_result_action_focus(exe, workspace, root, env):
         before = len(log.read_text(encoding="utf-8"))
         submit(QUERY.removeprefix("第一条 "))
         deadline = time.monotonic() + 20
-        pattern = r"search scroll (\d+) (\d+) ([\-\d.]+) (true|false)"
         while time.monotonic() < deadline:
             observed = log.read_text(encoding="utf-8")[before:]
-            frames = re.findall(pattern, observed)
-            if (len(frames) >= 2 and frames[-1][2] != frames[0][2]
-                    and frames[-1][3] == "false" and int(frames[-1][1]) < 145):
+            if scroll_ready(observed, reduced):
                 break
             time.sleep(0.005)
         else:
-            raise RuntimeError(f"Did not observe actual intermediate new-turn motion: {frames}")
+            frames = re.findall(SCROLL_FRAME, observed)
+            if reduced:
+                raise RuntimeError("No instant scroll under Windows reduced motion")
+            if not frames:
+                raise RuntimeError("No animation frames from the new search")
+            if any(done == "true" for _, _, _, done in frames):
+                raise RuntimeError("Motion completed before the interrupt window")
+            raise RuntimeError("No distinct intermediate position before the deadline")
         cmd("key shift-tab")
         cmd("wait 280")
         focused_action("预览模型外发内容")
@@ -436,9 +469,13 @@ def check_local_result_action_focus(exe, workspace, root, env):
         cmd("wait 500")
         require(focused_action("记录引用笔记") == position,
                 "Interrupted automatic search motion stole the user's new focus position")
-        require(not any(done == "true" for _, _, _, done in
-                        re.findall(pattern, log.read_text(encoding="utf-8")[before:])),
-                "Old search animation continued after the keyboard action")
+        settled = log.read_text(encoding="utf-8")[before:]
+        if reduced:
+            require(scroll_ready(settled, True), "Expected exactly one instant scroll")
+        else:
+            require(not re.findall(SCROLL_INSTANT, settled)
+                    and not any(done == "true" for _, _, _, done in re.findall(SCROLL_FRAME, settled)),
+                    "Old search animation continued after the keyboard action")
 
         # Completion feedback shares only the otherwise unused footer space.
         # Neither the input nor a visible focused action may shift or overlap.
@@ -462,7 +499,10 @@ def check_local_result_action_focus(exe, workspace, root, env):
                 and one("label:混合检索")["bounds"] == send
                 and focused_action("记录引用笔记") == position,
                 "Search completion expiry changed composer geometry or keyboard focus")
-    print("PASS: short high-zoom local result actions, interrupted motion, visible keyboard return, non-obstructing completion")
+    mode = "system reduced motion (instant)" if reduced else "interrupted animation"
+    print(f"PASS: short high-zoom local result actions, {mode}, visible keyboard return, non-obstructing completion")
+    if os.environ.get("GITHUB_ACTIONS") == "true":
+        print(f"::notice title=Windows result focus::Verified {mode}")
 
 
 def smoke(binaries, root, check_native_uia):
