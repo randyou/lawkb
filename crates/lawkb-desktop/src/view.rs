@@ -3068,10 +3068,19 @@ impl DesktopView {
         }
         let mut row_height = settings_row_heights(layout);
         let mut found = false;
-        for (index, row) in form.rows.iter().enumerate() {
-            if Category::of_field(&row.field.path) != Some(category) {
-                continue;
-            }
+        // The design places direction cues after all claim groups. Keep
+        // original indices for the editor callbacks and driver selectors.
+        let rows = form
+            .rows
+            .iter()
+            .enumerate()
+            .filter(|(_, row)| Category::of_field(&row.field.path) == Some(category));
+        let cues = "/evidence/lexicons/polarity_cues";
+        let ordered = rows
+            .clone()
+            .filter(|(_, row)| row.field.path != cues)
+            .chain(rows.filter(|(_, row)| row.field.path == cues));
+        for (index, row) in ordered {
             if !category
                 .label()
                 .to_lowercase()
@@ -3321,12 +3330,17 @@ impl DesktopView {
                             let label = item
                                 .as_str()
                                 .map_or_else(|| item.to_string(), str::to_owned);
+                            // Reserve three independent controls and allow longer
+                            // terms to grow before wrapping to the next line.
+                            let chars = label.chars().count();
                             let mut chip = div()
                                 .flex()
                                 .items_center()
                                 .max_w_full()
-                                .when(label.chars().count() <= 5, |el| el.w(px(layout.px(149.))))
-                                .when(label.chars().count() > 5, |el| el.w_full())
+                                .when(chars <= 10, |el| {
+                                    el.w(px(layout.px(122. + 13.5 * chars.max(2) as f32)))
+                                })
+                                .when(chars > 10, |el| el.w_full())
                                 .pl(px(layout.px(10.)))
                                 .pr(px(layout.px(4.)))
                                 .py(px(layout.px(5.)))
@@ -3336,6 +3350,7 @@ impl DesktopView {
                                     div().flex_1().min_w_0().child(
                                         Label::new(label.clone())
                                             .id(format!("term-label-{index}-{n}"))
+                                            .whitespace_normal()
                                             .text_size(px(layout.px(13.))),
                                     ),
                                 );
