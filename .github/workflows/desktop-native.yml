@@ -108,6 +108,9 @@ jobs:
       - name: Exercise settings center on Windows or macOS
         if: ${{ !cancelled() && steps.smoke-binaries.outcome == 'success' && runner.os != 'Linux' }}
         run: python tools/smoke_settings_center.py
+      - name: Exercise short high-zoom session rail on Windows
+        if: ${{ !cancelled() && steps.smoke-binaries.outcome == 'success' && runner.os == 'Windows' }}
+        run: python tools/smoke_short_session_rail.py
       - name: Exercise saved note editor viewport on Windows
         if: ${{ !cancelled() && steps.smoke-binaries.outcome == 'success' && runner.os == 'Windows' }}
         run: python tools/smoke_note_editor_after_save.py

@@ -62,6 +62,11 @@ pub struct DesktopView {
     tuning_preview: Option<TuningImportPreview>,
     rail_first: FocusHandle,
     rail_last: FocusHandle,
+    rail_history_trigger_focus: FocusHandle,
+    rail_history_cancel_focus: FocusHandle,
+    rail_history_confirm_focus: FocusHandle,
+    rail_scroll: ScrollHandle,
+    rail_focus_reveal: FocusRevealTracker,
     settings_ui: SettingsControls,
     _appearance_observer: Subscription,
     chat_ui: ChatUi,
@@ -702,6 +707,11 @@ impl DesktopView {
             tuning_preview: None,
             rail_first: cx.focus_handle(),
             rail_last: cx.focus_handle(),
+            rail_history_trigger_focus: cx.focus_handle(),
+            rail_history_cancel_focus: cx.focus_handle(),
+            rail_history_confirm_focus: cx.focus_handle(),
+            rail_scroll: ScrollHandle::new(),
+            rail_focus_reveal: FocusRevealTracker::default(),
             settings_ui,
             _appearance_observer: appearance_observer,
             chat_ui,
@@ -1077,6 +1087,7 @@ impl DesktopView {
         self.presenter.status = "新对话 · 仅检索本地资料".into();
         self.save_history();
         self.rail_visible = false;
+        self.confirm_clear_history = false;
         self.ask_consent = false;
         self.session_find
             .update(cx, |input, cx| input.set_value("", window, cx));
@@ -1102,6 +1113,7 @@ impl DesktopView {
             Ok(next) | Err(next) => next,
         };
         self.rail_visible = false;
+        self.confirm_clear_history = false;
         self.chat_ui = stored.ui;
         self.presenter.conversation = stored.display;
         self.invalidate_preview();
@@ -1127,6 +1139,7 @@ impl DesktopView {
     }
 
     fn enable_history(&mut self, cx: &mut Context<Self>) {
+        self.confirm_clear_history = false;
         if let Some(file) = &mut self.history_file {
             self.history_notice = file
                 .save(&self.chats.archive())
@@ -1136,7 +1149,30 @@ impl DesktopView {
         cx.notify();
     }
 
-    fn clear_history(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    fn cancel_clear_history(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.confirm_clear_history = false;
+        let trigger = self.rail_history_trigger_focus.clone();
+        let view = cx.entity().downgrade();
+        window.on_next_frame(move |window, cx| {
+            let Some(view) = view.upgrade() else { return };
+            let view = view.read(cx);
+            if !view.confirm_clear_history
+                && !view.settings_open
+                && view.rail_focus.is_rendered(window)
+            {
+                trigger.focus(window, cx);
+            }
+        });
+        cx.notify();
+    }
+
+    fn clear_history(&mut self, confirming: bool, window: &mut Window, cx: &mut Context<Self>) {
+        // Bind activation to the control that was actually rendered. A
+        // repeated activation of the old request button cannot authorize a
+        // destructive action that has not yet been presented.
+        if confirming != self.confirm_clear_history {
+            return;
+        }
         if !self.can_change_chat(cx) || !self.requests.is_empty() {
             self.history_notice = Some("请等待或停止当前请求后清除历史。".into());
             cx.notify();
@@ -1147,8 +1183,24 @@ impl DesktopView {
             cx.notify();
             return;
         }
-        if !self.confirm_clear_history {
+        if !confirming {
             self.confirm_clear_history = true;
+            // The new confirmation uses distinct focus handles and a safe
+            // Cancel default. In a short, scrolled rail, revealing this
+            // control also brings the preceding irreversible-action warning
+            // fully into view before a user can choose Confirm.
+            let cancel = self.rail_history_cancel_focus.clone();
+            let view = cx.entity().downgrade();
+            window.on_next_frame(move |window, cx| {
+                let Some(view) = view.upgrade() else { return };
+                let view = view.read(cx);
+                if view.confirm_clear_history
+                    && !view.settings_open
+                    && view.rail_focus.is_rendered(window)
+                {
+                    cancel.focus(window, cx);
+                }
+            });
             cx.notify();
             return;
         }
@@ -1156,10 +1208,11 @@ impl DesktopView {
         if let Some(file) = &mut self.history_file {
             if let Err(error) = file.clear() {
                 self.history_notice = Some(format!("无法清除历史，保留原文件：{error}"));
-                cx.notify();
+                self.cancel_clear_history(window, cx);
                 return;
             }
         }
+        self.rail_visible = false;
         self.chats.reset_workspace();
         self.chat_ui = ChatUi::new(window, cx);
         self.presenter.conversation = ConversationDisplay::default();
@@ -1386,6 +1439,9 @@ impl DesktopView {
         let active = self.chats.active();
         let disabled = !self.can_change_chat(cx);
         let initial = self.first_session();
+        let confirming = self.confirm_clear_history;
+        let has_matches = !initial && self.chats.visible(filter.as_ref()).next().is_some();
+        let reveal = self.rail_focus_reveal.scope(Some(self.rail_scroll.clone()));
         let menu =
             SidebarMenu::new().children(
                 self.chats
@@ -1421,12 +1477,19 @@ impl DesktopView {
             );
         div()
             .id("chat-sessions")
+            .test_support()
             .track_focus(&self.rail_focus)
             .tab_stop(false)
             .flex()
             .flex_col()
             .h_full()
             .min_h_0()
+            // The rail needs its own scrollport when a short/high-zoom
+            // viewport (or a history warning/confirmation) cannot fit every
+            // fixed area. Keep a real viewport for the virtualized session
+            // menu rather than letting the two fixed sections erase it.
+            .track_scroll(&self.rail_scroll)
+            .overflow_y_scroll()
             .w(px(layout.rail_width))
             .flex_shrink_0()
             .bg(cx.theme().sidebar)
@@ -1462,7 +1525,8 @@ impl DesktopView {
                             .accessibility_label("收起会话栏")
                             .on_click(cx.listener(move |view, _, window, cx| {
                                 view.hide_rail(layout.rail_docked, window, cx);
-                            })),
+                            }))
+                            .reveal_in(&reveal),
                     ),
             )
             .child(
@@ -1470,6 +1534,7 @@ impl DesktopView {
                     .flex()
                     .flex_col()
                     .gap_3()
+                    .flex_shrink_0()
                     .px(px(layout.px(16.)))
                     .pt(px(layout.px(13.)))
                     .child(
@@ -1501,19 +1566,23 @@ impl DesktopView {
                                     )),
                             )
                             .disabled(disabled)
-                            .on_click(cx.listener(|view, _, window, cx| view.new_chat(window, cx))),
+                            .on_click(cx.listener(|view, _, window, cx| view.new_chat(window, cx)))
+                            .reveal_in(&reveal),
                     )
-                    .child(gpui_kit::Styled::h(
-                        Input::new(&self.session_find)
-                            .id("find-chat")
-                            .accessibility_id("find-chat")
-                            .aria_label("查找会话")
-                            .prefix(crate::visual::icon("search").size(px(layout.px(18.))))
-                            .with_size(Size::Medium)
-                            .pl(px(layout.px(11.2)))
-                            .gap(px(layout.px(8.8))),
-                        px(layout.px(40.)),
-                    ))
+                    .child(
+                        gpui_kit::Styled::h(
+                            Input::new(&self.session_find)
+                                .id("find-chat")
+                                .accessibility_id("find-chat")
+                                .aria_label("查找会话")
+                                .prefix(crate::visual::icon("search").size(px(layout.px(18.))))
+                                .with_size(Size::Medium)
+                                .pl(px(layout.px(11.2)))
+                                .gap(px(layout.px(8.8))),
+                            px(layout.px(40.)),
+                        )
+                        .reveal_in(&reveal),
+                    )
                     .child(
                         Label::new(if initial {
                             "暂时没有会话"
@@ -1526,22 +1595,30 @@ impl DesktopView {
                         .text_color(cx.theme().muted_foreground),
                     ),
             )
-            .when(
-                !initial && self.chats.visible(filter.as_ref()).next().is_none(),
-                |el| el.child(div().px_4().child(Label::new("没有匹配的会话"))),
-            )
+            .when(!initial && !has_matches, |el| {
+                el.child(div().px_4().child(Label::new("没有匹配的会话")))
+            })
             .child(
-                div().id("chat-list").flex_1().min_h_0().child(
-                    Sidebar::new("session-sidebar")
-                        .w_full()
-                        .child(menu.px(px(layout.px(4.))).gap(px(layout.px(2.24)))),
-                ),
+                div()
+                    .id("chat-list")
+                    .test_support()
+                    .flex_1()
+                    // One full scaled row (42px) plus the native sidebar's
+                    // vertical padding, with room for its scroll affordance.
+                    .min_h(px(layout.px(if has_matches { 72. } else { 0. })))
+                    .child(
+                        Sidebar::new("session-sidebar")
+                            .w_full()
+                            .child(menu.px(px(layout.px(4.))).gap(px(layout.px(2.24)))),
+                    )
+                    .reveal_in(&reveal),
             )
             .child(
                 div()
                     .flex()
                     .flex_col()
                     .gap_2()
+                    .flex_shrink_0()
                     .px(px(layout.px(16.)))
                     .when(
                         self.history_file.is_some() || self.workspace_path.is_some(),
@@ -1566,9 +1643,12 @@ impl DesktopView {
                                             .ghost()
                                             .label("在此工作区保存历史")
                                             .disabled(disabled)
-                                            .on_click(cx.listener(|view, _, _, cx| {
-                                                view.enable_history(cx)
-                                            })),
+                                            .on_click(
+                                                cx.listener(|view, _, _, cx| {
+                                                    view.enable_history(cx)
+                                                }),
+                                            )
+                                            .reveal_in(&reveal),
                                     )
                                 },
                             )
@@ -1578,29 +1658,40 @@ impl DesktopView {
                                 ))
                                 .child(
                                     Button::new("cancel-clear-history")
+                                        .track_focus(&self.rail_history_cancel_focus)
                                         .label("取消清除")
-                                        .on_click(cx.listener(|view, _, _, cx| {
-                                            view.confirm_clear_history = false;
-                                            cx.notify();
-                                        })),
+                                        .on_click(cx.listener(|view, _, window, cx| {
+                                            view.cancel_clear_history(window, cx);
+                                        }))
+                                        .reveal_in(&reveal),
                                 )
                             })
                             .child(
-                                Button::new("clear-local-history")
-                                    .ghost()
-                                    .label(if self.confirm_clear_history {
-                                        "确认清除历史"
-                                    } else {
-                                        "清除会话历史"
-                                    })
-                                    .disabled(
-                                        disabled
-                                            || self.workspace_path.is_none()
-                                                && self.history_file.is_none(),
-                                    )
-                                    .on_click(cx.listener(|view, _, window, cx| {
-                                        view.clear_history(window, cx)
-                                    })),
+                                Button::new(if confirming {
+                                    "confirm-clear-local-history"
+                                } else {
+                                    "clear-local-history"
+                                })
+                                .track_focus(if confirming {
+                                    &self.rail_history_confirm_focus
+                                } else {
+                                    &self.rail_history_trigger_focus
+                                })
+                                .ghost()
+                                .label(if confirming {
+                                    "确认清除历史"
+                                } else {
+                                    "清除会话历史"
+                                })
+                                .disabled(
+                                    disabled
+                                        || self.workspace_path.is_none()
+                                            && self.history_file.is_none(),
+                                )
+                                .on_click(cx.listener(move |view, _, window, cx| {
+                                    view.clear_history(confirming, window, cx)
+                                }))
+                                .reveal_in(&reveal),
                             )
                         },
                     )
@@ -1649,10 +1740,12 @@ impl DesktopView {
                                     )
                                     .on_click(cx.listener(|view, _, window, cx| {
                                         view.switch_page(true, window, cx)
-                                    })),
+                                    }))
+                                    .reveal_in(&reveal),
                             ),
                     ),
             )
+            .vertical_scrollbar(&self.rail_scroll)
     }
 
     fn send(&mut self, label: &str, command: Command, cx: &mut Context<Self>) {
@@ -2258,6 +2351,9 @@ impl DesktopView {
         if self.settings_open == settings {
             return;
         }
+        if settings {
+            self.confirm_clear_history = false;
+        }
         if !settings && self.settings_dirty(cx) {
             if self.settings_ui.leave_pending {
                 return;
@@ -2414,6 +2510,7 @@ impl DesktopView {
     }
 
     fn hide_rail(&mut self, docked: bool, window: &mut Window, cx: &mut Context<Self>) {
+        self.confirm_clear_history = false;
         self.rail_visible = false;
         if docked {
             self.rail_collapsed = true;
@@ -2495,6 +2592,15 @@ impl DesktopView {
             && !m.alt
         {
             self.chat_ui.reader_focus.focus(window, cx);
+        } else if !self.settings_open
+            && self.confirm_clear_history
+            && self.rail_focus.contains_focused(window, cx)
+            && key.key == "escape"
+            && !self.session_find.read(cx).is_composing()
+        {
+            self.cancel_clear_history(window, cx);
+            window.prevent_default();
+            cx.stop_propagation();
         } else if !self.settings_open && self.rail_visible && key.key == "escape" {
             if self.session_find.read(cx).is_composing() {
                 return;
@@ -6813,12 +6919,14 @@ impl Render for DesktopView {
             .when(!self.settings_open, |el| {
                 let tracker = self.chat_ui.answer_focus_reveal.clone();
                 let reader_tracker = self.chat_ui.reader_focus_reveal.clone();
+                let rail_tracker = self.rail_focus_reveal.clone();
                 el.on_children_prepainted(move |_, window, cx| {
                     // Each conversation tracks its own focus, including the
                     // composer, retrieval results and reader outside the targets.
                     // A later return to an answer row is thus a new focus.
                     tracker.observe(window, cx);
                     reader_tracker.observe(window, cx);
+                    rail_tracker.observe(window, cx);
                 })
             })
             .relative()
