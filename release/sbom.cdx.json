@@ -20141,6 +20141,7 @@
         "pkg:cargo/thiserror@2.0.21",
         "pkg:cargo/time@0.3.55",
         "pkg:cargo/tokio@1.54.2",
+        "pkg:cargo/url@2.5.9",
         "pkg:cargo/uuid@1.29.3"
       ],
       "ref": "pkg:cargo/lawkb-engine@0.1.0"
@@ -22727,7 +22728,7 @@
       ]
     }
   },
-  "serialNumber": "urn:uuid:b8901ffc-dda1-514a-a27d-892b9e014d3f",
+  "serialNumber": "urn:uuid:e90a3ae3-e8b0-554f-90ed-ff2f05006ab4",
   "specVersion": "1.5",
   "version": 1
 }
