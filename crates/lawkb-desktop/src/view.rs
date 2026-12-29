@@ -176,12 +176,12 @@ fn citation_reveal_delta(viewport: Bounds<Pixels>, citation: Bounds<Pixels>) -> 
     }
 }
 
-/// A new external preview opens at its actual title and destination, never at
-/// its confirmation. Do not move when both are already visible in the chat.
+/// Reveal the entire preview with minimal motion when it fits. A longer
+/// preview starts at the title so its destination is read before consent.
 fn preview_reveal_delta(
     viewport: Bounds<Pixels>,
     title: Bounds<Pixels>,
-    target: Bounds<Pixels>,
+    actions: Bounds<Pixels>,
     margin: Pixels,
 ) -> Pixels {
     if viewport.size.height <= px(0.) {
@@ -190,10 +190,10 @@ fn preview_reveal_delta(
     let margin = margin.min(viewport.size.height / 10.);
     let top = viewport.top() + margin;
     let bottom = viewport.bottom() - margin;
-    if title.top() >= top && target.bottom() <= bottom {
-        px(0.)
-    } else {
+    if title.top() < top || actions.bottom() - title.top() > bottom - top {
         top - title.top()
+    } else {
+        (bottom - actions.bottom()).min(px(0.))
     }
 }
 
@@ -5552,15 +5552,19 @@ impl Render for DesktopView {
                             if reveal_pending.get() != Some(preview_request) {
                                 return;
                             }
-                            let [title, target, ..] = children.as_slice() else {
+                            let [title, .., actions] = children.as_slice() else {
                                 return;
                             };
                             let viewport = preview_scroll.bounds();
                             if viewport.size.height <= px(0.) {
                                 return;
                             }
-                            let dy =
-                                preview_reveal_delta(viewport, *title, *target, px(layout.px(20.)));
+                            let dy = preview_reveal_delta(
+                                viewport,
+                                *title,
+                                *actions,
+                                px(layout.px(20.)),
+                            );
                             let previous = preview_scroll.offset();
                             let desired = px((previous.y + dy)
                                 .as_f32()
@@ -7352,6 +7356,25 @@ mod tests {
     }
 
     #[test]
+    fn preview_reveal_preserves_the_start_of_overflowing_cards() {
+        use gpui_kit::{Bounds, point, px, size};
+        let rect = |y, h| Bounds::new(point(px(0.), px(y)), size(px(100.), px(h)));
+        let delta = super::preview_reveal_delta;
+        let viewport = rect(100., 500.);
+        // An exact fit and a wrapped action row both keep the title in view.
+        for height in [36., 72.] {
+            assert_eq!(
+                delta(viewport, rect(200., 20.), rect(624., height), px(20.)),
+                px(-80.)
+            );
+        }
+        assert_eq!(
+            delta(viewport, rect(120., 20.), rect(624., 72.), px(20.)),
+            px(0.)
+        );
+    }
+
+    #[test]
     fn preview_reveal_targets_heading_and_destination_without_skipping_to_consent() {
         use gpui_kit::{Bounds, point, px, size};
         let rect = |y, h| Bounds::new(point(px(0.), px(y)), size(px(100.), px(h)));
@@ -7364,7 +7387,7 @@ mod tests {
         );
         assert_eq!(
             delta(viewport, rect(530., 32.), rect(574., 80.), margin),
-            px(-410.)
+            px(-74.)
         );
         assert_eq!(
             delta(viewport, rect(70., 32.), rect(114., 40.), margin),
