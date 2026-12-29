@@ -35,28 +35,53 @@ def run(binaries,out):
                     # Scroll the outer settings page only when the queried control is outside viewport.
                     for _ in range(24):
                         x=get(sel); b=x["bounds"]
-                        if inside(x,*client(hwnd)):
+                        width, height = client(hwnd)
+                        middle = b["y"] + b["height"] / 2
+                        if inside(x,width,height) and (sel=="label:设置" or 75 < middle < height-92):
                             cmd("click "+json.dumps(sel,ensure_ascii=False));return
-                        dy=-460 if b["y"]>500 else 460
-                        cmd(f"scroll 1360 740 0 {dy}");cmd("wait 150")
+                        dy=round(max(-400, min(400, height / 2 - middle)))
+                        cmd(f"scroll {round(width*.65)} {height//2} 0 {dy}");cmd("wait 150")
                     raise AssertionError((sel,get(sel)))
                 def type_value(value): cmd("type "+json.dumps(value,ensure_ascii=False))
                 def edit_raw(label,data):
-                    click("label:"+label+" 高级 JSON");cmd("key ctrl-a");type_value(data);cmd("wait 200")
+                    selector = "label:" + label + " 高级 JSON"
+                    click(selector)
+                    cmd("wait 160")
+                    editor = get(selector)
+                    assert editor["focused"], (selector, editor["bounds"])
+                    cmd("key ctrl-a");type_value(data);cmd("wait 200")
+                    assert get(selector)["value"] == data
                 def choose(s):
-                    cmd("key ctrl-f");type_value(s);cmd("wait 250")
+                    cmd("key ctrl-f");cmd("key ctrl-a");type_value(s);cmd("wait 250")
+                    summaries = [x for x in find("role:label")
+                                 if x["path"][-1].startswith("list-summary-")
+                                 and x["value"].startswith((key if s == "weak_suffixes" else codes) + " ·")]
+                    assert len(summaries) == 1, (s, summaries)
+                    index = summaries[0]["path"][-1].split("-")[-1]
+                    toggle = "id:toggle-json-" + index
+                    raw_selector = "label:" + ("法名解析 · 弱后缀" if s == "weak_suffixes"
+                                               else "词表 · 其他法域及别名") + " 高级 JSON"
+                    if not find(raw_selector):
+                        click(toggle)
+                        cmd("wait 200")
+                    get(raw_selector)
+                    return index
                 click("label:设置");cmd("wait 250")
-                choose("weak_suffixes")
+                index = choose("weak_suffixes")
                 label="法名解析 · 弱后缀"
                 edit_raw(label,json.dumps(["合成项甲","合成项乙","合成项丙"],ensure_ascii=False))
                 raw="label:"+label+" 高级 JSON"
                 check("raw JSON edits",json.loads(get(raw)["value"])==["合成项甲","合成项乙","合成项丙"],get(raw))
                 click("label:新增 "+label);type_value("合成项丁");cmd("key tab")
-                add=get("label:添加");check("keyboard reaches add",add["focused"] and inside(add,*client(hwnd)),add)
+                add=get("id:add-term-"+index);check("keyboard reaches add",add["focused"] and inside(add,*client(hwnd)),add)
                 cmd("key enter");cmd("wait 200")
                 check("ordered addition",json.loads(get(raw)["value"])==["合成项甲","合成项乙","合成项丙","合成项丁"],get(raw))
                 # Driver paths carry the indexed button identity. Disabled endpoints are asserted.
-                ups=find("label:上移");downs=find("label:下移")
+                def controls(action):
+                    return [x for x in find("role:button")
+                            if x["path"][-1].startswith(f"term-{index}-")
+                            and x["path"][-1].endswith("-" + action)]
+                ups=controls("up");downs=controls("down")
                 check("four ordered rows",len(ups)==len(downs)==4,{"up":ups,"down":downs})
                 def idof(row):
                     ident=row["path"][-1];assert ident.startswith("term-"),row;return "id:"+ident
@@ -64,9 +89,9 @@ def run(binaries,out):
                 # Move second row up, then down, then remove third row. Keyboard invoke on focused button.
                 click(idof(ups[1]));cmd("wait 200")
                 check("move up",json.loads(get(raw)["value"])==["合成项乙","合成项甲","合成项丙","合成项丁"],get(raw))
-                downs=find("label:下移");click(idof(downs[0]));cmd("wait 200")
+                downs=controls("down");click(idof(downs[0]));cmd("wait 200")
                 check("move down",json.loads(get(raw)["value"])==["合成项甲","合成项乙","合成项丙","合成项丁"],get(raw))
-                rem=find("label:删除");click(idof(rem[2]));cmd("wait 200")
+                rem=controls("remove");click(idof(rem[2]));cmd("wait 200")
                 expected=["合成项甲","合成项乙","合成项丁"]
                 check("remove selected term",json.loads(get(raw)["value"])==expected,get(raw))
                 cmd("key ctrl-s");cmd("wait 250")
