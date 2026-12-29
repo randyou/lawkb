@@ -407,6 +407,7 @@ struct ChatUi {
     search_reveal_focus: Rc<RefCell<Option<FocusHandle>>>,
     chat_viewport_height: Rc<Cell<Pixels>>,
     answer_focus_reveal: FocusRevealTracker,
+    recovery_preview_focus: FocusHandle,
     pending_preview_reveal: Rc<Cell<Option<u64>>>,
     preview_problem: Option<String>,
     overflow_preview: Rc<Cell<Option<u64>>>,
@@ -492,6 +493,7 @@ impl ChatUi {
             search_reveal_focus: Rc::new(RefCell::new(None)),
             chat_viewport_height: Rc::new(Cell::new(px(0.))),
             answer_focus_reveal: FocusRevealTracker::default(),
+            recovery_preview_focus: cx.focus_handle(),
             pending_preview_reveal: Rc::new(Cell::new(None)),
             preview_problem: None,
             overflow_preview: Rc::new(Cell::new(None)),
@@ -2576,6 +2578,37 @@ impl DesktopView {
         cx.stop_propagation();
     }
 
+    fn answer_recovery_visible(&self) -> bool {
+        show_answer_recovery(
+            self.presenter.answer_interruption,
+            self.presenter.answer_streaming,
+            self.presenter.answer_outcome.is_some(),
+            self.presenter.answer_preview.is_some(),
+            self.presenter.search.is_some(),
+        )
+    }
+
+    fn return_to_local_evidence(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.answer_recovery_visible()
+            || self.global_busy
+            || self.requests.pending_preview(self.chats.active())
+            || !self.presenter.search.as_ref().is_some_and(|search| {
+                search.evidence_status != lawkb_app::EvidenceStatus::Insufficient
+                    && !search.hits.is_empty()
+            })
+        {
+            return;
+        }
+        let Some(first) = self.chat_ui.result_focus.first().cloned() else {
+            return;
+        };
+        // Stay with the independently retrieved local result, not any tokens
+        // or claimed citations from the incomplete model draft.
+        self.reveal_first_citation(cx);
+        first.focus(window, cx);
+        cx.notify();
+    }
+
     fn reveal_first_citation(&self, cx: &mut Context<Self>) {
         self.chat_ui.search_turn_reveal.set(None);
         let Some(citation) = self.chat_ui.first_citation_bounds.get() else {
@@ -4642,6 +4675,16 @@ fn is_rendered_current_answer(
         && final_current_draft.is_some_and(|draft| !draft.is_empty() && draft == history)
 }
 
+fn show_answer_recovery(
+    interruption: Option<AnswerInterruption>,
+    streaming: bool,
+    complete: bool,
+    preview_open: bool,
+    has_search: bool,
+) -> bool {
+    interruption.is_some() && !streaming && !complete && !preview_open && has_search
+}
+
 fn is_review_list_feedback(message: &str, count: usize) -> bool {
     message == format!("已读取 {count} 条待复核笔记")
 }
@@ -5796,30 +5839,66 @@ impl Render for DesktopView {
         } else {
             "只在本机准备预览，未经逐次确认不会发送。".to_owned()
         };
-        let prepare_button = div()
-            .flex()
-            .flex_col()
-            .gap_2()
-            .child(
-                Button::new("prepare-answer")
-                    .label(if preview_pending {
-                        "正在准备本地预览…"
-                    } else {
-                        "预览模型外发内容"
-                    })
-                    .disabled(self.global_busy || preview_pending)
-                    .on_click(cx.listener(|view, _, window, cx| view.prepare_answer(window, cx))),
-            )
+        let answer_reveal = self
+            .chat_ui
+            .answer_focus_reveal
+            .scope((!self.settings_open).then(|| self.chat_ui.chat_scroll.clone()));
+        let recovering_answer = self.answer_recovery_visible();
+        let can_return_to_evidence = self.presenter.search.as_ref().is_some_and(|search| {
+            search.evidence_status != lawkb_app::EvidenceStatus::Insufficient
+                && !search.hits.is_empty()
+        }) && !self.chat_ui.result_focus.is_empty();
+        let prepare_button = Button::new("prepare-answer")
+            .label(if preview_pending {
+                "正在准备本地预览…"
+            } else if recovering_answer {
+                "重新预览"
+            } else {
+                "预览模型外发内容"
+            })
+            .disabled(self.global_busy || preview_pending)
+            .on_click(cx.listener(|view, _, window, cx| view.prepare_answer(window, cx)));
+        // Move the existing prepare action beside the terminal draft rather
+        // than introducing a second path or a second independent consent.
+        let prepare_panel = div().flex().flex_col().gap_2();
+        let mut prepare_panel = Some(
+            (if recovering_answer {
+                prepare_panel.child(
+                    div()
+                        .flex()
+                        .flex_wrap()
+                        .items_center()
+                        .gap(px(layout.px(6.)))
+                        .child(
+                            prepare_button
+                                .track_focus(&self.chat_ui.recovery_preview_focus)
+                                .h(px(layout.px(36.)))
+                                .reveal_in(&answer_reveal),
+                        )
+                        .child(
+                            Button::new("return-local-evidence")
+                                .ghost()
+                                .h(px(layout.px(36.)))
+                                .label("返回本地证据")
+                                .disabled(
+                                    self.global_busy || preview_pending || !can_return_to_evidence,
+                                )
+                                .on_click(cx.listener(|view, _, window, cx| {
+                                    view.return_to_local_evidence(window, cx);
+                                }))
+                                .reveal_in(&answer_reveal),
+                        ),
+                )
+            } else {
+                prepare_panel.child(prepare_button)
+            })
             .child(
                 Label::new(preview_hint)
                     .id("preview-feedback")
                     .text_sm()
                     .text_color(cx.theme().muted_foreground),
-            );
-        let answer_reveal = self
-            .chat_ui
-            .answer_focus_reveal
-            .scope((!self.settings_open).then(|| self.chat_ui.chat_scroll.clone()));
+            ),
+        );
         let preview_request = self.presenter.last_preview_request;
         let reveal_pending = self.chat_ui.pending_preview_reveal.clone();
         let overflow = self.chat_ui.overflow_preview.clone();
@@ -5993,10 +6072,15 @@ impl Render for DesktopView {
                                     Button::new("dismiss-preview")
                                         .h(px(layout.px(36.)))
                                         .label("取消预览（不发送）")
-                                        .on_click(cx.listener(|view, _, _, cx| {
+                                        .on_click(cx.listener(|view, _, window, cx| {
                                             view.ask_consent = false;
                                             view.chat_ui.pending_preview_reveal.set(None);
                                             view.presenter.answer_preview = None;
+                                            if view.answer_recovery_visible() {
+                                                view.chat_ui
+                                                    .recovery_preview_focus
+                                                    .focus(window, cx);
+                                            }
                                             cx.notify();
                                         }))
                                         .reveal_in(&answer_reveal),
@@ -6208,6 +6292,16 @@ impl Render for DesktopView {
                             .on_click(cx.listener(|view, _, _, cx| view.stop_answer(cx))),
                     )
                 })
+                // The fragment may span many screens. Keep the recovery row
+                // next to the warning, before that still-unverified text.
+                .when_some(
+                    if recovering_answer {
+                        prepare_panel.take()
+                    } else {
+                        None
+                    },
+                    |el, actions| el.child(actions),
+                )
                 .when(!self.presenter.answer_draft.is_empty(), |el| {
                     el.child(
                         crate::reader_text::label(
@@ -7228,9 +7322,13 @@ impl Render for DesktopView {
                     .id("search-results-scroll")
                     .child(results),
             )
-            .when(
-                self.presenter.search.is_some() && self.presenter.answer_preview.is_none(),
-                |el| el.child(prepare_button),
+            .when_some(
+                if self.presenter.search.is_some() && self.presenter.answer_preview.is_none() {
+                    prepare_panel
+                } else {
+                    None
+                },
+                |el, actions| el.child(actions),
             );
         let calibration = self.presenter.calibration_notice;
         let conversation = div()
@@ -7690,6 +7788,21 @@ mod composer_tests;
 mod tests {
     use super::{PathPicker, validate_picked_path};
     use std::fs;
+
+    #[test]
+    fn recovery_actions_only_belong_to_an_interrupted_search_answer() {
+        use super::{AnswerInterruption, show_answer_recovery as show};
+        for interruption in [AnswerInterruption::Failed, AnswerInterruption::Stopped] {
+            assert!(show(Some(interruption), false, false, false, true));
+            assert!(!show(Some(interruption), true, false, false, true));
+            assert!(!show(Some(interruption), false, true, false, true));
+            assert!(!show(Some(interruption), false, false, true, true));
+            assert!(!show(Some(interruption), false, false, false, false));
+        }
+        assert!(!show(None, true, false, false, true));
+        assert!(!show(None, false, true, false, true));
+        assert!(!show(None, false, false, false, true));
+    }
 
     #[test]
     fn only_the_current_review_list_success_is_dismissible_on_review_open() {
