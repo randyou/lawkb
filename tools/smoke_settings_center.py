@@ -29,6 +29,32 @@ def remove_staged_exe(path):
             time.sleep(delay)
 
 
+def check_minimum_welcome(exe, env, root):
+    profile = root / "minimum-welcome"
+    profile.mkdir()
+    (profile / "desktop.ui.json").write_text(json.dumps(dict(
+        schema_version=1, appearance="dark", zoom_percent=200,
+        high_contrast=True, reduce_motion=True, announce_summary=True,
+    )), encoding="utf-8")
+    with NativeDriver(exe, dict(env, GPUI_KIT_DRIVER_SIZE="760x520",
+                               LAWKB_DRIVER_CONFIG_DIR=str(profile)), root) as d:
+        d.command("wait 850")
+        buttons = d.command("find id:empty-library-settings")
+        editors = d.command("find label:输入法律问题")
+        require(len(buttons) == len(editors) == 1, "Missing welcome action or composer")
+        button, editor = buttons[0], editors[0]
+        width, height = d.viewport()
+        box = button["bounds"]
+        require(button["visible"] and editor["visible"]
+                and 0 <= box["x"] < box["x"] + box["width"] <= width
+                and 0 <= box["y"] < box["y"] + box["height"] <= editor["bounds"]["y"] <= height,
+                f"Workspace action obscured at {width}x{height}: {box}, {editor['bounds']}")
+        d.run("click id:empty-library-settings\nwait 400")
+        require(any(x["visible"] for x in d.command("find id:settings-search")),
+                "Workspace action did not open settings")
+    print("PASS: minimum welcome exposes workspace entry above composer at 200%")
+
+
 def smoke(binaries, root, base_size):
     exe = stage(binaries, root / "desktop", "desktop")
     prefs = root / "preferences"
@@ -124,6 +150,7 @@ def smoke(binaries, root, base_size):
     from smoke_lexicon_editor import check_lexicon_editor
     check_lexicon_editor(exe, env, root)
     from smoke_settings_focus import check_dark_transfer_focus, check_settings_focus
+    check_minimum_welcome(exe, env, root)
     check_settings_focus(exe, env, root)
     check_dark_transfer_focus(exe, env, root)
     from smoke_config_differences import check_config_differences, check_unreadable_config

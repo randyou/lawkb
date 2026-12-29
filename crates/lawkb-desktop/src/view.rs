@@ -1387,9 +1387,30 @@ impl DesktopView {
         layout: crate::visual::Layout,
         width: f32,
         height: f32,
+        action_first: bool,
         cx: &Context<Self>,
     ) -> impl IntoElement + use<> {
         let welcome = self.workspace_path.is_none();
+        let action = Button::new("empty-library-settings")
+            .when(welcome, |button| button.primary())
+            .label(if welcome {
+                "选择工作区"
+            } else {
+                "管理知识库"
+            })
+            .h(px(layout.px(36.)))
+            .px(px(layout.px(14.)))
+            .rounded(px(layout.px(7.)))
+            .on_click(cx.listener(|view, _, window, cx| view.switch_page(true, window, cx)));
+        let description = div()
+            .text_color(cx.theme().muted_foreground)
+            .text_size(px(layout.px(16.)))
+            .line_height(px(layout.px(28.)))
+            .child(if welcome {
+                "选择一个工作区，再导入需要检索的资料。成功打开后，下次启动会自动尝试重开。"
+            } else {
+                "引用以当前工作区的有效证据为准。证据不足时不会生成回答。"
+            });
         let short = height <= layout.px(528.);
         let top = if short {
             0.
@@ -1425,35 +1446,17 @@ impl DesktopView {
                         "在本地知识库中检索法律资料"
                     }),
             )
-            .child(
-                div()
-                    .mt(px(layout.px(8.)))
-                    .text_color(cx.theme().muted_foreground)
-                    .text_size(px(layout.px(16.)))
-                    .line_height(px(layout.px(28.)))
-                    .child(if welcome {
-                        "选择一个工作区，再导入需要检索的资料。成功打开后，下次启动会自动尝试重开。"
-                    } else {
-                        "引用以当前工作区的有效证据为准。证据不足时不会生成回答。"
-                    }),
-            )
-            .child(
-                div().mt(px(layout.px(24.))).child(
-                    Button::new("empty-library-settings")
-                        .when(welcome, |button| button.primary())
-                        .label(if welcome {
-                            "选择工作区"
-                        } else {
-                            "管理知识库"
-                        })
-                        .h(px(layout.px(36.)))
-                        .px(px(layout.px(14.)))
-                        .rounded(px(layout.px(7.)))
-                        .on_click(
-                            cx.listener(|view, _, window, cx| view.switch_page(true, window, cx)),
-                        ),
-                ),
-            )
+            .children(if action_first {
+                [
+                    div().mt(px(layout.px(10.))).child(action),
+                    description.mt(px(layout.px(12.))),
+                ]
+            } else {
+                [
+                    description.mt(px(layout.px(8.))),
+                    div().mt(px(layout.px(24.))).child(action),
+                ]
+            })
     }
 
     fn session_panel(
@@ -8062,13 +8065,17 @@ impl Render for DesktopView {
                 |el, actions| el.child(actions),
             );
         let calibration = self.presenter.calibration_notice;
+        // The fixed header and composer leave only about 100 logical pixels
+        // for onboarding at minimum height and 200% text scaling.
+        let action_first =
+            self.workspace_path.is_none() && f32::from(viewport.height) <= layout.px(390.);
         let conversation = div()
             .flex()
             .flex_col()
             .w_full()
             .max_w(px(col_width))
             .mx_auto()
-            .pt(px(layout.px(32.)))
+            .pt(px(layout.px(if action_first { 6. } else { 32. })))
             .pb(px(layout.px(24.)))
             .gap_3()
             .when(
@@ -8081,6 +8088,7 @@ impl Render for DesktopView {
                         layout,
                         f32::from(viewport.width),
                         f32::from(viewport.height),
+                        action_first,
                         cx,
                     ))
                 },
