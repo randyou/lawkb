@@ -6886,22 +6886,28 @@ impl Render for DesktopView {
                     .border_1()
                     .border_color(cx.theme().input)
                     .bg(cx.theme().background)
-                    // The prototype #composer:focus-within outline is painted outside the form.
-                    // GPUI positions absolute children inside the 1 px border: 1 + 2 px gap + 3 px ring.
-                    // This noninteractive paint cannot alter geometry or consume tab stops.
-                    .when(self.composer_scope.contains_focused(window, cx), |el| {
-                        el.child(
-                            div()
-                                .absolute()
-                                .top(px(-6.))
-                                .bottom(px(-6.))
-                                .left(px(-6.))
-                                .right(px(-6.))
-                                .rounded(px(layout.px(16.) + 5.))
-                                .border(px(3.))
-                                .border_color(gpui_kit::rgb(send_palette.ring)),
-                        )
-                    })
+                    // The editor retains its native caret and accessible role. A short
+                    // noninteractive marker identifies input focus without surrounding
+                    // the dock or adding a second indicator to its submit button.
+                    .when(
+                        self.chat_ui
+                            .query_input
+                            .read(cx)
+                            .focus_handle(cx)
+                            .is_focused(window),
+                        |el| {
+                            el.child(
+                                div()
+                                    .absolute()
+                                    .top(px(0.))
+                                    .left(px(layout.px(16.)))
+                                    .w(px(layout.px(28.)))
+                                    .h(px(layout.px(3.)))
+                                    .rounded(px(layout.px(1.5)))
+                                    .bg(gpui_kit::rgb(send_palette.ring)),
+                            )
+                        },
+                    )
                     .child(
                         Textarea::new(&self.chat_ui.query_input)
                             .accessibility_id("query-input")
