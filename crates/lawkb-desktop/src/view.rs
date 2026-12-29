@@ -5426,20 +5426,72 @@ impl Render for DesktopView {
                 )
             });
 
-        let mut source_rows = div().flex().flex_col().gap_1();
+        let mut source_rows = div().flex().flex_col();
         let answer_status = if let Some(outcome) = &self.presenter.answer_outcome {
             for (index, evidence) in outcome.retrieved_evidence.iter().enumerate() {
                 let block = evidence.block_id;
                 let version = evidence.version_id;
                 let focus = self.chat_ui.answer_focus.get(index).cloned();
+                let accessible_label =
+                    format!("[{}] {} · 核验原文", evidence.evidence_id, evidence.title);
+                let description = format!("{accessible_label}；版本 {version}");
                 let button = Button::new(("answer-source", index))
                     .ghost()
-                    .justify_start()
+                    .w_full()
                     .max_w_full()
-                    .label(format!(
-                        "[{}] {} · 核验原文",
-                        evidence.evidence_id, evidence.title
-                    ))
+                    .h(px(layout.px(46.266)))
+                    .pl(px(layout.px(4.8)))
+                    .pr(px(layout.px(1.92)))
+                    .accessibility_label(accessible_label)
+                    // A full-width child uses the same citation-row layout
+                    // as search results instead of Button's centered label.
+                    .child(
+                        div()
+                            .w_full()
+                            .min_w_0()
+                            .flex()
+                            .items_center()
+                            .gap(px(layout.px(12.)))
+                            .child(
+                                div()
+                                    .flex_shrink_0()
+                                    .min_w(px(layout.px(24.8)))
+                                    .h(px(layout.px(24.8)))
+                                    .px(px(layout.px(4.48)))
+                                    .mr(px(layout.px(2.88)))
+                                    .flex()
+                                    .justify_center()
+                                    .items_center()
+                                    .rounded(px(layout.px(5.76)))
+                                    .bg(cx.theme().accent)
+                                    .text_color(cx.theme().accent_foreground)
+                                    .text_size(px(layout.px(12.8)))
+                                    .font_weight(FontWeight(650.))
+                                    .child(evidence.evidence_id.clone()),
+                            )
+                            .child(
+                                div()
+                                    .flex_1()
+                                    .min_w_0()
+                                    .text_size(px(layout.px(14.8)))
+                                    .line_height(px(layout.px(22.2)))
+                                    .font_weight(FontWeight::MEDIUM)
+                                    .truncate()
+                                    .child(evidence.title.clone()),
+                            )
+                            .child(
+                                div()
+                                    .flex_shrink_0()
+                                    .text_size(px(layout.px(13.)))
+                                    .text_color(cx.theme().muted_foreground)
+                                    .child("核验原文"),
+                            )
+                            .child(
+                                crate::visual::icon("right")
+                                    .size(px(layout.px(16.)))
+                                    .text_color(cx.theme().muted_foreground),
+                            ),
+                    )
                     .when_some(focus.clone(), |btn, handle| btn.track_focus(&handle))
                     .on_click(cx.listener(move |view, _, window, cx| {
                         view.chat_ui.citation_focus = focus.clone();
@@ -5451,16 +5503,16 @@ impl Render for DesktopView {
                     div()
                         .flex()
                         .flex_col()
-                        .gap_1()
-                        .py(px(layout.px(8.)))
+                        .pb(px(layout.px(6.)))
                         .border_b_1()
                         .border_color(cx.theme().border)
-                        .child(button)
+                        .child(described_button(button, description))
                         .child(
                             Label::new(format!("版本 {}", evidence.version_id))
                                 .id(("answer-version", index))
                                 .text_color(cx.theme().muted_foreground)
-                                .text_size(px(layout.px(13.))),
+                                .text_size(px(layout.px(13.)))
+                                .whitespace_normal(),
                         ),
                 );
             }
