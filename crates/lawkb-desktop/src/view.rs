@@ -71,6 +71,7 @@ pub struct DesktopView {
     reader_opener: FocusHandle,
     _reader_boundary: Subscription,
     reset_focus: FocusHandle,
+    embedding_rebuild_focus: FocusHandle,
     import_cancel_focus: FocusHandle,
     tuning_preview: Option<TuningImportPreview>,
     rail_first: FocusHandle,
@@ -721,6 +722,7 @@ impl DesktopView {
             reader_opener: cx.focus_handle(),
             _reader_boundary: reader_boundary,
             reset_focus: cx.focus_handle(),
+            embedding_rebuild_focus: cx.focus_handle(),
             import_cancel_focus: cx.focus_handle(),
             tuning_preview: None,
             rail_first: cx.focus_handle(),
@@ -2015,6 +2017,25 @@ impl DesktopView {
         );
     }
 
+    fn open_embedding_rebuild_settings(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.settings_open
+            || self.settings_ui.category != Category::Models
+            || !self.presenter.embedding_needs_rebuild
+        {
+            return;
+        }
+        // This is navigation only. Never rebuild, alter preferences, or
+        // dispatch a worker command on behalf of the user. Start the Index
+        // page at its top and leave focus on its safe navigation/search area.
+        self.settings_scroll[Category::Index as usize] = ScrollHandle::new();
+        self.choose_category(Category::Index, window, cx);
+        self.settings_ui
+            .search
+            .read(cx)
+            .focus_handle(cx)
+            .focus(window, cx);
+    }
+
     fn import_document(&mut self, cx: &mut Context<Self>) {
         let path = PathBuf::from(self.import_input.read(cx).value().to_string());
         if path.as_os_str().is_empty() {
@@ -2701,6 +2722,18 @@ impl DesktopView {
                 return;
             }
             self.hide_rail(false, window, cx);
+        } else if self.settings_open
+            && self.settings_ui.category == Category::Models
+            && self.presenter.embedding_needs_rebuild
+            && self.embedding_rebuild_focus.is_focused(window)
+            && key.key == "enter"
+            && !m.control
+            && !m.platform
+            && !m.alt
+            && !m.shift
+        {
+            self.open_embedding_rebuild_settings(window, cx);
+            window.prevent_default();
         } else if self.settings_open && (m.control || m.platform) && key.key == "s" {
             self.save_settings(window, cx);
         } else if self.settings_open && (m.control || m.platform) && key.key == "f" {
@@ -6989,16 +7022,14 @@ impl Render for DesktopView {
             (None, Some(identity)) => format!("当前嵌入模型：{identity}"),
             (_, None) => "打开工作区以加载嵌入模型。".to_owned(),
         };
-        let embedding_summary = if self.presenter.embedding_needs_rebuild {
-            format!("{embedding_summary} · 使用此模型检索前须重建索引。")
-        } else {
-            embedding_summary
-        };
-        let embedding_color = if self.presenter.embedding_needs_rebuild {
-            cx.theme().warning
-        } else {
-            cx.theme().muted_foreground
-        };
+        // Keep complete identity and active package path available even when
+        // a pending rebuild needs its own concise, prominent explanation.
+        let needs_embedding_rebuild = self.presenter.embedding_needs_rebuild;
+        let embedding_model_name = self
+            .presenter
+            .embedding_identity
+            .as_deref()
+            .map(|identity| identity.split_once('@').map_or(identity, |(name, _)| name));
 
         let page_id = if self.settings_open {
             if layout.settings_scroll_page {
@@ -7404,6 +7435,14 @@ impl Render for DesktopView {
             let models = div().flex().flex_col().gap_3()
                 .pt(px(layout.px(if compact { 0. } else { 32. })))
                 .child(caption("本地嵌入模型"))
+                .when(needs_embedding_rebuild, |el| {
+                    el.when_some(embedding_model_name, |el, name| {
+                        el.child(Label::new(format!("当前模型：{name}"))
+                            .id("embedding-rebuild-model-name")
+                            .text_size(px(layout.px(13.12)))
+                            .text_color(cx.theme().muted_foreground))
+                    })
+                })
             .child(
                 div()
                     .flex()
@@ -7439,10 +7478,64 @@ impl Render for DesktopView {
                                     })).reveal_in(&reveal),
                             ),
                     )
-                    .child(Label::new(embedding_summary).text_color(embedding_color)),
+                    .when(!needs_embedding_rebuild, |el| {
+                        el.child(Label::new(embedding_summary.clone())
+                            .id("embedding-active-details")
+                            .text_color(cx.theme().muted_foreground))
+                    }),
             )
 
-                .child(div().flex().pb(px(layout.px(15.))).child(Button::new("apply-local-model").label("应用本地模型到当前工作区").disabled(self.workspace_path.is_none()).on_click(cx.listener(|view,_,_,cx|view.apply_local_model(cx))).reveal_in(&reveal)))
+                .child(div().flex().pb(px(layout.px(if needs_embedding_rebuild { 0. } else { 15. }))).child(Button::new("apply-local-model").label("应用本地模型到当前工作区").disabled(self.workspace_path.is_none()).on_click(cx.listener(|view,_,_,cx|view.apply_local_model(cx))).reveal_in(&reveal)))
+                .when(needs_embedding_rebuild, |el| {
+                    let contrast = self.settings_ui.ui.high_contrast;
+                    let colors = crate::visual::palette(cx.theme().mode.is_dark(), contrast);
+                    let tone: gpui_kit::Hsla = gpui_kit::rgb(colors.accent).into();
+                    el.child(
+                        div()
+                            .id("embedding-rebuild-card")
+                            .test_support()
+                            .flex()
+                            .items_start()
+                            .w_full()
+                            .min_w_0()
+                            .gap(px(layout.px(11.)))
+                            .rounded(px(layout.px(10.)))
+                            .p(px(layout.px(18.)))
+                            .bg(gpui_kit::rgb(colors.cover))
+                            .when(contrast, |el| el.border_2().border_color(tone))
+                            .child(div().flex_shrink_0().mt(px(layout.px(2.)))
+                                .child(crate::visual::icon("info").size(px(layout.px(17.)))
+                                    .text_color(tone)))
+                            .child(div().flex_1().min_w_0().flex().flex_col()
+                                .gap(px(layout.px(7.)))
+                                .child(Label::new("需要重建索引")
+                                    .id("embedding-rebuild-heading")
+                                    .text_size(px(layout.px(14.)))
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .text_color(tone))
+                                .child(Label::new("重建完成前无法用新模型做语义检索，仍可使用词法检索。")
+                                    .id("embedding-rebuild-detail")
+                                    .text_size(px(layout.px(14.)))
+                                    .text_color(tone))),
+                    )
+                    .child(div().flex().child(
+                        Button::new("embedding-rebuild-navigation")
+                            .track_focus(&self.embedding_rebuild_focus)
+                            .label("前往索引与备份")
+                            .h(px(layout.px(36.)))
+                            .on_click(cx.listener(|view, _, window, cx| {
+                                view.open_embedding_rebuild_settings(window, cx);
+                            }))
+                            .reveal_in(&reveal),
+                    ))
+                    // Retain the precise identity and applied path separately
+                    // below the recovery action, rather than bury the warning
+                    // at the end of several lines of technical coordinates.
+                    .child(Label::new(embedding_summary.clone())
+                        .id("embedding-active-details")
+                        .text_color(cx.theme().muted_foreground))
+                    .child(div().h(px(layout.px(3.))))
+                })
                 .child(ask_panel);
             let index = div()
                 .flex()
