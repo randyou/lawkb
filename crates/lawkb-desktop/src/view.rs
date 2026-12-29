@@ -586,6 +586,12 @@ impl DesktopView {
             };
             if target.session == self.chats.active() {
                 self.presenter.apply(event);
+                // Reveal the destination and exact scope first, never skip to consent.
+                if target.kind == RequestKind::Preview && self.presenter.answer_preview.is_some() {
+                    self.chat_ui
+                        .chat_scroll
+                        .set_offset(gpui_kit::point(px(0.), px(0.)));
+                }
                 self.chat_ui.answer_focus.resize_with(
                     self.presenter
                         .answer_outcome
@@ -4306,7 +4312,10 @@ impl Render for DesktopView {
                     let row = Button::new(("show-block", index))
                         .track_focus(&citation)
                         .accessibility_label(format!("原文 {}", index + 1))
+                        // Keep the full description for assistive technology without
+                        // opening a large tooltip while the pointer crosses the list.
                         .tooltip(description)
+                        .tooltip_show_delay(std::time::Duration::from_millis(950))
                         .ghost()
                         .w_full()
                         .h(px(45. * scale))
@@ -5132,17 +5141,12 @@ impl Render for DesktopView {
             .child(div().mt(px(layout.px(if compact {8.} else {20.}))).p(px(layout.px(16.))).rounded(px(layout.px(10.)))
                 .bg(cx.theme().accent).text_color(cx.theme().accent_foreground)
                 .child(Label::new("未明确同意时禁止外发生成。授权后，问题、选中的本地证据、协议提示词和模型参数将发送至上述服务地址。API 密钥从指定环境变量读取，绝不会存入此工作区。").text_size(px(layout.px(14.)))));
-        let preview_panel = div()
-            .flex()
-            .flex_col()
-            .gap_2()
-            .child(
-                Button::new("prepare-answer")
-                    .label("预览模型外发内容")
-                    .disabled(self.global_busy)
-                    .on_click(cx.listener(|view, _, _, cx| view.prepare_answer(cx))),
-            )
-            .when_some(self.presenter.answer_preview.as_ref(), |el, preview| {
+        let prepare_button = Button::new("prepare-answer")
+            .label("预览模型外发内容")
+            .disabled(self.global_busy)
+            .on_click(cx.listener(|view, _, _, cx| view.prepare_answer(cx)));
+        let preview_panel =
+            div().when_some(self.presenter.answer_preview.as_ref(), |el, preview| {
                 let sources = preview.evidence.iter().map(|e| {
                     format!(
                         "[{}] {}（版本 {}）\n{}",
@@ -5153,15 +5157,23 @@ impl Render for DesktopView {
                     div()
                         .flex()
                         .flex_col()
-                        .gap_2()
-                        .p_3()
-                        .rounded_md()
+                        .gap(px(layout.px(12.)))
+                        .mt(px(layout.px(16.)))
+                        .p(px(layout.px(18.88)))
+                        .rounded(px(layout.px(13.6)))
                         .border_1()
-                        .border_color(cx.theme().border)
+                        .border_color(cx.theme().input)
                         .child(
-                            Label::new("本次外发预览（仅有效证据）")
-                                .id("answer-preview-heading")
-                                .font_weight(FontWeight::SEMIBOLD),
+                            div()
+                                .flex()
+                                .items_center()
+                                .gap(px(layout.px(9.6)))
+                                .child(crate::visual::icon("shield").size(px(layout.px(19.))))
+                                .child(
+                                    Label::new("本次外发预览（仅有效证据）")
+                                        .id("answer-preview-heading")
+                                        .font_weight(FontWeight::SEMIBOLD),
+                                ),
                         )
                         .child(
                             Label::new(format!(
@@ -5171,7 +5183,10 @@ impl Render for DesktopView {
                                 preview.scope.as_of,
                                 preview.evidence.len()
                             ))
-                            .id("answer-preview-target"),
+                            .id("answer-preview-target")
+                            .whitespace_normal()
+                            .text_color(cx.theme().muted_foreground)
+                            .text_size(px(layout.px(13.12))),
                         )
                         .child(
                             Label::new(format!("问题及选中历史：\n{}", preview.scope.query))
@@ -5182,9 +5197,18 @@ impl Render for DesktopView {
                             "还将发送生成协议提示和模型参数；凭据仅由配置的环境变量读取。",
                         ))
                         .children(sources.enumerate().map(|(idx, source)| {
-                            Label::new(source)
-                                .id(format!("answer-preview-evidence-{}", idx + 1))
-                                .whitespace_normal()
+                            div()
+                                .border_l(px(layout.px(3.)))
+                                .border_color(cx.theme().accent_foreground)
+                                .bg(cx.theme().sidebar)
+                                .px(px(layout.px(12.8)))
+                                .py(px(layout.px(7.2)))
+                                .child(
+                                    Label::new(source)
+                                        .id(format!("answer-preview-evidence-{}", idx + 1))
+                                        .text_size(px(layout.px(13.76)))
+                                        .whitespace_normal(),
+                                )
                         }))
                         .child(
                             Checkbox::new("ask-consent")
@@ -5196,20 +5220,28 @@ impl Render for DesktopView {
                                 })),
                         )
                         .child(
-                            Button::new("ask")
-                                .primary()
-                                .label("确认并生成草稿")
-                                .disabled(!self.ask_consent)
-                                .on_click(cx.listener(|view, _, _, cx| view.ask(cx))),
-                        )
-                        .child(
-                            Button::new("dismiss-preview")
-                                .label("取消预览（不发送）")
-                                .on_click(cx.listener(|view, _, _, cx| {
-                                    view.ask_consent = false;
-                                    view.presenter.answer_preview = None;
-                                    cx.notify();
-                                })),
+                            div()
+                                .flex()
+                                .flex_wrap()
+                                .items_center()
+                                .justify_between()
+                                .gap_2()
+                                .child(
+                                    Button::new("dismiss-preview")
+                                        .label("取消预览（不发送）")
+                                        .on_click(cx.listener(|view, _, _, cx| {
+                                            view.ask_consent = false;
+                                            view.presenter.answer_preview = None;
+                                            cx.notify();
+                                        })),
+                                )
+                                .child(
+                                    Button::new("ask")
+                                        .primary()
+                                        .label("确认并生成草稿")
+                                        .disabled(!self.ask_consent)
+                                        .on_click(cx.listener(|view, _, _, cx| view.ask(cx))),
+                                ),
                         ),
                 )
             });
@@ -5221,6 +5253,9 @@ impl Render for DesktopView {
                 let version = evidence.version_id;
                 let focus = self.chat_ui.answer_focus.get(index).cloned();
                 let button = Button::new(("answer-source", index))
+                    .ghost()
+                    .justify_start()
+                    .max_w_full()
                     .label(format!(
                         "[{}] {} · 核验原文",
                         evidence.evidence_id, evidence.title
@@ -5232,9 +5267,21 @@ impl Render for DesktopView {
                         view.show_block(block, version, cx);
                         view.chat_ui.reader_focus.focus(window, cx);
                     }));
-                source_rows = source_rows.child(button).child(
-                    Label::new(format!("版本 {}", evidence.version_id))
-                        .id(("answer-version", index)),
+                source_rows = source_rows.child(
+                    div()
+                        .flex()
+                        .flex_col()
+                        .gap_1()
+                        .py(px(layout.px(8.)))
+                        .border_b_1()
+                        .border_color(cx.theme().border)
+                        .child(button)
+                        .child(
+                            Label::new(format!("版本 {}", evidence.version_id))
+                                .id(("answer-version", index))
+                                .text_color(cx.theme().muted_foreground)
+                                .text_size(px(layout.px(13.))),
+                        ),
                 );
             }
             if outcome.invalid_citations.is_empty() {
@@ -5264,22 +5311,58 @@ impl Render for DesktopView {
             || self.presenter.answer_streaming
             || self.presenter.answer_interruption.is_some()
         {
+            let warning = self.presenter.answer_interruption.is_some()
+                || self
+                    .presenter
+                    .answer_outcome
+                    .as_ref()
+                    .is_some_and(|o| !o.invalid_citations.is_empty());
+            let tone = if warning {
+                cx.theme().danger
+            } else {
+                cx.theme().accent_foreground
+            };
             div()
                 .flex()
                 .flex_col()
-                .gap_2()
-                .p_3()
-                .rounded_md()
-                .bg(cx.theme().muted)
+                .gap(px(layout.px(16.)))
                 .child(
-                    Label::new(answer_heading)
-                        .id("answer-heading")
-                        .font_weight(FontWeight::SEMIBOLD),
-                )
-                .child(
-                    Label::new(answer_status)
-                        .id("answer-status")
-                        .whitespace_normal(),
+                    div()
+                        .flex()
+                        .items_start()
+                        .gap(px(layout.px(10.4)))
+                        .rounded(px(layout.px(10.4)))
+                        .px(px(layout.px(18.)))
+                        .py(px(layout.px(16.)))
+                        .bg(cx.theme().accent)
+                        .when(warning, |el| {
+                            el.bg(cx.theme().background).border_1().border_color(tone)
+                        })
+                        .child(
+                            crate::visual::icon("info")
+                                .size(px(layout.px(19.)))
+                                .text_color(tone),
+                        )
+                        .child(
+                            div()
+                                .flex()
+                                .flex_col()
+                                .flex_1()
+                                .min_w_0()
+                                .gap_1()
+                                .child(
+                                    Label::new(answer_heading)
+                                        .id("answer-heading")
+                                        .text_color(tone)
+                                        .font_weight(FontWeight::SEMIBOLD),
+                                )
+                                .child(
+                                    Label::new(answer_status)
+                                        .id("answer-status")
+                                        .text_size(px(layout.px(14.4)))
+                                        .whitespace_normal(),
+                                ),
+                        ),
                 )
                 .when(self.presenter.answer_streaming, |el| {
                     el.child(
@@ -5292,6 +5375,8 @@ impl Render for DesktopView {
                     el.child(
                         Label::new(self.presenter.answer_draft.clone())
                             .id("answer-draft-text")
+                            .text_size(px(layout.px(16.)))
+                            .line_height(px(layout.px(28.)))
                             .whitespace_normal(),
                     )
                 })
@@ -6166,6 +6251,9 @@ impl Render for DesktopView {
                         .child(crate::presenter::localized_error(error)),
                 )
             })
+            .when(self.presenter.answer_preview.is_some(), |el| {
+                el.child(preview_panel)
+            })
             .child(self.history_context_panel(layout, col_width, cx))
             .child(answer_panel)
             .child(
@@ -6176,9 +6264,10 @@ impl Render for DesktopView {
                     .id("search-results-scroll")
                     .child(results),
             )
-            .when(self.presenter.search.is_some(), |el| {
-                el.child(preview_panel)
-            });
+            .when(
+                self.presenter.search.is_some() && self.presenter.answer_preview.is_none(),
+                |el| el.child(prepare_button),
+            );
         let send_enabled = can_submit_query(
             self.chat_ui.query_input.read(cx).text().slice(..).chars(),
             self.global_busy || self.same_query_pending(cx),

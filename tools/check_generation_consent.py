@@ -28,9 +28,21 @@ def verify_screenshots(folder, node):
                 verify_screenshots(folder, value)
 
 
-def check(folder):
+def check_initial_layout(checks):
+    """The short single-source fixture must fit above the dock at 1440 x 920."""
+    for name in ("answer-preview-target", "answer-preview-query", "answer-preview-evidence-1",
+                 "ask-consent", "ask", "dismiss-preview"):
+        b = checks.get("initial_" + name)
+        if not b or not (0 <= b["x"] < b["x"] + b["width"] <= 1440
+                         and 64 <= b["y"] < b["y"] + b["height"] <= 750):
+            raise ValueError(f"Missing or clipped preview control: {name}")
+
+
+def check(folder, *, require_layout=False):
     r = json.loads((folder / "receipt.json").read_text("utf8"))
     c, req = r["checks"], r["requests"]
+    if require_layout or "initial_ask-consent" in c:
+        check_initial_layout(c)
     endpoint = urlsplit(r["endpoint"])
     if endpoint.scheme != "http" or endpoint.hostname != "127.0.0.1" or endpoint.path != "/v1":
         raise ValueError("QA requires the synthetic loopback endpoint")
@@ -95,5 +107,6 @@ def check(folder):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("capture", type=Path)
+    parser.add_argument("--require-layout", action="store_true")
     args = parser.parse_args()
-    print(json.dumps(check(args.capture.resolve()), ensure_ascii=False, indent=2))
+    print(json.dumps(check(args.capture.resolve(), require_layout=args.require_layout), ensure_ascii=False, indent=2))
