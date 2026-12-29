@@ -197,6 +197,7 @@ struct ChatUi {
     // Last painted bounds in this chat, including the current scroll offset.
     first_citation_bounds: Rc<Cell<Option<Bounds<Pixels>>>>,
     chat_scroll: ScrollHandle,
+    answer_focus_reveal: FocusRevealTracker,
     result_limit: Option<usize>,
     _query_changes: Rc<Subscription>,
     query_input: Entity<TextareaState>,
@@ -274,6 +275,7 @@ impl ChatUi {
             result_focus: Vec::new(),
             first_citation_bounds: Rc::new(Cell::new(None)),
             chat_scroll: ScrollHandle::new(),
+            answer_focus_reveal: FocusRevealTracker::default(),
             reader_scroll: ScrollHandle::new(),
             retrieval_details: false,
             reader_transition: ReaderTransition::default(),
@@ -1907,6 +1909,7 @@ impl DesktopView {
         self.settings_ui.confirm_reset = false;
         self.settings_open = settings;
         self.settings_focus_reveal.clear();
+        self.chat_ui.answer_focus_reveal.clear();
         self.settings_was_dirty = false;
         self.chat_toast_timer = None;
         self.chat_toast = None;
@@ -5426,6 +5429,10 @@ impl Render for DesktopView {
                 )
             });
 
+        let answer_reveal = self
+            .chat_ui
+            .answer_focus_reveal
+            .scope((!self.settings_open).then(|| self.chat_ui.chat_scroll.clone()));
         let mut source_rows = div().flex().flex_col();
         let answer_status = if let Some(outcome) = &self.presenter.answer_outcome {
             for (index, evidence) in outcome.retrieved_evidence.iter().enumerate() {
@@ -5506,7 +5513,7 @@ impl Render for DesktopView {
                         .pb(px(layout.px(6.)))
                         .border_b_1()
                         .border_color(cx.theme().border)
-                        .child(described_button(button, description))
+                        .child(described_button(button, description).reveal_in(&answer_reveal))
                         .child(
                             Label::new(format!("版本 {}", evidence.version_id))
                                 .id(("answer-version", index))
@@ -5774,6 +5781,15 @@ impl Render for DesktopView {
                 el.on_children_prepainted(move |_, window, cx| {
                     // Observe also the fixed navigation and footer so returning
                     // from them to the same scroll target is new focus.
+                    tracker.observe(window, cx);
+                })
+            })
+            .when(!self.settings_open, |el| {
+                let tracker = self.chat_ui.answer_focus_reveal.clone();
+                el.on_children_prepainted(move |_, window, cx| {
+                    // Each conversation tracks its own focus, including the
+                    // composer, retrieval results and reader outside the targets.
+                    // A later return to an answer row is thus a new focus.
                     tracker.observe(window, cx);
                 })
             })
