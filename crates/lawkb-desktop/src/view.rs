@@ -3263,7 +3263,11 @@ impl DesktopView {
                     let count = maybe_array.as_ref().map_or(0, Vec::len);
                     let defaults = row.field.preset.as_array().map_or(0, Vec::len);
                     let add_id = format!("term-add-{index}");
-                    card = card.child(
+                    // The lexicon design uses an 8 px vertical rhythm, not
+                    // the scalar-field card's gap. Keep zoom and wrapping dynamic.
+                    card = card
+                        .when(category == Category::Lexicons, |el| el.gap(px(layout.px(8.))))
+                        .child(
                         Label::new(format!("{path} · 当前 {count} 项 · 预设 {defaults} 项。修改仅在保存并通过完整校验后生效。"))
                             .id(format!("list-summary-{index}"))
                             .text_color(cx.theme().muted_foreground)
