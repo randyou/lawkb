@@ -1442,6 +1442,8 @@ impl DesktopView {
                     .font_weight(FontWeight::BOLD)
                     .child(if welcome {
                         "打开本地知识库"
+                    } else if action_first {
+                        "管理本地知识库"
                     } else {
                         "在本地知识库中检索法律资料"
                     }),
@@ -8070,7 +8072,7 @@ impl Render for DesktopView {
         // The fixed header and composer leave only about 100 logical pixels
         // for onboarding at minimum height and 200% text scaling.
         let action_first =
-            self.workspace_path.is_none() && f32::from(viewport.height) <= layout.px(390.);
+            !self.workspace_has_index && f32::from(viewport.height) <= layout.px(390.);
         let conversation = div()
             .flex()
             .flex_col()

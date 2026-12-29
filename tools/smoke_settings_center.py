@@ -64,6 +64,29 @@ def check_minimum_welcome(exe, env, root):
                     f"Workspace group clipped on entry: {target} {bounds}")
             if target == "workspace-input":
                 require(node["focused"], "Workspace path lost initial focus")
+        workspace = root / "合成 工作区"
+        workspace.mkdir()
+        d.command(f"type {workspace}")
+        d.run("wait 200\nclick id:open")
+        saved = profile / "desktop.preferences.json"
+        deadline = time.monotonic() + 15
+        while not saved.exists() and time.monotonic() < deadline:
+            time.sleep(0.2)
+        require(saved.exists() and Path(json.loads(saved.read_bytes())["workspace"]).samefile(workspace)
+                and (workspace / "library.sqlite3").is_file(), "Workspace was not created and saved")
+        d.run("wait 300\nkey escape\nwait 350")
+        management = d.command("find id:empty-library-settings")
+        require(len(management) == 1 and management[0]["label"] == "管理知识库"
+                and management[0]["visible"], f"Missing empty library action: {management}")
+        action = management[0]["bounds"]
+        query = d.command("find label:输入法律问题")[0]
+        require(query["focused"] and 0 <= action["y"] < action["y"] + action["height"]
+                <= query["bounds"]["y"], "Empty library action obscured or Esc lost composer focus")
+        d.command("type X")
+        require(field_value(d.command("find label:输入法律问题")) == "X", "Composer did not receive input")
+        d.run("click id:empty-library-settings\nwait 400")
+        require(field_value(d.command("find id:workspace-input")) == str(workspace),
+                "Manage library did not return to the current workspace")
     print("PASS: minimum welcome exposes workspace entry above composer at 200%")
 
 
