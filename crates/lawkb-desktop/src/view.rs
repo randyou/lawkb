@@ -5630,9 +5630,6 @@ impl Render for DesktopView {
                                 .id("answer-preview-query")
                                 .whitespace_normal(),
                         )
-                        .child(Label::new(
-                            "还将发送生成协议提示和模型参数；凭据仅由配置的环境变量读取。",
-                        ))
                         .children(sources.enumerate().map(|(idx, source)| {
                             div()
                                 .border_l(px(layout.px(3.)))
@@ -5648,7 +5645,17 @@ impl Render for DesktopView {
                                 )
                         }))
                         .child(
+                            Label::new(
+                                "还将发送生成协议提示和模型参数；凭据仅由配置的环境变量读取。",
+                            )
+                            .id("answer-preview-protocol")
+                            .whitespace_normal()
+                            .text_color(cx.theme().muted_foreground)
+                            .text_size(px(layout.px(13.12))),
+                        )
+                        .child(
                             Checkbox::new("ask-consent")
+                                .with_size(Size::Large)
                                 .label("我同意仅发送上述本次预览内容")
                                 .checked(self.ask_consent)
                                 .on_click(cx.listener(|view, checked, _, cx| {
@@ -5666,6 +5673,7 @@ impl Render for DesktopView {
                                 .gap_2()
                                 .child(
                                     Button::new("dismiss-preview")
+                                        .h(px(layout.px(36.)))
                                         .label("取消预览（不发送）")
                                         .on_click(cx.listener(|view, _, _, cx| {
                                             view.ask_consent = false;
@@ -5677,6 +5685,7 @@ impl Render for DesktopView {
                                 )
                                 .child(
                                     Button::new("ask")
+                                        .h(px(layout.px(36.)))
                                         .primary()
                                         .label("确认并生成草稿")
                                         .disabled(!self.ask_consent)
