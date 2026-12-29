@@ -1235,6 +1235,56 @@ mod tests {
 
     #[cfg(windows)]
     #[test]
+    fn long_drive_index_rebuilds_in_place_and_survives_reopen() {
+        use std::os::windows::ffi::OsStrExt;
+        let directory = tempfile::tempdir().unwrap();
+        let mut root = directory.path().join("中文 案卷 #100%");
+        for i in 0..5 {
+            root.push(format!("{i}-{}", "a".repeat(60)));
+        }
+        assert!(root.as_os_str().encode_wide().count() > 260);
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+        let mut app = None;
+        install_workspace(&mut app, &root, None).unwrap();
+        let document = directory.path().join("sample.md");
+        fs::write(&document, "第一条 合成资料劳动合同解除经济补偿。").unwrap();
+        import_markdown(app.as_mut().unwrap(), &document, &runtime).unwrap();
+        runtime
+            .block_on(app.as_mut().unwrap().rebuild_index())
+            .unwrap();
+        drop(app.take());
+        assert!(
+            fs::read_dir(root.join("index/lancedb"))
+                .unwrap()
+                .any(|entry| {
+                    entry
+                        .unwrap()
+                        .path()
+                        .extension()
+                        .is_some_and(|ext| ext == "lance")
+                })
+        );
+        install_workspace(&mut app, &root, None).unwrap();
+        let search = runtime
+            .block_on(app.as_ref().unwrap().search_now("劳动合同解除", 5))
+            .unwrap();
+        assert_eq!(search.hits.len(), 1);
+        assert_eq!(
+            app.as_ref()
+                .unwrap()
+                .maintenance_snapshot()
+                .unwrap()
+                .index
+                .pending_items,
+            0
+        );
+    }
+
+    #[cfg(windows)]
+    #[test]
     fn desktop_workspace_remains_usable_beyond_legacy_max_path() {
         use std::os::windows::ffi::OsStrExt;
         let directory = tempfile::tempdir().unwrap();

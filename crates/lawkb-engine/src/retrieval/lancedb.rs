@@ -91,6 +91,31 @@ pub(crate) async fn drop_table_if_exists(index_root: &Path, table_name: &str) ->
     Ok(true)
 }
 
+// Lance's direct writer persists through MoveFileExW without the verbatim
+// prefix. Its local ObjectStore writer uses the same files without that path.
+// Leave UNC and short paths on their existing provider.
+#[cfg(windows)]
+fn long_drive_uri(path: &Path) -> Option<String> {
+    use std::os::windows::ffi::OsStrExt;
+    use std::path::Prefix;
+
+    // Allow room below the database for table names, index UUIDs and fragments.
+    const FILE_SUFFIX_BUDGET: usize = 144;
+    if path.as_os_str().encode_wide().count() + FILE_SUFFIX_BUDGET < 260 {
+        return None;
+    }
+    match path.components().next()? {
+        std::path::Component::Prefix(prefix)
+            if matches!(prefix.kind(), Prefix::Disk(_) | Prefix::VerbatimDisk(_)) => {}
+        _ => return None,
+    }
+    let url = url::Url::from_file_path(path).ok()?;
+    Some(format!(
+        "file-object-store://{}",
+        &url[url::Position::BeforePath..]
+    ))
+}
+
 async fn connect_index(index_root: &Path) -> Result<lancedb::Connection> {
     let db_path = index_root.join("lancedb");
     let uri = db_path.to_str().ok_or_else(|| {
@@ -99,6 +124,10 @@ async fn connect_index(index_root: &Path) -> Result<lancedb::Connection> {
             db_path.display()
         ))
     })?;
+    #[cfg(windows)]
+    if let Some(local) = long_drive_uri(&db_path) {
+        return connect(&local).execute().await.map_err(retrieval);
+    }
     connect(uri).execute().await.map_err(retrieval)
 }
 
