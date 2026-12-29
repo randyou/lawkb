@@ -52,6 +52,18 @@ def check_minimum_welcome(exe, env, root):
         d.run("click id:empty-library-settings\nwait 400")
         require(any(x["visible"] for x in d.command("find id:settings-search")),
                 "Workspace action did not open settings")
+        # InvokePattern targets a control's center before it can scroll into view.
+        # Do not tab to the action first: that would mask a clipped initial target.
+        for target in ("workspace-input", "pick-workspace", "open"):
+            nodes = d.command("find id:" + target)
+            require(len(nodes) == 1, f"Expected one {target}")
+            node = nodes[0]
+            bounds = node["bounds"]
+            require(node["visible"] and 0 <= bounds["y"] < bounds["y"] + bounds["height"] <= height
+                    and 0 <= bounds["x"] < bounds["x"] + bounds["width"] <= width,
+                    f"Workspace group clipped on entry: {target} {bounds}")
+            if target == "workspace-input":
+                require(node["focused"], "Workspace path lost initial focus")
     print("PASS: minimum welcome exposes workspace entry above composer at 200%")
 
 

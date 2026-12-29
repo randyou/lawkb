@@ -7270,8 +7270,7 @@ impl Render for DesktopView {
                                     form_input(&self.workspace_input)
                                         .id("workspace-input")
                                         .accessibility_id("workspace-input")
-                                        .aria_label("工作区目录")
-                                        .reveal_in(&reveal),
+                                        .aria_label("工作区目录"),
                                 ),
                         )
                         .child(
@@ -7298,7 +7297,10 @@ impl Render for DesktopView {
                                         )
                                         .reveal_in(&reveal),
                                 ),
-                        ),
+                        )
+                        // Bring the open action on screen before a UIA click.
+                        // Individual button targets still handle keyboard focus.
+                        .reveal_in(&reveal),
                 )
                 .when(!compact, |el| {
                     el.child(
