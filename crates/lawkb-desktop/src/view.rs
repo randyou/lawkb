@@ -157,6 +157,65 @@ impl NoteDrafts {
     }
 }
 
+/// Match the design's risk callout in historical-note states. The message
+/// and exact revision identity remain outside any inferred current evidence.
+fn note_risk_card(
+    heading_id: &'static str,
+    detail_id: &'static str,
+    heading: &'static str,
+    detail: &'static str,
+    scale: f32,
+    dark: bool,
+    high_contrast: bool,
+) -> impl IntoElement {
+    let colors = crate::visual::palette(dark, high_contrast);
+    let tone: gpui_kit::Hsla = gpui_kit::rgb(colors.error).into();
+    div()
+        .flex()
+        .items_start()
+        .w_full()
+        .min_w_0()
+        .mt(px(16. * scale))
+        .mb(px(4. * scale))
+        .gap(px(10.4 * scale))
+        .rounded(px(10.4 * scale))
+        .px(px(17.92 * scale))
+        .py(px(16. * scale))
+        .bg(gpui_kit::rgb(colors.error_surface))
+        .when(high_contrast, |el| el.border_2().border_color(tone))
+        .child(
+            div().flex_shrink_0().mt(px(3.04 * scale)).child(
+                crate::visual::icon("info")
+                    .size(px(16.96 * scale))
+                    .text_color(tone),
+            ),
+        )
+        .child(
+            div()
+                .flex()
+                .flex_col()
+                .flex_1()
+                .min_w_0()
+                .gap(px(3.52 * scale))
+                .child(
+                    Label::new(heading)
+                        .id(heading_id)
+                        .text_color(tone)
+                        .text_size(px(14.4 * scale))
+                        .line_height(px(24.48 * scale))
+                        .font_weight(FontWeight::BOLD),
+                )
+                .child(
+                    Label::new(detail)
+                        .id(detail_id)
+                        .text_color(tone)
+                        .text_size(px(14.4 * scale))
+                        .line_height(px(24.48 * scale))
+                        .whitespace_normal(),
+                ),
+        )
+}
+
 /// The conversation scrollport excludes the fixed query dock. Scroll only as
 /// far as needed to reveal the target and its focus ring. If a very short
 /// viewport cannot contain the whole row, expose its start rather than jump
@@ -5031,20 +5090,24 @@ impl Render for DesktopView {
         });
         let unavailable = matches!(self.chat_ui.review_note, Some(ReviewPage::Original(_)))
             && review_anchor.is_some_and(|(_, block)| block.is_none());
+        let review_scale = f32::from(self.settings_ui.ui.zoom_percent) / 100.;
+        let review_dark = cx.theme().mode.is_dark();
+        let review_contrast = self.settings_ui.ui.high_contrast;
         let reader = if unavailable {
             let (version, _) = review_anchor.expect("viewed only for an exact missing anchor");
             div()
                 .flex()
                 .flex_col()
                 .gap_3()
-                .child(
-                    Label::new("原修订不可用")
-                        .id("unavailable-note-source")
-                        .font_weight(FontWeight::SEMIBOLD),
-                )
-                .child(
-                    Label::new("没有找到该引用对应的原版条文。不会自动替换为其他版本。").text_sm(),
-                )
+                .child(note_risk_card(
+                    "unavailable-note-source",
+                    "unavailable-note-detail",
+                    "原修订不可用",
+                    "没有找到该引用对应的原版条文。不会自动替换为其他版本。",
+                    review_scale,
+                    review_dark,
+                    review_contrast,
+                ))
                 .child(
                     Label::new(format!("原版本 {version}"))
                         .id("unavailable-note-version")
@@ -5086,14 +5149,15 @@ impl Render for DesktopView {
                 .flex()
                 .flex_col()
                 .gap_3()
-                .child(
-                    Label::new("原版本待复核")
-                        .id("review-note-warning")
-                        .font_weight(FontWeight::SEMIBOLD),
-                )
-                .child(
-                    Label::new("请核对原条文。原笔记保留在原修订下，不是当前法律依据。").text_sm(),
-                )
+                .child(note_risk_card(
+                    "review-note-warning",
+                    "review-note-detail",
+                    "原版本待复核",
+                    "请核对原条文。原笔记保留在原修订下，不是当前法律依据。",
+                    review_scale,
+                    review_dark,
+                    review_contrast,
+                ))
                 .child(Label::new("历史笔记").font_weight(FontWeight::SEMIBOLD))
                 .child(Label::new(note.body.clone()).id("review-note-body"))
                 .child(
