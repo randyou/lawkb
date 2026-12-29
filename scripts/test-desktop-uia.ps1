@@ -177,6 +177,48 @@ Assert-LawKbPlaceholder '来源' '来源 ID（如 china-laws）'
 Assert-LawKbPlaceholder '包含标签' '包含标签（逗号分隔）'
 Assert-LawKbPlaceholder '排除标签' '排除标签（逗号分隔）'
 
+# A reported state is not enough: assistive clients call Expand/Collapse, not Invoke.
+# Observe both the state and the editor in a fresh tree before issuing the next action.
+function Wait-LawKbJsonDisclosure([bool]$Open) {
+    $buttonName = if ($Open) { '收起 JSON 编辑' } else { '查看或编辑 JSON' }
+    $state = if ($Open) { 'Expanded' } else { 'Collapsed' }
+    $deadline = [DateTime]::UtcNow.AddSeconds(10)
+    do {
+        if ($app.HasExited) { throw 'Desktop exited during UIA disclosure check' }
+        try {
+            $handle = [LawKbTestWindow]::Find($app)
+            if ($handle -ne [IntPtr]::Zero) {
+                $window = $element::FromHandle($handle)
+                if ($window -and $window.Current.ProcessId -eq $DesktopProcessId) {
+                    $pattern = $null
+                    $editor = $false
+                    foreach ($node in $window.FindAll($scope::Descendants, [System.Windows.Automation.Condition]::TrueCondition)) {
+                        $info = $node.Current
+                        if ($info.ControlType -eq $control::Edit -and $info.Name -eq '法名解析 · 弱后缀 高级 JSON') { $editor = $true }
+                        if ($info.ControlType -eq $control::Button -and $info.Name -eq $buttonName) {
+                            $candidate = $null
+                            if ($node.TryGetCurrentPattern([System.Windows.Automation.ExpandCollapsePattern]::Pattern, [ref]$candidate) -and
+                                [string]$candidate.Current.ExpandCollapseState -eq $state) { $pattern = $candidate }
+                        }
+                    }
+                    if ($pattern -and $editor -eq $Open) { return $pattern }
+                }
+            }
+        } catch [System.Windows.Automation.ElementNotAvailableException] {
+            # A redraw may invalidate an observation. Never repeat an action on this basis.
+        }
+        Start-Sleep -Milliseconds 150
+    } while ([DateTime]::UtcNow -lt $deadline)
+    throw "Native disclosure did not settle: expected $state, editor visible=$Open"
+}
+
+Set-LawKbPlaceholderDraft '搜索设置' 'weak_suffixes'
+(Wait-LawKbJsonDisclosure $false).Expand()
+(Wait-LawKbJsonDisclosure $true).Collapse()
+$null = Wait-LawKbJsonDisclosure $false
+Set-LawKbPlaceholderDraft '搜索设置' ''
+Write-Output 'PASS: native Expand and Collapse control the filtered JSON editor'
+
 Invoke-LawKbCategory '模型与生成'
 Assert-LawKbPlaceholder '本地嵌入模型包目录' '嵌入模型包目录（选填，留空用默认）'
 Assert-LawKbPlaceholder '模型服务地址' 'OpenAI 兼容地址（如 https://api.example.com/v1）'

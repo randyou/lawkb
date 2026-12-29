@@ -4430,6 +4430,15 @@ impl DesktopView {
                         );
                     }
                     if !forced {
+                        // UIA uses ExpandCollapsePattern instead of InvokePattern
+                        // once a button reports an expanded state.
+                        let action = if expanded {
+                            gpui_kit::AccessibleAction::Collapse
+                        } else {
+                            gpui_kit::AccessibleAction::Expand
+                        };
+                        let target = cx.entity().downgrade();
+                        let field = path.clone();
                         let summary = if expanded {
                             "收起 JSON 编辑"
                         } else {
@@ -4440,52 +4449,64 @@ impl DesktopView {
                                 .flex()
                                 .when(lexicon, |el| el.mt(px(layout.px(2.))))
                                 .child(
-                                    Button::new(format!("toggle-json-{index}"))
-                                        .ghost()
-                                        .aria_expanded(expanded)
-                                        // Keep the native target at least 24 px, even though
-                                        // the prototype uses a 22 px summary line.
-                                        .when(lexicon, |el| {
-                                            let ink = cx.theme().accent_foreground;
-                                            el.text()
-                                                .h(px(layout.px(24.)))
-                                                .accessibility_label(summary)
-                                                .child(
-                                                    // Align the native marker/text baseline with
-                                                    // the folio summary without moving its hit area.
-                                                    div()
-                                                        .relative()
-                                                        .top(px(layout.px(1.)))
-                                                        .flex()
-                                                        .items_center()
-                                                        .gap(px(layout.px(5.)))
-                                                        .text_color(ink)
-                                                        .child(
-                                                            crate::visual::disclosure_marker(
-                                                                expanded,
-                                                            )
+                                    AccessibleButton(
+                                        Button::new(format!("toggle-json-{index}")).ghost(),
+                                    )
+                                    .on_a11y_action(action, move |_, _, cx| {
+                                        let _ = target.update(cx, |view, cx| {
+                                            let changed = if expanded {
+                                                view.expanded_lists.remove(&field)
+                                            } else {
+                                                view.expanded_lists.insert(field.clone())
+                                            };
+                                            if changed {
+                                                cx.notify();
+                                            }
+                                        });
+                                    })
+                                    .0
+                                    .aria_expanded(expanded)
+                                    // Keep the native target at least 24 px, even though
+                                    // the prototype uses a 22 px summary line.
+                                    .when(lexicon, |el| {
+                                        let ink = cx.theme().accent_foreground;
+                                        el.text()
+                                            .h(px(layout.px(24.)))
+                                            .accessibility_label(summary)
+                                            .child(
+                                                // Align the native marker/text baseline with
+                                                // the folio summary without moving its hit area.
+                                                div()
+                                                    .relative()
+                                                    .top(px(layout.px(1.)))
+                                                    .flex()
+                                                    .items_center()
+                                                    .gap(px(layout.px(5.)))
+                                                    .text_color(ink)
+                                                    .child(
+                                                        crate::visual::disclosure_marker(expanded)
                                                             .relative()
                                                             .top(px(layout.px(1.)))
                                                             .size(px(layout.px(9.)))
                                                             .text_color(ink),
-                                                        )
-                                                        .child(
-                                                            div()
-                                                                .text_size(px(layout.px(13.76)))
-                                                                .line_height(px(layout.px(22.016)))
-                                                                .font_weight(FontWeight::NORMAL)
-                                                                .child(summary),
-                                                        ),
-                                                )
-                                        })
-                                        .when(!lexicon, |el| el.label(summary))
-                                        .on_click(cx.listener(move |view, _, _, cx| {
-                                            if !view.expanded_lists.remove(&path) {
-                                                view.expanded_lists.insert(path.clone());
-                                            }
-                                            cx.notify();
-                                        }))
-                                        .reveal_in(&reveal),
+                                                    )
+                                                    .child(
+                                                        div()
+                                                            .text_size(px(layout.px(13.76)))
+                                                            .line_height(px(layout.px(22.016)))
+                                                            .font_weight(FontWeight::NORMAL)
+                                                            .child(summary),
+                                                    ),
+                                            )
+                                    })
+                                    .when(!lexicon, |el| el.label(summary))
+                                    .on_click(cx.listener(move |view, _, _, cx| {
+                                        if !view.expanded_lists.remove(&path) {
+                                            view.expanded_lists.insert(path.clone());
+                                        }
+                                        cx.notify();
+                                    }))
+                                    .reveal_in(&reveal),
                                 ),
                         );
                     }
@@ -5117,18 +5138,20 @@ fn validate_picked_path(picker: PathPicker, path: &Path) -> Result<(), String> {
     Ok(())
 }
 
-// GPUI Kit's Button already has an ID, but exposes descriptions only
-// through tooltip(). Delegate to its existing interaction state so UIA gets
-// the same description without adding a popup, node or extra focus stop.
-fn described_button(button: Button, description: String) -> Button {
-    struct NamedButton(Button);
-    impl gpui_kit::InteractiveElement for NamedButton {
-        fn interactivity(&mut self) -> &mut gpui_kit::Interactivity {
-            self.0.interactivity()
-        }
+// Delegate stateful accessibility APIs to the existing GPUI Kit button.
+// It already owns an ID. No second UIA node, tooltip or focus stop is needed.
+struct AccessibleButton(Button);
+
+impl gpui_kit::InteractiveElement for AccessibleButton {
+    fn interactivity(&mut self) -> &mut gpui_kit::Interactivity {
+        self.0.interactivity()
     }
-    impl gpui_kit::StatefulInteractiveElement for NamedButton {}
-    NamedButton(button).aria_description(description).0
+}
+
+impl gpui_kit::StatefulInteractiveElement for AccessibleButton {}
+
+fn described_button(button: Button, description: String) -> Button {
+    AccessibleButton(button).aria_description(description).0
 }
 
 fn reader_heading<'a>(title: &'a str, text: &str) -> &'a str {
