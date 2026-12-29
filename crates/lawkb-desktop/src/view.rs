@@ -1763,6 +1763,18 @@ impl DesktopView {
         self.presenter.status = format!("Selected {}", path.display());
     }
 
+    fn dismiss_review_list_feedback(&mut self) {
+        if self.chat_toast.as_deref().is_some_and(|message| {
+            is_review_list_feedback(message, self.presenter.review_notes.len())
+        }) {
+            // The list load has already been announced. Opening a review makes
+            // that success redundant; do not paint it over the source action
+            // (or let it reappear when the drawer closes).
+            self.chat_toast = None;
+            self.chat_toast_timer = None;
+        }
+    }
+
     fn show_chat_feedback(&mut self, message: String, window: &mut Window, cx: &mut Context<Self>) {
         self.chat_toast_timer = None;
         self.chat_toast = Some(message);
@@ -4630,6 +4642,10 @@ fn is_rendered_current_answer(
         && final_current_draft.is_some_and(|draft| !draft.is_empty() && draft == history)
 }
 
+fn is_review_list_feedback(message: &str, count: usize) -> bool {
+    message == format!("已读取 {count} 条待复核笔记")
+}
+
 fn multiple_versions<T: PartialEq>(mut versions: impl Iterator<Item = T>) -> bool {
     versions
         .next()
@@ -5057,6 +5073,7 @@ impl Render for DesktopView {
                     .ghost()
                     .label(format!("复核笔记 {}", index + 1))
                     .on_click(cx.listener(move |view, _, window, cx| {
+                        view.dismiss_review_list_feedback();
                         view.chat_ui.review_note = Some(ReviewPage::Note(id));
                         // Historical note review is a standalone source, never
                         // an implicit member of either citation collection.
@@ -7673,6 +7690,20 @@ mod composer_tests;
 mod tests {
     use super::{PathPicker, validate_picked_path};
     use std::fs;
+
+    #[test]
+    fn only_the_current_review_list_success_is_dismissible_on_review_open() {
+        use super::is_review_list_feedback as matches;
+        assert!(matches("已读取 1 条待复核笔记", 1));
+        assert!(matches("已读取 42 条待复核笔记", 42));
+        assert!(!matches("已读取 1 条待复核笔记", 2));
+        assert!(!matches("正在读取待复核笔记…", 1));
+        assert!(!matches("操作失败：已读取 1 条待复核笔记", 1));
+        assert!(!matches("原修订不可用", 1));
+        assert!(!matches("已加载引用原文", 1));
+        assert!(!matches("预览失败，未发送", 1));
+        assert!(!matches("已读取 1 条待复核笔记，但原文无法加载", 1));
+    }
 
     #[test]
     fn only_the_exact_current_completed_draft_is_rendered_once() {
