@@ -3394,12 +3394,8 @@ impl DesktopView {
                                 .flex()
                                 .items_center()
                                 .max_w_full()
-                                .when(chars <= 10, |el| {
-                                    // Include the native rounded button/border widths so CJK
-                                    // labels stay on one line when the chip has room.
-                                    let (controls, char_width) =
-                                        if lexicon { (124., 14.) } else { (122., 13.5) };
-                                    el.w(px(layout.px(controls + char_width * chars.max(2) as f32)))
+                                .when(!lexicon && chars <= 10, |el| {
+                                    el.w(px(layout.px(122. + 13.5 * chars.max(2) as f32)))
                                 })
                                 .when(chars > 10, |el| el.w_full())
                                 .pl(px(layout.px(10.)))
@@ -3416,16 +3412,21 @@ impl DesktopView {
                                         .rounded(px(layout.px(5.6)))
                                 })
                                 .child(
-                                    div().flex_1().min_w_0().child(
-                                        Label::new(label.clone())
-                                            .id(format!("term-label-{index}-{n}"))
-                                            .whitespace_normal()
-                                            .text_size(px(layout.px(if lexicon {
-                                                13.44
-                                            } else {
-                                                13.
-                                            }))),
-                                    ),
+                                    // Size short lexicon chips from actual text advances.
+                                    // Full-width entries can still wrap without losing controls.
+                                    div()
+                                        .when(!lexicon || chars > 10, |el| el.flex_1())
+                                        .min_w_0()
+                                        .child(
+                                            Label::new(label.clone())
+                                                .id(format!("term-label-{index}-{n}"))
+                                                .whitespace_normal()
+                                                .text_size(px(layout.px(if lexicon {
+                                                    13.44
+                                                } else {
+                                                    13.
+                                                }))),
+                                        ),
                                 );
                             for (key, name, glyph, action, edge) in [
                                 ("up", "上移", "↑", -1, n == 0),

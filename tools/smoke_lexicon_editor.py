@@ -94,11 +94,36 @@ def check_lexicon_editor(exe, env, root, *, zoom_percent=100):
         require(element(add)["focused"] and element(add)["value"] == ""
                 and element(summary)["value"] != original, "Add did not retain input focus")
         require(not config.exists(), "Unsaved edits reached disk")
+        # Exercise a ten-character term using real text measurement rather
+        # than assuming CJK text has a fixed advance on every platform.
+        long_term = "合成测试词条甲乙丙丁"
+        hit(add)
+        cmd("type " + long_term)
+        hit(insert)
+        labels = [e for e in cmd("find role:label")
+                  if e["path"][-1].startswith(f"term-label-{idx}-")]
+        long_label = next(e for e in labels if e["value"] == long_term)
+        long_index = int(long_label["path"][-1].split("-")[-1])
+        first_bounds = element(f"id:term-label-{idx}-0")["bounds"]
+        long_bounds = long_label["bounds"]
+        if element(summary)["bounds"]["width"] >= 260 * zoom_percent / 100:
+            require(long_bounds["height"] <= first_bounds["height"] + 2
+                    and long_bounds["width"] > first_bounds["width"],
+                    "Long lexicon term wrapped despite sufficient room")
+        long_controls = [element(chip(long_index, op))["bounds"]
+                         for op in ("up", "down", "remove")]
+        require(all(b["width"] >= 24 and b["height"] >= 24 for b in long_controls)
+                and long_controls[0]["x"] >= long_bounds["x"] + long_bounds["width"] + 7
+                and all(b["x"] - (a["x"] + a["width"]) >= 7
+                        for a, b in zip(long_controls, long_controls[1:])),
+                "Long lexicon term overlapped or shrank independent controls")
+        require(not config.exists(), "Long unsaved term reached disk")
         hit(toggle)
         require(element(toggle).get("expanded") is True,
                 "Advanced JSON disclosure did not report expanded state")
         draft = json.loads(element(raw)["value"])
-        require(draft[-1] == "验收" and draft[:2] == [first, second], "Raw editor lost ordered draft")
+        require(draft[-2:] == ["验收", long_term] and draft[:2] == [first, second],
+                "Raw editor lost ordered draft")
         # GPUI buttons intentionally do not acquire focus on pointer press.
         hit(toggle)
         require(element(toggle).get("expanded") is False and not cmd("find " + raw),
