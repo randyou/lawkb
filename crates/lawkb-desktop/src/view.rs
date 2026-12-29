@@ -3421,6 +3421,11 @@ impl DesktopView {
                         );
                     }
                     if !forced {
+                        let summary = if expanded {
+                            "收起 JSON 编辑"
+                        } else {
+                            "查看或编辑 JSON"
+                        };
                         card = card.child(
                             div()
                                 .flex()
@@ -3430,12 +3435,41 @@ impl DesktopView {
                                         .ghost()
                                         // Keep the native target at least 24 px, even though
                                         // the prototype uses a 22 px summary line.
-                                        .when(lexicon, |el| el.h(px(layout.px(24.))))
-                                        .label(if expanded {
-                                            "收起 JSON 编辑"
-                                        } else {
-                                            "查看或编辑 JSON"
+                                        .when(lexicon, |el| {
+                                            let ink = cx.theme().accent_foreground;
+                                            el.text()
+                                                .h(px(layout.px(24.)))
+                                                .accessibility_label(summary)
+                                                .aria_expanded(expanded)
+                                                .child(
+                                                    // Align the native marker/text baseline with
+                                                    // the folio summary without moving its hit area.
+                                                    div()
+                                                        .relative()
+                                                        .top(px(layout.px(1.)))
+                                                        .flex()
+                                                        .items_center()
+                                                        .gap(px(layout.px(5.)))
+                                                        .text_color(ink)
+                                                        .child(
+                                                            crate::visual::disclosure_marker(
+                                                                expanded,
+                                                            )
+                                                            .relative()
+                                                            .top(px(layout.px(1.)))
+                                                            .size(px(layout.px(9.)))
+                                                            .text_color(ink),
+                                                        )
+                                                        .child(
+                                                            div()
+                                                                .text_size(px(layout.px(13.76)))
+                                                                .line_height(px(layout.px(22.016)))
+                                                                .font_weight(FontWeight::NORMAL)
+                                                                .child(summary),
+                                                        ),
+                                                )
                                         })
+                                        .when(!lexicon, |el| el.label(summary))
                                         .on_click(cx.listener(move |view, _, _, cx| {
                                             if !view.expanded_lists.remove(&path) {
                                                 view.expanded_lists.insert(path.clone());

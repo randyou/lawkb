@@ -261,6 +261,19 @@ pub fn icon(name: &str) -> gpui_kit::component::Icon {
     ).as_bytes())
 }
 
+/// Native disclosure marker matching the solid triangle in the folio summary.
+#[cfg(feature = "gpui-ui")]
+pub fn disclosure_marker(expanded: bool) -> gpui_kit::component::Icon {
+    let path = if expanded {
+        "M0 .5H9L4.5 8.5Z"
+    } else {
+        "M0 0L8 4.5L0 9Z"
+    };
+    gpui_kit::component::Icon::default().data(format!(
+        r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 9 9"><path fill="currentColor" d="{path}"/></svg>"#
+    ).as_bytes())
+}
+
 #[cfg(feature = "gpui-ui")]
 pub fn reader_illustration() -> gpui_kit::component::Icon {
     gpui_kit::component::Icon::default().data(br###"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 160" preserveAspectRatio="xMaxYMax meet" >

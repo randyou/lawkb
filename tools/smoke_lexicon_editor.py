@@ -53,6 +53,10 @@ def check_lexicon_editor(exe, env, root, *, zoom_percent=100):
         insert = f"id:add-term-{idx}"
         def chip(n, op):
             return f"id:term-{idx}-{n}-{op}"
+        closed = element(toggle)
+        require(closed["role"] == "button" and closed.get("expanded") is False
+                and closed["bounds"]["height"] >= 24 and closed["bounds"]["width"] >= 24,
+                "Advanced JSON disclosure lost its collapsed semantics or minimum target")
         require(not cmd("find " + raw), "Advanced JSON unexpectedly displaced normal controls")
         first = element(chip(0, "remove"))["label"].removeprefix("删除词条 ")
         second = element(chip(1, "remove"))["label"].removeprefix("删除词条 ")
@@ -91,10 +95,35 @@ def check_lexicon_editor(exe, env, root, *, zoom_percent=100):
                 and element(summary)["value"] != original, "Add did not retain input focus")
         require(not config.exists(), "Unsaved edits reached disk")
         hit(toggle)
+        require(element(toggle).get("expanded") is True,
+                "Advanced JSON disclosure did not report expanded state")
         draft = json.loads(element(raw)["value"])
         require(draft[-1] == "验收" and draft[:2] == [first, second], "Raw editor lost ordered draft")
+        # GPUI buttons intentionally do not acquire focus on pointer press.
         hit(toggle)
-        require(not cmd("find " + raw), "Collapse kept advanced editor in the focus tree")
+        require(element(toggle).get("expanded") is False and not cmd("find " + raw),
+                "Pointer collapse kept advanced editor in the focus tree")
+        # The next field's input follows the collapsed disclosure in tab order.
+        # Approach backward to avoid traversing three controls per dictionary term.
+        summary_rows = sorted(
+            (e for e in cmd("find role:label") if e["path"][-1].startswith("list-summary-")),
+            key=lambda e: e["bounds"]["y"],
+        )
+        current = next(i for i, e in enumerate(summary_rows) if e["path"][-1] == f"list-summary-{idx}")
+        next_idx = summary_rows[current + 1]["path"][-1].split("-")[-1]
+        hit(f"id:term-add-{next_idx}")
+        cmd("key shift-tab")
+        cmd("wait 100")
+        require(element(toggle)["focused"], "Keyboard did not reach the disclosure")
+        cmd("key enter")
+        cmd("wait 120")
+        require(element(toggle)["focused"] and element(toggle).get("expanded") is True
+                and json.loads(element(raw)["value"]) == draft,
+                "Keyboard reopening lost the draft or disclosure focus")
+        cmd("key space")
+        cmd("wait 120")
+        require(element(toggle)["focused"] and element(toggle).get("expanded") is False
+                and not cmd("find " + raw), "Keyboard collapse lost focus, state or editor removal")
         hit(chip(0, "remove"))
         cmd(f"key {mod}-s")
         cmd("wait 350")
