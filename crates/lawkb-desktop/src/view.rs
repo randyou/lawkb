@@ -176,6 +176,27 @@ fn citation_reveal_delta(viewport: Bounds<Pixels>, citation: Bounds<Pixels>) -> 
     }
 }
 
+/// A new external preview opens at its actual title and destination, never at
+/// its confirmation. Do not move when both are already visible in the chat.
+fn preview_reveal_delta(
+    viewport: Bounds<Pixels>,
+    title: Bounds<Pixels>,
+    target: Bounds<Pixels>,
+    margin: Pixels,
+) -> Pixels {
+    if viewport.size.height <= px(0.) {
+        return px(0.);
+    }
+    let margin = margin.min(viewport.size.height / 10.);
+    let top = viewport.top() + margin;
+    let bottom = viewport.bottom() - margin;
+    if title.top() >= top && target.bottom() <= bottom {
+        px(0.)
+    } else {
+        top - title.top()
+    }
+}
+
 #[derive(Clone, Copy)]
 enum ReviewPage {
     Note(lawkb_app::NoteId),
@@ -198,6 +219,7 @@ struct ChatUi {
     first_citation_bounds: Rc<Cell<Option<Bounds<Pixels>>>>,
     chat_scroll: ScrollHandle,
     answer_focus_reveal: FocusRevealTracker,
+    pending_preview_reveal: Rc<Cell<Option<u64>>>,
     result_limit: Option<usize>,
     _query_changes: Rc<Subscription>,
     query_input: Entity<TextareaState>,
@@ -276,6 +298,7 @@ impl ChatUi {
             first_citation_bounds: Rc::new(Cell::new(None)),
             chat_scroll: ScrollHandle::new(),
             answer_focus_reveal: FocusRevealTracker::default(),
+            pending_preview_reveal: Rc::new(Cell::new(None)),
             reader_scroll: ScrollHandle::new(),
             retrieval_details: false,
             reader_transition: ReaderTransition::default(),
@@ -516,6 +539,7 @@ impl DesktopView {
     }
 
     fn invalidate_preview(&mut self) {
+        self.chat_ui.pending_preview_reveal.set(None);
         self.ask_consent = false;
         self.requests.stop(self.presenter.last_preview_request);
         self.presenter.last_preview_request = 0;
@@ -591,11 +615,12 @@ impl DesktopView {
             };
             if target.session == self.chats.active() {
                 self.presenter.apply(event);
-                // Reveal the destination and exact scope first, never skip to consent.
-                if target.kind == RequestKind::Preview && self.presenter.answer_preview.is_some() {
+                // Wait for the actual preview bounds after its associated
+                // question and history, rather than resetting to the top.
+                if target.kind == RequestKind::Preview && terminal {
                     self.chat_ui
-                        .chat_scroll
-                        .set_offset(gpui_kit::point(px(0.), px(0.)));
+                        .pending_preview_reveal
+                        .set(self.presenter.answer_preview.is_some().then_some(id));
                 }
                 self.chat_ui.answer_focus.resize_with(
                     self.presenter
@@ -618,6 +643,12 @@ impl DesktopView {
                 std::mem::swap(&mut self.presenter.conversation, &mut parked.display);
                 self.presenter.apply(event);
                 std::mem::swap(&mut self.presenter.conversation, &mut parked.display);
+                if target.kind == RequestKind::Preview && terminal {
+                    parked
+                        .ui
+                        .pending_preview_reveal
+                        .set(parked.display.answer_preview.is_some().then_some(id));
+                }
                 parked.ui.answer_focus.resize_with(
                     parked
                         .display
@@ -2457,6 +2488,7 @@ impl DesktopView {
         if self.global_busy {
             return;
         }
+        self.chat_ui.pending_preview_reveal.set(None);
         self.ask_consent = false;
         self.presenter.answer_preview = None;
         let Some((scope, expected_snapshot)) = self.verified_scope(cx) else {
@@ -5328,6 +5360,15 @@ impl Render for DesktopView {
             .label("预览模型外发内容")
             .disabled(self.global_busy)
             .on_click(cx.listener(|view, _, _, cx| view.prepare_answer(cx)));
+        let answer_reveal = self
+            .chat_ui
+            .answer_focus_reveal
+            .scope((!self.settings_open).then(|| self.chat_ui.chat_scroll.clone()));
+        let preview_request = self.presenter.last_preview_request;
+        let reveal_pending = self.chat_ui.pending_preview_reveal.clone();
+        let preview_scroll = self.chat_ui.chat_scroll.clone();
+        let preview_session = self.chats.active();
+        let preview_view = cx.entity().downgrade();
         let preview_panel =
             div().when_some(self.presenter.answer_preview.as_ref(), |el, preview| {
                 let sources = preview.evidence.iter().map(|e| {
@@ -5343,6 +5384,55 @@ impl Render for DesktopView {
                         .gap(px(layout.px(12.)))
                         .mt(px(layout.px(16.)))
                         .p(px(layout.px(18.88)))
+                        .on_children_prepainted(move |children, window, _| {
+                            if reveal_pending.get() != Some(preview_request) {
+                                return;
+                            }
+                            let [title, target, ..] = children.as_slice() else {
+                                return;
+                            };
+                            let viewport = preview_scroll.bounds();
+                            if viewport.size.height <= px(0.) {
+                                return;
+                            }
+                            let dy =
+                                preview_reveal_delta(viewport, *title, *target, px(layout.px(20.)));
+                            let previous = preview_scroll.offset();
+                            let desired = px((previous.y + dy)
+                                .as_f32()
+                                .clamp(-preview_scroll.max_offset().y.as_f32(), 0.));
+                            if desired == previous.y {
+                                reveal_pending.set(None);
+                                return;
+                            }
+                            let pending = reveal_pending.clone();
+                            let scroll = preview_scroll.clone();
+                            let view = preview_view.clone();
+                            window.on_next_frame(move |window, cx| {
+                                let Some(view) = view.upgrade() else { return };
+                                let view = view.read(cx);
+                                if pending.get() != Some(preview_request)
+                                    || view.settings_open
+                                    || view.chats.active() != preview_session
+                                    || view.presenter.last_preview_request != preview_request
+                                    || view.presenter.answer_preview.is_none()
+                                {
+                                    return;
+                                }
+                                // A later manual scroll wins. On a resize, wait for
+                                // another real layout rather than using stale bounds.
+                                if scroll.offset() != previous {
+                                    pending.set(None);
+                                    return;
+                                }
+                                if scroll.bounds() != viewport {
+                                    return;
+                                }
+                                pending.set(None);
+                                scroll.set_offset(gpui_kit::point(previous.x, desired));
+                                window.refresh();
+                            });
+                        })
                         .rounded(px(layout.px(13.6)))
                         .border_1()
                         .border_color(cx.theme().input)
@@ -5400,7 +5490,8 @@ impl Render for DesktopView {
                                 .on_click(cx.listener(|view, checked, _, cx| {
                                     view.ask_consent = *checked;
                                     cx.notify();
-                                })),
+                                }))
+                                .reveal_in(&answer_reveal),
                         )
                         .child(
                             div()
@@ -5414,25 +5505,24 @@ impl Render for DesktopView {
                                         .label("取消预览（不发送）")
                                         .on_click(cx.listener(|view, _, _, cx| {
                                             view.ask_consent = false;
+                                            view.chat_ui.pending_preview_reveal.set(None);
                                             view.presenter.answer_preview = None;
                                             cx.notify();
-                                        })),
+                                        }))
+                                        .reveal_in(&answer_reveal),
                                 )
                                 .child(
                                     Button::new("ask")
                                         .primary()
                                         .label("确认并生成草稿")
                                         .disabled(!self.ask_consent)
-                                        .on_click(cx.listener(|view, _, _, cx| view.ask(cx))),
+                                        .on_click(cx.listener(|view, _, _, cx| view.ask(cx)))
+                                        .reveal_in(&answer_reveal),
                                 ),
                         ),
                 )
             });
 
-        let answer_reveal = self
-            .chat_ui
-            .answer_focus_reveal
-            .scope((!self.settings_open).then(|| self.chat_ui.chat_scroll.clone()));
         let mut source_rows = div().flex().flex_col();
         let answer_status = if let Some(outcome) = &self.presenter.answer_outcome {
             for (index, evidence) in outcome.retrieved_evidence.iter().enumerate() {
@@ -6543,10 +6633,10 @@ impl Render for DesktopView {
                         .child(crate::presenter::localized_error(error)),
                 )
             })
+            .child(self.history_context_panel(layout, col_width, cx))
             .when(self.presenter.answer_preview.is_some(), |el| {
                 el.child(preview_panel)
             })
-            .child(self.history_context_panel(layout, col_width, cx))
             .child(answer_panel)
             .child(
                 div()
@@ -7025,6 +7115,35 @@ mod tests {
         assert_eq!(
             super::citation_reveal_delta(rect(100., 60.), rect(140., 90.)),
             px(-34.)
+        );
+    }
+
+    #[test]
+    fn preview_reveal_targets_heading_and_destination_without_skipping_to_consent() {
+        use gpui_kit::{Bounds, point, px, size};
+        let rect = |y, h| Bounds::new(point(px(0.), px(y)), size(px(100.), px(h)));
+        let viewport = rect(100., 500.);
+        let margin = px(20.);
+        let delta = super::preview_reveal_delta;
+        assert_eq!(
+            delta(viewport, rect(200., 32.), rect(244., 40.), margin),
+            px(0.)
+        );
+        assert_eq!(
+            delta(viewport, rect(530., 32.), rect(574., 80.), margin),
+            px(-410.)
+        );
+        assert_eq!(
+            delta(viewport, rect(70., 32.), rect(114., 40.), margin),
+            px(50.)
+        );
+        assert_eq!(
+            delta(rect(100., 60.), rect(300., 32.), rect(344., 80.), margin),
+            px(-194.)
+        );
+        assert_eq!(
+            delta(rect(100., 0.), rect(300., 32.), rect(344., 80.), margin),
+            px(0.)
         );
     }
 
