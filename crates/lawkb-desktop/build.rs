@@ -8,9 +8,19 @@ fn main() {
     {
         println!("cargo:rerun-if-changed=lawkb.rc");
         println!("cargo:rerun-if-changed=../../assets/brand/lawkb.ico");
-        embed_resource::compile_for("lawkb.rc", ["lawkb-desktop"], embed_resource::NONE)
+        let resource = if std::env::var("CARGO_CFG_TARGET_ENV").as_deref() == Ok("gnu") {
+            println!("cargo:rerun-if-changed=lawkb-gnu.rc");
+            println!("cargo:rerun-if-changed=lawkb-gnu.manifest");
+            println!("cargo:rerun-if-changed=lawkb-gnu.ld");
+            let root = std::env::var("CARGO_MANIFEST_DIR").expect("Cargo package directory");
+            println!("cargo:rustc-link-arg-bin=lawkb-desktop=-T{root}/lawkb-gnu.ld");
+            "lawkb-gnu.rc"
+        } else {
+            "lawkb.rc"
+        };
+        embed_resource::compile_for(resource, ["lawkb-desktop"], embed_resource::NONE)
             .manifest_required()
-            .expect("embed the LawKB desktop icon");
+            .expect("embed the LawKB desktop resources");
     }
     // Windows CI hit STATUS_STACK_OVERFLOW with the default 2 MiB PE reserve.
     // Reserve 16 MiB of virtual address space; the loader commits pages on use.

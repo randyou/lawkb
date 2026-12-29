@@ -28,6 +28,14 @@ MANIFEST = b"""<assembly xmlns="urn:schemas-microsoft-com:asm.v1" manifestVersio
 
 
 class ManifestTests(unittest.TestCase):
+    def test_native_gnu_manifest_is_complete_before_packaging(self):
+        package = Path(__file__).resolve().parents[1] / "crates/lawkb-desktop"
+        data = (package / "lawkb-gnu.manifest").read_bytes()
+        self.assertEqual(inspect_manifest(data), ([], []))
+        root = ET.fromstring(data)
+        for tag in ("longPathAware", "dpiAwareness", "heapType", "requestedExecutionLevel"):
+            self.assertEqual(len(root.findall(f".//{{*}}{tag}")), 1, tag)
+
     def test_brand_icon_checks_every_payload_and_group(self):
         from check_windows_desktop_manifest import check_brand_icon
         ico = Path(__file__).resolve().parents[1] / "assets/brand/lawkb.ico"
