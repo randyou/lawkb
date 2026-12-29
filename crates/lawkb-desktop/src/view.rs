@@ -47,6 +47,7 @@ pub struct DesktopView {
     rail_focus: FocusHandle,
     rail_modal_scope: FocusHandle,
     composer_scope: FocusHandle,
+    conversation_selection_focus: FocusHandle,
     _rail_boundary: Subscription,
     reader_scope: FocusHandle,
     reader_modal_scope: FocusHandle,
@@ -614,6 +615,7 @@ impl DesktopView {
             rail_focus,
             rail_modal_scope,
             composer_scope,
+            conversation_selection_focus: cx.focus_handle(),
             _rail_boundary: rail_boundary,
             reader_scope,
             reader_modal_scope,
@@ -970,6 +972,7 @@ impl DesktopView {
         if !self.can_change_chat(cx) {
             return;
         }
+        gpui_kit::base::TextSelection::clear(window, cx);
         self.chat_ui.search_turn_reveal.set(None);
         self.chats.new_session(ParkedChat {
             ui: self.chat_ui.clone(),
@@ -995,6 +998,7 @@ impl DesktopView {
         if !self.can_change_chat(cx) || !self.chats.can_switch(id) {
             return;
         }
+        gpui_kit::base::TextSelection::clear(window, cx);
         self.chat_ui.search_turn_reveal.set(None);
         let current = ParkedChat {
             ui: self.chat_ui.clone(),
@@ -1126,7 +1130,15 @@ impl DesktopView {
                                 .text_size(px(layout.px(16.)))
                                 .line_height(px(layout.px(25.6)))
                                 .whitespace_normal()
-                                .child(question.clone()),
+                                .child(
+                                    crate::reader_text::label(
+                                        ("history-question", index),
+                                        question.clone(),
+                                        &self.conversation_selection_focus,
+                                        index as u64 * 2,
+                                    )
+                                    .line_height(px(layout.px(25.6))),
+                                ),
                         ),
                     )
                     .when_some(submitted, |el, response| {
@@ -1159,12 +1171,14 @@ impl DesktopView {
                         // history is unchanged, even if it contains identical text.
                         .when(!duplicated_by_current_answer, |el| {
                             el.child(
-                                div()
-                                    .id(("history-response", index))
-                                    .whitespace_normal()
-                                    .text_size(px(layout.px(16.)))
-                                    .line_height(px(layout.px(31.2)))
-                                    .child(response.to_owned()),
+                                crate::reader_text::label(
+                                    ("history-response", index),
+                                    response.to_owned(),
+                                    &self.conversation_selection_focus,
+                                    index as u64 * 2 + 1,
+                                )
+                                .text_size(px(layout.px(16.)))
+                                .line_height(px(layout.px(31.2))),
                             )
                         })
                     })
@@ -2086,6 +2100,7 @@ impl DesktopView {
         self.tuning_preview = None;
         self.settings_ui.confirm_reset = false;
         self.settings_open = settings;
+        gpui_kit::base::TextSelection::clear(window, cx);
         self.chat_ui.search_turn_reveal.set(None);
         self.settings_focus_reveal.clear();
         self.chat_ui.answer_focus_reveal.clear();
@@ -2412,7 +2427,16 @@ impl DesktopView {
             let next = stops
                 .iter()
                 .position(|handle| handle.is_focused(window))
-                .map_or(0, |index| (index + 1) % stops.len());
+                .map_or_else(
+                    || {
+                        usize::from(
+                            !self.settings_open
+                                && self.conversation_selection_focus.is_focused(window)
+                                && stops.len() > 1,
+                        )
+                    },
+                    |index| (index + 1) % stops.len(),
+                );
             if !self.settings_open && self.chat_ui.result_focus.first() == Some(&stops[next]) {
                 self.reveal_first_citation(cx);
             }
@@ -2465,6 +2489,7 @@ impl DesktopView {
     }
 
     fn close_reader(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        gpui_kit::base::TextSelection::clear(window, cx);
         self.chat_ui.reader_visible = false;
         self.chat_ui.review_note = None;
         let target = self
@@ -2557,6 +2582,7 @@ impl DesktopView {
             self.switch_page(true, window, cx);
             return;
         }
+        gpui_kit::base::TextSelection::clear(window, cx);
         let filters = self.current_filters(cx);
         if self.chat_ui.answer_cancel.is_some() {
             self.stop_answer(cx);
@@ -4665,24 +4691,35 @@ impl Render for DesktopView {
                 let presentation = crate::retrieval_notices::present(notice);
                 if let Some(summary) = presentation.summary {
                     results = results.child(
-                        Label::new(summary)
-                            .id(("retrieval-warning", index))
-                            .text_sm()
-                            .text_color(cx.theme().muted_foreground),
+                        crate::reader_text::label(
+                            ("retrieval-warning", index),
+                            summary,
+                            &self.conversation_selection_focus,
+                            900_000 + index as u64 * 2,
+                        )
+                        .text_sm()
+                        .text_color(cx.theme().muted_foreground),
                     );
                 }
                 if expanded {
                     results = results.child(
-                        Label::new(presentation.detail.into_owned())
-                            .id(("retrieval-notice", index))
-                            .text_sm()
-                            .text_color(cx.theme().muted_foreground),
+                        crate::reader_text::label(
+                            ("retrieval-notice", index),
+                            presentation.detail.into_owned(),
+                            &self.conversation_selection_focus,
+                            900_001 + index as u64 * 2,
+                        )
+                        .text_sm()
+                        .text_color(cx.theme().muted_foreground),
                     );
                 }
             }
             if outcome.hits.is_empty() {
-                results = results.child(Label::new(
+                results = results.child(crate::reader_text::label(
+                    "retrieval-no-hit",
                     "没有命中任何本地资料。可调整问题或导入文件后重试。",
+                    &self.conversation_selection_focus,
+                    940_000,
                 ));
             } else if outcome.evidence_status == lawkb_app::EvidenceStatus::Insufficient {
                 results = results.child(
@@ -4696,13 +4733,15 @@ impl Render for DesktopView {
                         .border_color(cx.theme().danger)
                         .bg(cx.theme().muted)
                         .child(
-                            Label::new("证据不足，无法基于当前知识库回答")
+                            crate::reader_text::label("retrieval-refusal-title", "证据不足，无法基于当前知识库回答",
+                                &self.conversation_selection_focus, 940_001)
                                 .font_weight(FontWeight::SEMIBOLD)
                                 .text_color(cx.theme().danger),
                         )
                         .child(
-                            Label::new(
+                            crate::reader_text::label("retrieval-refusal-detail",
                                 "已阻止模型生成，并隐藏不相关检索候选。请补充权威文件或调整问题后重试。",
+                                &self.conversation_selection_focus, 940_002,
                             )
                             .text_color(cx.theme().muted_foreground),
                         ),
@@ -4845,17 +4884,27 @@ impl Render for DesktopView {
                             })
                             .when(distinct && (compact || expanded), |el| {
                                 el.child(
-                                    Label::new(excerpt).id(("result-excerpt", index)).text_sm(),
+                                    crate::reader_text::label(
+                                        ("result-excerpt", index),
+                                        excerpt,
+                                        &self.conversation_selection_focus,
+                                        950_000 + index as u64 * 2,
+                                    )
+                                    .text_sm(),
                                 )
                             })
                             .when(show_versions || compact, |el| {
                                 el.child(
-                                    Label::new(if expanded {
-                                        format!("{title} · {details}")
-                                    } else {
-                                        details
-                                    })
-                                    .id(("result-source", index))
+                                    crate::reader_text::label(
+                                        ("result-source", index),
+                                        if expanded {
+                                            format!("{title} · {details}")
+                                        } else {
+                                            details
+                                        },
+                                        &self.conversation_selection_focus,
+                                        950_001 + index as u64 * 2,
+                                    )
                                     .text_sm()
                                     .text_color(cx.theme().muted_foreground),
                                 )
@@ -5126,20 +5175,34 @@ impl Render for DesktopView {
                             format!("reader-body-{}-{}", block.version_id, block.block_id),
                             block.text.clone(),
                             px(32. * scale),
+                            &self.reader_scope,
                         ))
                         .child(
-                            Label::new(format!(
-                                "版本 {} · 块 {} · 来源 {} · {}",
-                                block.version_id,
-                                block.block_id,
-                                block.source_id,
-                                authority_label(block.authority_status)
-                            ))
+                            crate::reader_text::label(
+                                "reader-provenance",
+                                format!(
+                                    "版本 {} · 块 {} · 来源 {} · {}",
+                                    block.version_id,
+                                    block.block_id,
+                                    block.source_id,
+                                    authority_label(block.authority_status)
+                                ),
+                                &self.reader_scope,
+                                1_000_001,
+                            )
                             .text_sm()
                             .text_color(cx.theme().muted_foreground),
                         )
                         .when_some(block.source_url.as_ref(), |el, url| {
-                            el.child(Label::new(url.clone()).text_sm())
+                            el.child(
+                                crate::reader_text::label(
+                                    "reader-source-url",
+                                    url.clone(),
+                                    &self.reader_scope,
+                                    1_000_002,
+                                )
+                                .text_sm(),
+                            )
                         })
                         .child(
                             div()
@@ -5954,20 +6017,28 @@ impl Render for DesktopView {
                                 .min_w_0()
                                 .gap(px(layout.px(3.52)))
                                 .child(
-                                    Label::new(answer_heading)
-                                        .id("answer-heading")
-                                        .text_color(tone)
-                                        .text_size(px(layout.px(14.4)))
-                                        .line_height(px(layout.px(24.48)))
-                                        .font_weight(FontWeight::BOLD),
+                                    crate::reader_text::label(
+                                        "answer-heading",
+                                        answer_heading,
+                                        &self.conversation_selection_focus,
+                                        800_000,
+                                    )
+                                    .text_color(tone)
+                                    .text_size(px(layout.px(14.4)))
+                                    .line_height(px(layout.px(24.48)))
+                                    .font_weight(FontWeight::BOLD),
                                 )
                                 .child(
-                                    Label::new(answer_status)
-                                        .id("answer-status")
-                                        .text_color(tone)
-                                        .text_size(px(layout.px(14.4)))
-                                        .line_height(px(layout.px(24.48)))
-                                        .whitespace_normal(),
+                                    crate::reader_text::label(
+                                        "answer-status",
+                                        answer_status,
+                                        &self.conversation_selection_focus,
+                                        800_001,
+                                    )
+                                    .text_color(tone)
+                                    .text_size(px(layout.px(14.4)))
+                                    .line_height(px(layout.px(24.48)))
+                                    .whitespace_normal(),
                                 ),
                         ),
                 )
@@ -5980,11 +6051,15 @@ impl Render for DesktopView {
                 })
                 .when(!self.presenter.answer_draft.is_empty(), |el| {
                     el.child(
-                        Label::new(self.presenter.answer_draft.clone())
-                            .id("answer-draft-text")
-                            .text_size(px(layout.px(16.)))
-                            .line_height(px(layout.px(28.)))
-                            .whitespace_normal(),
+                        crate::reader_text::label(
+                            "answer-draft-text",
+                            self.presenter.answer_draft.clone(),
+                            &self.conversation_selection_focus,
+                            800_002,
+                        )
+                        .text_size(px(layout.px(16.)))
+                        .line_height(px(layout.px(28.)))
+                        .whitespace_normal(),
                     )
                 })
                 .when(self.presenter.answer_outcome.is_some(), |el| {
@@ -7186,6 +7261,15 @@ impl Render for DesktopView {
             .child(
                 div()
                     .id("conversation-scroll")
+                    .track_focus(&self.conversation_selection_focus)
+                    .tab_stop(false)
+                    .on_action(cx.listener(
+                        |_, _: &gpui_kit::component::input::Copy, window, cx| {
+                            if !crate::reader_text::copy_selection(window, cx) {
+                                cx.propagate();
+                            }
+                        },
+                    ))
                     .on_scroll(
                         cx.listener(|view, _, _, _| view.chat_ui.search_turn_reveal.set(None)),
                     )
@@ -7217,6 +7301,13 @@ impl Render for DesktopView {
         let reader_panel = div()
             .track_focus(&self.reader_scope)
             .tab_stop(false)
+            .on_action(
+                cx.listener(|_, _: &gpui_kit::component::input::Copy, window, cx| {
+                    if !crate::reader_text::copy_selection(window, cx) {
+                        cx.propagate();
+                    }
+                }),
+            )
             .id("reader-panel")
             .flex()
             .flex_col()
