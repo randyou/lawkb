@@ -1,4 +1,4 @@
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
@@ -293,10 +293,37 @@ impl ReaderGroup {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// A short, time-based ease with a strict ownership check on the last
+/// written scroll offset. The user can take over without stealing focus.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct SearchScrollMotion {
+    started: std::time::Instant,
+    from: Pixels,
+    target: Pixels,
+    last: Pixels,
+    viewport: Bounds<Pixels>,
+}
+
+impl SearchScrollMotion {
+    fn sample(self, now: std::time::Instant) -> (Pixels, bool) {
+        let t = (now.saturating_duration_since(self.started).as_secs_f32() / 0.20).min(1.);
+        let eased = t * t * (3. - 2. * t);
+        (
+            if t >= 1. {
+                self.target
+            } else {
+                self.from + (self.target - self.from) * eased
+            },
+            t >= 1.,
+        )
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
 enum SearchTurnReveal {
     Waiting(u64, usize),
     Ready(u64, usize),
+    Moving(u64, usize, SearchScrollMotion),
 }
 
 impl SearchTurnReveal {
@@ -317,6 +344,7 @@ struct ChatUi {
     // Per-session, one-shot intent. A new query supersedes the last, while
     // navigation and manual scrolling always win over a late result.
     search_turn_reveal: Rc<Cell<Option<SearchTurnReveal>>>,
+    search_reveal_focus: Rc<RefCell<Option<FocusHandle>>>,
     chat_viewport_height: Rc<Cell<Pixels>>,
     answer_focus_reveal: FocusRevealTracker,
     pending_preview_reveal: Rc<Cell<Option<u64>>>,
@@ -400,6 +428,7 @@ impl ChatUi {
             first_citation_bounds: Rc::new(Cell::new(None)),
             chat_scroll: ScrollHandle::new(),
             search_turn_reveal: Rc::new(Cell::new(None)),
+            search_reveal_focus: Rc::new(RefCell::new(None)),
             chat_viewport_height: Rc::new(Cell::new(px(0.))),
             answer_focus_reveal: FocusRevealTracker::default(),
             pending_preview_reveal: Rc::new(Cell::new(None)),
@@ -2552,6 +2581,7 @@ impl DesktopView {
             kind: RequestKind::Search,
         });
         self.save_history();
+        self.chat_ui.search_reveal_focus.replace(window.focused(cx));
         self.chat_ui
             .search_turn_reveal
             .set(Some(SearchTurnReveal::Waiting(request_id, turn)));
@@ -6126,6 +6156,14 @@ impl Render for DesktopView {
             .size_full()
             .id(page_id)
             .capture_key_down(cx.listener(|view, event: &KeyDownEvent, window, cx| {
+                // Keyboard traversal, even when an IME owns the key, must not
+                // compete with an outstanding automatic conversation scroll.
+                if matches!(
+                    event.keystroke.key.as_str(),
+                    "tab" | "f6" | "pageup" | "pagedown"
+                ) {
+                    view.chat_ui.search_turn_reveal.set(None);
+                }
                 if !view.settings_open
                     && view.rail_visible
                     && !view.session_find.read(cx).is_composing()
@@ -6832,9 +6870,11 @@ impl Render for DesktopView {
         let last = count.saturating_sub(1);
         let viewport_height = self.chat_ui.chat_viewport_height.clone();
         let intent = self.chat_ui.search_turn_reveal.clone();
+        let focus_owner = self.chat_ui.search_reveal_focus.clone();
         let scroll = self.chat_ui.chat_scroll.clone();
         let request = self.presenter.last_search_request;
         let margin = px(layout.px(if last == 0 { 32. } else { 8. }));
+        let animate_search_scroll = !cx.reduce_motion();
         // Keep only enough trailing space for a short latest turn to reach the
         // top. Long answers retain their natural height and remain scrollable.
         let current_turn = div()
@@ -6845,7 +6885,11 @@ impl Render for DesktopView {
                 el.min_h((viewport_height.get() - margin - px(layout.px(24.))).max(px(0.)))
             })
             .on_children_prepainted(move |children, window, _| {
-                if intent.get() != Some(SearchTurnReveal::Ready(request, last)) {
+                let Some(phase) = intent.get() else { return };
+                if !matches!(phase,
+                    SearchTurnReveal::Ready(id, turn) | SearchTurnReveal::Moving(id, turn, _)
+                        if id == request && turn == last)
+                {
                     return;
                 }
                 let Some(question) = children.first() else {
@@ -6860,19 +6904,81 @@ impl Render for DesktopView {
                     .clamp(-scroll.max_offset().y, px(0.));
                 let scroll = scroll.clone();
                 let intent = intent.clone();
-                window.on_next_frame(move |window, _| {
-                    if intent.get() != Some(SearchTurnReveal::Ready(request, last)) {
+                let focus_owner = focus_owner.clone();
+                window.on_next_frame(move |window, cx| {
+                    // A newer search/navigation action or a manual wheel/pointer
+                    // scroll invalidates any already-queued frame.
+                    if intent.get() != Some(phase) {
+                        return;
+                    }
+                    if scroll.offset() != previous || *focus_owner.borrow() != window.focused(cx) {
+                        intent.set(None);
                         return;
                     }
                     if scroll.bounds() != viewport {
                         window.refresh();
                         return;
                     }
-                    intent.set(None);
-                    if scroll.offset() == previous && y != previous.y {
-                        scroll.set_offset(gpui_kit::point(previous.x, y));
-                        window.refresh();
+                    let now = std::time::Instant::now();
+                    if !animate_search_scroll
+                        || (y == previous.y && matches!(phase, SearchTurnReveal::Ready(..)))
+                    {
+                        intent.set(None);
+                        if y != previous.y {
+                            scroll.set_offset(gpui_kit::point(previous.x, y));
+                            #[cfg(feature = "driver")]
+                            crate::startup_log(format!(
+                                "search scroll {request} instant {}",
+                                y.as_f32()
+                            ));
+                            window.refresh();
+                        }
+                        return;
                     }
+                    let mut motion = match phase {
+                        SearchTurnReveal::Ready(..) => SearchScrollMotion {
+                            started: now,
+                            from: previous.y,
+                            target: y,
+                            last: previous.y,
+                            viewport,
+                        },
+                        SearchTurnReveal::Moving(_, _, motion) => {
+                            if motion.last != previous.y {
+                                intent.set(None);
+                                return;
+                            }
+                            // A reflow invalidates the old geometry; restart
+                            // from the actually displayed offset, not old bounds.
+                            if motion.viewport != viewport
+                                || (motion.target - y).as_f32().abs() > 1.
+                            {
+                                SearchScrollMotion {
+                                    started: now,
+                                    from: previous.y,
+                                    target: y,
+                                    last: previous.y,
+                                    viewport,
+                                }
+                            } else {
+                                motion
+                            }
+                        }
+                        SearchTurnReveal::Waiting(..) => return,
+                    };
+                    let (position, done) = motion.sample(now);
+                    let position = position.clamp(-scroll.max_offset().y, px(0.));
+                    motion.last = position;
+                    intent.set((!done).then_some(SearchTurnReveal::Moving(request, last, motion)));
+                    scroll.set_offset(gpui_kit::point(previous.x, position));
+                    #[cfg(feature = "driver")]
+                    crate::startup_log(format!(
+                        "search scroll {request} {} {} {}",
+                        now.saturating_duration_since(motion.started).as_millis(),
+                        position.as_f32(),
+                        done
+                    ));
+                    window.refresh();
                 });
             })
             .child(self.history_context_panel(last..count, true, layout, col_width, cx))
@@ -7082,6 +7188,12 @@ impl Render for DesktopView {
                     .id("conversation-scroll")
                     .on_scroll(
                         cx.listener(|view, _, _, _| view.chat_ui.search_turn_reveal.set(None)),
+                    )
+                    .on_mouse_down(
+                        gpui_kit::MouseButton::Left,
+                        cx.listener(|view, _, _, _| {
+                            view.chat_ui.search_turn_reveal.set(None);
+                        }),
                     )
                     .flex_1()
                     .min_h_0()
@@ -7485,6 +7597,34 @@ mod tests {
         assert_eq!(
             super::citation_reveal_delta(rect(100., 60.), rect(140., 90.)),
             px(-34.)
+        );
+    }
+
+    #[test]
+    fn search_scroll_motion_is_continuous_bounded_and_finishes_exactly() {
+        use gpui_kit::{Bounds, point, px, size};
+        use std::time::{Duration, Instant};
+        let start = Instant::now();
+        let motion = super::SearchScrollMotion {
+            started: start,
+            from: px(0.),
+            target: px(-500.),
+            last: px(0.),
+            viewport: Bounds::new(point(px(0.), px(64.)), size(px(100.), px(600.))),
+        };
+        let mut prior = px(0.);
+        for elapsed in [0, 16, 33, 50, 100, 150, 190, 200, 250] {
+            let (y, done) = motion.sample(start + Duration::from_millis(elapsed));
+            assert!(y <= prior && y >= px(-500.));
+            assert_eq!(done, elapsed >= 200);
+            if done {
+                assert_eq!(y, px(-500.));
+            }
+            prior = y;
+        }
+        assert_eq!(
+            motion.sample(start + Duration::from_millis(100)),
+            (px(-250.), false)
         );
     }
 
