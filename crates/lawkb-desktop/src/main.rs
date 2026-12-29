@@ -19,6 +19,8 @@ mod service;
 mod settings;
 #[cfg(feature = "gpui-ui")]
 mod settings_controls;
+#[cfg(feature = "gpui-ui")]
+mod settings_focus;
 #[cfg(any(feature = "gpui-ui", test))]
 mod single_instance;
 #[cfg(feature = "gpui-ui")]

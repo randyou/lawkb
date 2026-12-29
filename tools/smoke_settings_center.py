@@ -95,6 +95,8 @@ def smoke(binaries, root, base_size):
 
     from smoke_lexicon_editor import check_lexicon_editor
     check_lexicon_editor(exe, env, root)
+    from smoke_settings_focus import check_settings_focus
+    check_settings_focus(exe, env, root)
     from smoke_config_differences import check_config_differences, check_unreadable_config
     check_config_differences(exe, env, root)
     check_unreadable_config(exe, env, root)
@@ -116,6 +118,10 @@ click id:zoom-select
 click label:200%
 wait 250
 """)
+                # Zoom can legitimately reveal the focused control by scrolling
+                # the whole page. Return to visible navigation using the real
+                # search shortcut, not a click on an offscreen category.
+                driver.run(f"key {mod}-f\nwait 250")
             search_box, category = driver.run("""find id:settings-search
 find id:settings-category-select
 click id:settings-category-select

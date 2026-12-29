@@ -32,6 +32,7 @@ use crate::service::{
 };
 use crate::settings::{self, Appearance, CATEGORIES, Category};
 use crate::settings_controls::{Editor, SettingsControls};
+use crate::settings_focus::{FocusRevealScope, FocusRevealTracker, RevealTargetExt as _};
 
 /// Fully validated local import snapshot. Preview does not change the live draft.
 struct TuningImportPreview {
@@ -78,6 +79,7 @@ pub struct DesktopView {
     limit_focus: FocusHandle,
     settings_scroll: [ScrollHandle; CATEGORIES.len()],
     settings_search_scroll: ScrollHandle,
+    settings_focus_reveal: FocusRevealTracker,
     expanded_lists: std::collections::BTreeSet<String>,
     config_json_open: bool,
     settings_search_origin: Option<(Category, gpui_kit::Point<gpui_kit::Pixels>)>,
@@ -485,6 +487,7 @@ impl DesktopView {
             limit_focus: cx.focus_handle(),
             settings_scroll: std::array::from_fn(|_| ScrollHandle::new()),
             settings_search_scroll: ScrollHandle::new(),
+            settings_focus_reveal: FocusRevealTracker::default(),
             expanded_lists: Default::default(),
             config_json_open: false,
             settings_search_origin: None,
@@ -1620,6 +1623,23 @@ impl DesktopView {
             api_key_env: self.api_key_env_input.read(cx).value().trim().to_owned(),
         }
     }
+    fn settings_scroll_handle(&self, cx: &Context<Self>) -> &ScrollHandle {
+        // Input text can update before the deferred Change listener runs.
+        // Never let the shorter filtered layout clamp the category's scroll offset.
+        if self.settings_search_origin.is_some()
+            || !self.settings_ui.search.read(cx).value().trim().is_empty()
+        {
+            &self.settings_search_scroll
+        } else {
+            &self.settings_scroll[self.settings_ui.category as usize]
+        }
+    }
+
+    fn settings_reveal_scope(&self, cx: &Context<Self>, active: bool) -> FocusRevealScope {
+        self.settings_focus_reveal
+            .scope(active.then(|| self.settings_scroll_handle(cx).clone()))
+    }
+
     fn settings_dirty(&self, cx: &Context<Self>) -> bool {
         self.settings_ui.dirty(cx) || self.connection_draft(cx) != self.settings_ui.saved_model
     }
@@ -1886,6 +1906,7 @@ impl DesktopView {
         self.tuning_preview = None;
         self.settings_ui.confirm_reset = false;
         self.settings_open = settings;
+        self.settings_focus_reveal.clear();
         self.settings_was_dirty = false;
         self.chat_toast_timer = None;
         self.chat_toast = None;
@@ -2283,6 +2304,7 @@ impl DesktopView {
     }
 
     fn limit_controls(&self, cx: &Context<Self>) -> impl IntoElement + use<> {
+        let reveal = self.settings_reveal_scope(cx, self.settings_open);
         let limit = self.current_limit();
         let label = if self.chat_ui.result_limit.is_some() {
             format!("检索结果数 {limit} 条 · 临时调整，仅用于本地检索")
@@ -2303,7 +2325,8 @@ impl DesktopView {
                         view.chat_ui.result_limit =
                             Some(view.current_limit().saturating_sub(1).max(1));
                         cx.notify();
-                    })),
+                    }))
+                    .reveal_in(&reveal),
             )
             .child(
                 Button::new("more-results")
@@ -2311,7 +2334,8 @@ impl DesktopView {
                     .on_click(cx.listener(move |view, _, _, cx| {
                         view.chat_ui.result_limit = Some((view.current_limit() + 1).min(100));
                         cx.notify();
-                    })),
+                    }))
+                    .reveal_in(&reveal),
             )
             .child(
                 Button::new("default-results")
@@ -2319,7 +2343,8 @@ impl DesktopView {
                     .on_click(cx.listener(move |view, _, _, cx| {
                         view.chat_ui.result_limit = None;
                         cx.notify();
-                    })),
+                    }))
+                    .reveal_in(&reveal),
             )
     }
 
@@ -2722,6 +2747,7 @@ impl DesktopView {
         layout: crate::visual::Layout,
         cx: &Context<Self>,
     ) -> impl IntoElement + use<> {
+        let reveal = self.settings_reveal_scope(cx, true);
         let pref = &self.settings_ui.ui;
         let scale = f32::from(pref.zoom_percent) / 100.;
         let control_height = if layout.settings_compact { 33. } else { 36. };
@@ -2762,7 +2788,7 @@ impl DesktopView {
                                 .text_color(cx.theme().muted_foreground),
                         ),
                 )
-                .child(control)
+                .child(control.reveal_in(&reveal))
         };
         div()
             .flex()
@@ -2854,6 +2880,7 @@ impl DesktopView {
         layout: crate::visual::Layout,
         cx: &Context<Self>,
     ) -> impl IntoElement + use<> {
+        let reveal = self.settings_reveal_scope(cx, layout.settings_scroll_page);
         let search = Input::new(&self.settings_ui.search)
             .id("settings-search")
             .accessibility_id("settings-search")
@@ -2894,7 +2921,7 @@ impl DesktopView {
                 .bg(cx.theme().sidebar)
                 .px(px(layout.px(if layout.field_stacked { 12.8 } else { 16. })))
                 .py(px(layout.px(if layout.field_stacked { 8. } else { 9.5 })))
-                .child(div().flex_1().min_w_0().child(search))
+                .child(div().flex_1().min_w_0().child(search.reveal_in(&reveal)))
                 .child(
                     div()
                         .flex()
@@ -2922,7 +2949,8 @@ impl DesktopView {
                                         // Eleven categories should fit when the viewport
                                         // permits; GPUI still caps the popup to the
                                         // available space and keeps shorter lists scrollable.
-                                        .menu_max_h(px(layout.px(400.))),
+                                        .menu_max_h(px(layout.px(400.)))
+                                        .reveal_in(&reveal),
                                 ),
                         ),
                 );
@@ -3031,6 +3059,7 @@ impl DesktopView {
         layout: crate::visual::Layout,
         cx: &Context<Self>,
     ) -> impl IntoElement + use<> {
+        let reveal = self.settings_reveal_scope(cx, true);
         let Some(form) = &self.settings_ui.tuning else {
             return div().child(Label::new("调优文件不可用，未覆盖原件。请检查配置目录。"));
         };
@@ -3211,7 +3240,8 @@ impl DesktopView {
                             div().w(px(layout.px(166.))).child(
                                 Slider::new(slider)
                                     .accessibility_label(row.field.accessible_label.clone())
-                                    .disabled(disabled),
+                                    .disabled(disabled)
+                                    .reveal_in(&reveal),
                             ),
                         );
                     }
@@ -3231,7 +3261,8 @@ impl DesktopView {
                                     .aria_label(row.field.accessible_label.clone())
                                     .with_size(Size::Medium)
                                     .text_size(px(layout.px(15.)))
-                                    .disabled(disabled),
+                                    .disabled(disabled)
+                                    .reveal_in(&reveal),
                             ),
                     );
                     card = div()
@@ -3297,7 +3328,8 @@ impl DesktopView {
                                                 "新增 {}",
                                                 row.field.accessible_label
                                             ))
-                                            .disabled(disabled),
+                                            .disabled(disabled)
+                                            .reveal_in(&reveal),
                                     ),
                             );
                         if let Some(aliases) = aliases {
@@ -3310,7 +3342,8 @@ impl DesktopView {
                                         Input::new(aliases)
                                             .id(format!("aliases-{index}"))
                                             .aria_label("法域别名")
-                                            .disabled(disabled),
+                                            .disabled(disabled)
+                                            .reveal_in(&reveal),
                                     ),
                             );
                         }
@@ -3328,7 +3361,8 @@ impl DesktopView {
                                     .disabled(disabled)
                                     .on_click(cx.listener(move |view, _, window, cx| {
                                         view.edit_list(index, None, 0, window, cx)
-                                    })),
+                                    }))
+                                    .reveal_in(&reveal),
                             ),
                         );
                         let mut list = div()
@@ -3408,7 +3442,8 @@ impl DesktopView {
                                         .disabled(disabled || edge)
                                         .on_click(cx.listener(move |view, _, window, cx| {
                                             view.edit_list(index, Some(n), action, window, cx)
-                                        })),
+                                        }))
+                                        .reveal_in(&reveal),
                                 );
                             }
                             list = list.child(chip);
@@ -3475,7 +3510,8 @@ impl DesktopView {
                                                 view.expanded_lists.insert(path.clone());
                                             }
                                             cx.notify();
-                                        })),
+                                        }))
+                                        .reveal_in(&reveal),
                                 ),
                         );
                     }
@@ -3484,7 +3520,8 @@ impl DesktopView {
                             Textarea::new(raw)
                                 .accessibility_id(format!("json-{index}"))
                                 .aria_label(format!("{} 高级 JSON", row.field.accessible_label))
-                                .disabled(disabled),
+                                .disabled(disabled)
+                                .reveal_in(&reveal),
                         );
                     }
                 }
@@ -3603,6 +3640,7 @@ impl DesktopView {
         layout: crate::visual::Layout,
         cx: &Context<Self>,
     ) -> impl IntoElement + use<> {
+        let reveal = self.settings_reveal_scope(cx, true);
         let heading = |id: &'static str, text: &'static str| {
             Label::new(text)
                 .id(id)
@@ -3667,7 +3705,7 @@ impl DesktopView {
                                 )
                                 .id("tuning-transfer-path")
                                 .accessibility_id("tuning-transfer-path")
-                                .aria_label("调优差异 JSON 路径"),
+                                .aria_label("调优差异 JSON 路径").reveal_in(&reveal),
                             ),
                     )
                     .child(
@@ -3681,14 +3719,14 @@ impl DesktopView {
                                     .label("预览导入")
                                     .on_click(cx.listener(|view, _, window, cx| {
                                         view.import_tuning(window, cx)
-                                    })),
+                                    })).reveal_in(&reveal),
                             )
                             .child(
                                 Button::new("export-tuning")
                                         .disabled(self.settings_ui.tuning.is_none())
                                     .label("导出差异")
                                     .accessibility_label("导出差异（不覆盖）")
-                                    .on_click(cx.listener(|view, _, _, cx| view.export_tuning(cx))),
+                                    .on_click(cx.listener(|view, _, _, cx| view.export_tuning(cx))).reveal_in(&reveal),
                             ),
                     ),
             )
@@ -3711,7 +3749,7 @@ impl DesktopView {
                                     }
                                 }
                                 cx.notify();
-                            })),
+                            })).reveal_in(&reveal),
                     )
                     .child(hint("config-export-help", "导出不会覆盖已有文件。".into())),
             );
@@ -3835,7 +3873,8 @@ impl DesktopView {
                                 .label("取消导入")
                                 .on_click(cx.listener(|view, _, window, cx| {
                                     view.cancel_tuning_import(window, cx)
-                                })),
+                                }))
+                                .reveal_in(&reveal),
                         )
                         .child(
                             Button::new("apply-tuning-import")
@@ -3843,7 +3882,8 @@ impl DesktopView {
                                 .label("载入待保存草稿")
                                 .on_click(cx.listener(|view, _, window, cx| {
                                     view.apply_tuning_import(window, cx)
-                                })),
+                                }))
+                                .reveal_in(&reveal),
                         ),
                 );
             } else {
@@ -3876,7 +3916,8 @@ impl DesktopView {
                             .on_click(cx.listener(|view, _, _, cx| {
                                 view.config_json_open = !view.config_json_open;
                                 cx.notify();
-                            })),
+                            }))
+                            .reveal_in(&reveal),
                     ),
                 );
                 if expanded {
@@ -4939,6 +4980,7 @@ impl Render for DesktopView {
                     ),
             );
         }
+        let reveal = self.settings_reveal_scope(cx, self.settings_open);
         let note_panel = div()
             .flex()
             .flex_col()
@@ -4964,7 +5006,8 @@ impl Render for DesktopView {
                             Input::new(&self.chat_ui.note_input)
                                 .id("note-input")
                                 .accessibility_id("note-input")
-                                .aria_label("条文笔记"),
+                                .aria_label("条文笔记")
+                                .reveal_in(&reveal),
                         ),
                     )
                     .child(
@@ -4972,7 +5015,8 @@ impl Render for DesktopView {
                             .track_focus(&self.reader_last)
                             .label("保存笔记")
                             .disabled(self.global_busy)
-                            .on_click(cx.listener(|view, _, _, cx| view.create_note(cx))),
+                            .on_click(cx.listener(|view, _, _, cx| view.create_note(cx)))
+                            .reveal_in(&reveal),
                     ),
             );
 
@@ -4983,6 +5027,8 @@ impl Render for DesktopView {
             self.settings_ui.ui.zoom_percent,
         );
         let compact = layout.settings_compact;
+        let page_reveal =
+            self.settings_reveal_scope(cx, self.settings_open && layout.settings_scroll_page);
         // Label defaults to the call site's identity. Repeated calls through
         // these helpers must remain distinct in the accessibility tree.
         let form_input = |input: &Entity<InputState>| {
@@ -5013,7 +5059,8 @@ impl Render for DesktopView {
                     form_input(input)
                         .id(id)
                         .accessibility_id(id)
-                        .aria_label(label),
+                        .aria_label(label)
+                        .reveal_in(&reveal),
                 )
         };
         let pair = || {
@@ -5049,7 +5096,8 @@ impl Render for DesktopView {
                             form_input(&self.backup_parent_input)
                                 .id("backup-parent-input")
                                 .accessibility_id("backup-parent-input")
-                                .aria_label("备份父目录"),
+                                .aria_label("备份父目录")
+                                .reveal_in(&reveal),
                         ),
                     )
                     .child(
@@ -5057,12 +5105,14 @@ impl Render for DesktopView {
                             .label("选择文件夹…")
                             .on_click(cx.listener(|view, _, window, cx| {
                                 view.pick_path(PathPicker::BackupParent, window, cx);
-                            })),
+                            }))
+                            .reveal_in(&reveal),
                     )
                     .child(
                         Button::new("backup-create")
                             .label("创建备份")
-                            .on_click(cx.listener(|view, _, _, cx| view.create_backup(cx))),
+                            .on_click(cx.listener(|view, _, _, cx| view.create_backup(cx)))
+                            .reveal_in(&reveal),
                     ),
             )
             .child(caption("待恢复备份目录"))
@@ -5078,7 +5128,8 @@ impl Render for DesktopView {
                             form_input(&self.restore_source_input)
                                 .id("restore-source-input")
                                 .accessibility_id("restore-source-input")
-                                .aria_label("待恢复备份目录"),
+                                .aria_label("待恢复备份目录")
+                                .reveal_in(&reveal),
                         ),
                     )
                     .child(
@@ -5086,7 +5137,8 @@ impl Render for DesktopView {
                             .label("选择备份…")
                             .on_click(cx.listener(|view, _, window, cx| {
                                 view.pick_path(PathPicker::RestoreSource, window, cx);
-                            })),
+                            }))
+                            .reveal_in(&reveal),
                     ),
             )
             .child(caption("恢复目标父目录"))
@@ -5102,7 +5154,8 @@ impl Render for DesktopView {
                             form_input(&self.restore_parent_input)
                                 .id("restore-parent-input")
                                 .accessibility_id("restore-parent-input")
-                                .aria_label("恢复目标父目录"),
+                                .aria_label("恢复目标父目录")
+                                .reveal_in(&reveal),
                         ),
                     )
                     .child(
@@ -5110,12 +5163,14 @@ impl Render for DesktopView {
                             .label("选择文件夹…")
                             .on_click(cx.listener(|view, _, window, cx| {
                                 view.pick_path(PathPicker::RestoreParent, window, cx);
-                            })),
+                            }))
+                            .reveal_in(&reveal),
                     )
                     .child(
                         Button::new("restore-run")
                             .label("恢复并重建索引")
-                            .on_click(cx.listener(|view, _, _, cx| view.restore_backup(cx))),
+                            .on_click(cx.listener(|view, _, _, cx| view.restore_backup(cx)))
+                            .reveal_in(&reveal),
                     ),
             )
             .when(self.presenter.last_backup.is_some(), |panel| {
@@ -5214,21 +5269,24 @@ impl Render for DesktopView {
                                 .label("刷新状态")
                                 .on_click(cx.listener(|view, _, _, cx| {
                                     view.refresh_maintenance(cx);
-                                })),
+                                }))
+                                .reveal_in(&reveal),
                         )
                         .child(
                             Button::new("recover-generations")
                                 .label("恢复中断代际")
                                 .on_click(cx.listener(|view, _, _, cx| {
                                     view.recover_generations(cx);
-                                })),
+                                }))
+                                .reveal_in(&reveal),
                         )
                         .child(
                             Button::new("cleanup-retired")
                                 .label("清理已停用代际")
                                 .on_click(cx.listener(|view, _, _, cx| {
                                     view.cleanup_retired_generations(cx);
-                                })),
+                                }))
+                                .reveal_in(&reveal),
                         ),
                 )
         } else {
@@ -5612,7 +5670,8 @@ impl Render for DesktopView {
                                     )
                                     .on_click(cx.listener(|view, _, window, cx| {
                                         view.switch_page(false, window, cx)
-                                    })),
+                                    }))
+                                    .reveal_in(&page_reveal),
                             ),
                         ),
                 )
@@ -5639,16 +5698,16 @@ impl Render for DesktopView {
         } else {
             div()
         };
-        // Input text can update before the deferred Change listener runs.
-        // Never let the shorter filtered layout clamp the category's scroll offset.
-        let settings_scroll = if self.settings_search_origin.is_some()
-            || !self.settings_ui.search.read(cx).value().trim().is_empty()
-        {
-            &self.settings_search_scroll
-        } else {
-            &self.settings_scroll[self.settings_ui.category as usize]
-        };
+        let settings_scroll = self.settings_scroll_handle(cx);
         let page = div()
+            .when(self.settings_open, |el| {
+                let tracker = self.settings_focus_reveal.clone();
+                el.on_children_prepainted(move |_, window, cx| {
+                    // Observe also the fixed navigation and footer so returning
+                    // from them to the same scroll target is new focus.
+                    tracker.observe(window, cx);
+                })
+            })
             .relative()
             .flex()
             .flex_col()
@@ -5768,7 +5827,8 @@ impl Render for DesktopView {
                                     form_input(&self.workspace_input)
                                         .id("workspace-input")
                                         .accessibility_id("workspace-input")
-                                        .aria_label("工作区目录"),
+                                        .aria_label("工作区目录")
+                                        .reveal_in(&reveal),
                                 ),
                         )
                         .child(
@@ -5778,14 +5838,23 @@ impl Render for DesktopView {
                                 .gap_2()
                                 .flex_shrink_0()
                                 .when(compact, |el| el.w_full().flex_wrap().justify_center())
-                                .child(Button::new("pick-workspace").label("选择文件夹…").on_click(
-                                    cx.listener(|view, _, window, cx| {
-                                        view.pick_path(PathPicker::Workspace, window, cx);
-                                    }),
-                                ))
-                                .child(Button::new("open").primary().label("打开工作区").on_click(
-                                    cx.listener(|view, _, _, cx| view.open_workspace(cx)),
-                                )),
+                                .child(
+                                    Button::new("pick-workspace")
+                                        .label("选择文件夹…")
+                                        .on_click(cx.listener(|view, _, window, cx| {
+                                            view.pick_path(PathPicker::Workspace, window, cx);
+                                        }))
+                                        .reveal_in(&reveal),
+                                )
+                                .child(
+                                    Button::new("open")
+                                        .primary()
+                                        .label("打开工作区")
+                                        .on_click(
+                                            cx.listener(|view, _, _, cx| view.open_workspace(cx)),
+                                        )
+                                        .reveal_in(&reveal),
+                                ),
                         ),
                 )
                 .when(!compact, |el| {
@@ -5827,7 +5896,8 @@ impl Render for DesktopView {
                                     form_input(&self.import_input)
                                         .id("import-input")
                                         .accessibility_id("import-input")
-                                        .aria_label("导入文件"),
+                                        .aria_label("导入文件")
+                                        .reveal_in(&reveal),
                                 ),
                         )
                         .child(
@@ -5840,17 +5910,30 @@ impl Render for DesktopView {
                                 .gap_2()
                                 .flex_shrink_0()
                                 .when(compact, |el| el.w_full().flex_wrap().justify_center())
-                                .child(Button::new("pick-import").label("选择文件…").on_click(
-                                    cx.listener(|view, _, window, cx| {
-                                        view.pick_path(PathPicker::Import, window, cx);
-                                    }),
-                                ))
-                                .child(Button::new("import").label("导入并索引").on_click(
-                                    cx.listener(|view, _, _, cx| view.import_document(cx)),
-                                ))
-                                .child(Button::new("rebuild").label("重建索引").on_click(
-                                    cx.listener(|view, _, _, cx| view.rebuild_index(cx)),
-                                )),
+                                .child(
+                                    Button::new("pick-import")
+                                        .label("选择文件…")
+                                        .on_click(cx.listener(|view, _, window, cx| {
+                                            view.pick_path(PathPicker::Import, window, cx);
+                                        }))
+                                        .reveal_in(&reveal),
+                                )
+                                .child(
+                                    Button::new("import")
+                                        .label("导入并索引")
+                                        .on_click(
+                                            cx.listener(|view, _, _, cx| view.import_document(cx)),
+                                        )
+                                        .reveal_in(&reveal),
+                                )
+                                .child(
+                                    Button::new("rebuild")
+                                        .label("重建索引")
+                                        .on_click(
+                                            cx.listener(|view, _, _, cx| view.rebuild_index(cx)),
+                                        )
+                                        .reveal_in(&reveal),
+                                ),
                         ),
                 )
                 .child(
@@ -5901,7 +5984,8 @@ impl Render for DesktopView {
                                     .label("清除筛选")
                                     .on_click(cx.listener(|view, _, window, cx| {
                                         view.clear_search_filters(window, cx)
-                                    })),
+                                    }))
+                                    .reveal_in(&reveal),
                             ),
                         ),
                 )
@@ -5935,7 +6019,7 @@ impl Render for DesktopView {
                                         form_input(&self.embedding_pack_input)
                                             .id("embedding-pack-input")
                                             .accessibility_id("embedding-pack-input")
-                                            .aria_label("本地嵌入模型包目录"),
+                                            .aria_label("本地嵌入模型包目录").reveal_in(&reveal),
                                     ),
                             )
                             .child(
@@ -5943,13 +6027,13 @@ impl Render for DesktopView {
                                     .label("选择文件夹…")
                                     .on_click(cx.listener(|view, _, window, cx| {
                                         view.pick_path(PathPicker::EmbeddingPack, window, cx);
-                                    })),
+                                    })).reveal_in(&reveal),
                             ),
                     )
                     .child(Label::new(embedding_summary).text_color(embedding_color)),
             )
 
-                .child(div().flex().pb(px(layout.px(15.))).child(Button::new("apply-local-model").label("应用本地模型到当前工作区").disabled(self.workspace_path.is_none()).on_click(cx.listener(|view,_,_,cx|view.apply_local_model(cx)))))
+                .child(div().flex().pb(px(layout.px(15.))).child(Button::new("apply-local-model").label("应用本地模型到当前工作区").disabled(self.workspace_path.is_none()).on_click(cx.listener(|view,_,_,cx|view.apply_local_model(cx))).reveal_in(&reveal)))
                 .child(ask_panel);
             let index = div()
                 .flex()
@@ -5961,7 +6045,8 @@ impl Render for DesktopView {
                     Button::new("rebuild-index-settings")
                         .label("重建索引")
                         .disabled(self.workspace_path.is_none())
-                        .on_click(cx.listener(|view, _, _, cx| view.rebuild_index(cx))),
+                        .on_click(cx.listener(|view, _, _, cx| view.rebuild_index(cx)))
+                        .reveal_in(&reveal),
                 )
                 .child(backup_panel);
             let selected = self.settings_ui.category;
@@ -6011,7 +6096,8 @@ impl Render for DesktopView {
                     el.child(
                         Button::new("stop-answer-settings")
                             .label("停止生成")
-                            .on_click(cx.listener(|view, _, _, cx| view.stop_answer(cx))),
+                            .on_click(cx.listener(|view, _, _, cx| view.stop_answer(cx)))
+                            .reveal_in(&reveal),
                     )
                 });
             // Reserve the same footer slot for dirty/saved, validation and worker messages.
@@ -6085,7 +6171,8 @@ impl Render for DesktopView {
                                         !view.settings_ui.confirm_reset;
                                     view.reset_focus.focus(window, cx);
                                     cx.notify();
-                                })),
+                                }))
+                                .reveal_in(&page_reveal),
                         )
                         .child(
                             div()
@@ -6122,7 +6209,8 @@ impl Render for DesktopView {
                                     .on_click(cx.listener(|view, _, window, cx| {
                                         view.reset_tuning(window, cx);
                                         view.reset_focus.focus(window, cx);
-                                    })),
+                                    }))
+                                    .reveal_in(&page_reveal),
                             )
                         })
                         .when(!confirming, |bar| {
@@ -6134,7 +6222,8 @@ impl Render for DesktopView {
                                         .on_click(cx.listener(|view, _, window, cx| {
                                             view.undo_tuning(window, cx);
                                             view.reset_focus.focus(window, cx);
-                                        })),
+                                        }))
+                                        .reveal_in(&page_reveal),
                                 )
                             })
                             .child(
@@ -6147,7 +6236,8 @@ impl Render for DesktopView {
                                     .on_click(cx.listener(|view, _, window, cx| {
                                         view.discard_settings(window, cx);
                                         cx.notify();
-                                    })),
+                                    }))
+                                    .reveal_in(&page_reveal),
                             )
                             .child(
                                 Button::new("save-settings")
@@ -6165,7 +6255,8 @@ impl Render for DesktopView {
                                     .label("保存更改")
                                     .on_click(cx.listener(|view, _, window, cx| {
                                         view.save_settings(window, cx)
-                                    })),
+                                    }))
+                                    .reveal_in(&page_reveal),
                             )
                         }),
                 );
