@@ -5491,12 +5491,18 @@ impl Render for DesktopView {
             || self.presenter.answer_streaming
             || self.presenter.answer_interruption.is_some()
         {
-            let warning = self.presenter.answer_interruption.is_some()
-                || self
-                    .presenter
-                    .answer_outcome
-                    .as_ref()
-                    .is_some_and(|o| !o.invalid_citations.is_empty());
+            // Stopping is a deliberate action, not an error. Failed streams
+            // and unverified citations retain a distinct warning treatment.
+            let warning = matches!(
+                self.presenter.answer_interruption,
+                Some(AnswerInterruption::Failed)
+            ) || self
+                .presenter
+                .answer_outcome
+                .as_ref()
+                .is_some_and(|o| !o.invalid_citations.is_empty());
+            let contrast = self.settings_ui.ui.high_contrast;
+            let colors = crate::visual::palette(cx.theme().mode.is_dark(), contrast);
             let tone = if warning {
                 cx.theme().danger
             } else {
@@ -5512,16 +5518,17 @@ impl Render for DesktopView {
                         .items_start()
                         .gap(px(layout.px(10.4)))
                         .rounded(px(layout.px(10.4)))
-                        .px(px(layout.px(18.)))
+                        .px(px(layout.px(17.92)))
                         .py(px(layout.px(16.)))
                         .bg(cx.theme().accent)
-                        .when(warning, |el| {
-                            el.bg(cx.theme().background).border_1().border_color(tone)
-                        })
+                        .when(warning, |el| el.bg(gpui_kit::rgb(colors.error_surface)))
+                        .when(warning && contrast, |el| el.border_2().border_color(tone))
                         .child(
-                            crate::visual::icon("info")
-                                .size(px(layout.px(19.)))
-                                .text_color(tone),
+                            div().flex_shrink_0().mt(px(layout.px(3.04))).child(
+                                crate::visual::icon("info")
+                                    .size(px(layout.px(16.96)))
+                                    .text_color(tone),
+                            ),
                         )
                         .child(
                             div()
@@ -5529,17 +5536,21 @@ impl Render for DesktopView {
                                 .flex_col()
                                 .flex_1()
                                 .min_w_0()
-                                .gap_1()
+                                .gap(px(layout.px(3.52)))
                                 .child(
                                     Label::new(answer_heading)
                                         .id("answer-heading")
                                         .text_color(tone)
-                                        .font_weight(FontWeight::SEMIBOLD),
+                                        .text_size(px(layout.px(14.4)))
+                                        .line_height(px(layout.px(24.48)))
+                                        .font_weight(FontWeight::BOLD),
                                 )
                                 .child(
                                     Label::new(answer_status)
                                         .id("answer-status")
+                                        .text_color(tone)
                                         .text_size(px(layout.px(14.4)))
+                                        .line_height(px(layout.px(24.48)))
                                         .whitespace_normal(),
                                 ),
                         ),
