@@ -8,6 +8,8 @@ from contextlib import closing
 import argparse
 import json
 import os
+import re
+import time
 from pathlib import Path
 import shutil
 import sqlite3
@@ -327,6 +329,119 @@ def check_pending_index(exe, cli, workspace, root, env):
         require(not cmd("find id:pending-index-title"), "Pending warning survived successful rebuild")
 
 
+def check_local_result_action_focus(exe, workspace, root, env):
+    """Real 760x640 high-zoom focus and actual interrupted search motion.
+
+    Unlike a visibility boolean the complete action rectangle must fit above
+    the composer, with the native focus still on that exact control.
+    """
+    prefs = profile(root, workspace, "dark", True, 200)
+    ui = prefs / "desktop.ui.json"
+    data = json.loads(ui.read_text(encoding="utf-8"))
+    data["reduce_motion"] = False
+    ui.write_text(json.dumps(data), encoding="utf-8")
+    log = root / "startup.log"
+    run_env = dict(env, GPUI_KIT_DRIVER="stdin", GPUI_KIT_DRIVER_SIZE="760x640",
+                   LAWKB_DRIVER_CONFIG_DIR=str(prefs), LAWKB_DESKTOP_INSTANCE_LOCK=str(root / "lock"),
+                   LAWKB_DESKTOP_STARTUP_LOG=str(log))
+    with VersionDriver(exe, run_env, root) as driver:
+        cmd = driver.command
+
+        def find(selector):
+            return cmd("find " + json.dumps(selector, ensure_ascii=False))
+
+        def one(selector):
+            rows = find(selector)
+            require(len(rows) == 1, f"Expected one real control {selector}: {rows}")
+            return rows[0]
+
+        def focused_action(label):
+            el = one("label:" + label)
+            viewport = one("id:conversation-scroll")["bounds"]
+            rect = el["bounds"]
+            require(el.get("role") == "button" and el.get("focused") and el.get("visible")
+                    and rect["y"] >= viewport["y"]
+                    and rect["y"] + rect["height"] <= viewport["y"] + viewport["height"] + 1,
+                    f"Focused {label} clipped by fixed composer: {el}, clip {viewport}")
+            return rect
+
+        def submit(query):
+            cmd("click " + json.dumps("label:输入法律问题", ensure_ascii=False))
+            cmd("key ctrl-a")
+            cmd("type " + json.dumps(query, ensure_ascii=False))
+            cmd("key enter")
+
+        def wait_search():
+            for _ in range(70):
+                cmd("wait 150")
+                if find("label:原文 1"):
+                    return
+            raise RuntimeError("Expected actual synthetic result before navigating")
+
+        cmd("wait 700")
+        submit(QUERY)
+        wait_search()
+        cmd("wait 400")
+        names = [row["label"] for row in find("role:button")
+                 if re.fullmatch(r"原文 \d+", row.get("label") or "")]
+        names.sort(key=lambda name: int(name.split()[-1]))
+        require(len(names) >= 2, "Expected distinct local reference rows")
+        cmd("key f6")
+        cmd("wait 200")
+        actions = names + ["记录引用笔记", "预览模型外发内容"]
+        for i, label in enumerate(actions):
+            focused_action(label)
+            if i < len(actions) - 1:
+                cmd("key tab")
+                cmd("wait 200")
+        cmd("key shift-tab")
+        cmd("wait 200")
+        focused_action("记录引用笔记")
+        cmd("key enter")
+        cmd("wait 250")
+        require(find("label:条文笔记正文"), "Visible keyboard action did not open quick note")
+        cmd("key escape")
+        cmd("wait 300")
+        focused_action("记录引用笔记")
+
+        # Observe actual intermediate animation frames, not an artificial wait
+        # or a simulated offset. Reverse Tab from the composer enters the lower
+        # action while the new search is moving, then forward/reverse tests the
+        # newly visible actions without any driver pre-scroll.
+        before = len(log.read_text(encoding="utf-8"))
+        submit(QUERY.removeprefix("第一条 "))
+        deadline = time.monotonic() + 20
+        pattern = r"search scroll (\d+) (\d+) ([\-\d.]+) (true|false)"
+        while time.monotonic() < deadline:
+            observed = log.read_text(encoding="utf-8")[before:]
+            frames = re.findall(pattern, observed)
+            if (len(frames) >= 2 and frames[-1][2] != frames[0][2]
+                    and frames[-1][3] == "false" and int(frames[-1][1]) < 145):
+                break
+            time.sleep(0.005)
+        else:
+            raise RuntimeError(f"Did not observe actual intermediate new-turn motion: {frames}")
+        cmd("key shift-tab")
+        cmd("wait 280")
+        focused_action("预览模型外发内容")
+        cmd("key shift-tab")
+        cmd("wait 220")
+        focused_action("记录引用笔记")
+        cmd("key tab")
+        cmd("wait 220")
+        focused_action("预览模型外发内容")
+        cmd("key shift-tab")
+        cmd("wait 260")
+        position = focused_action("记录引用笔记")
+        cmd("wait 500")
+        require(focused_action("记录引用笔记") == position,
+                "Interrupted automatic search motion stole the user's new focus position")
+        require(not any(done == "true" for _, _, _, done in
+                        re.findall(pattern, log.read_text(encoding="utf-8")[before:])),
+                "Old search animation continued after the keyboard action")
+    print("PASS: short high-zoom local result actions, actual moving search interruption, visible keyboard return")
+
+
 def smoke(binaries, root, check_native_uia):
     cli = stage(binaries, root / "cli", "cli")
     exe = stage(binaries, root / "desktop", "desktop")
@@ -343,6 +458,8 @@ def smoke(binaries, root, check_native_uia):
     if check_native_uia and os.name == "nt":
         native_uia(exe, env, workspace, expected, root / "uia")
     check_quick_note(exe, workspace, expected, root / "quick-note", env)
+    if os.name == "nt":
+        check_local_result_action_focus(exe, workspace, root / "result-focus", env)
     check_pending_index(exe, cli, workspace, root / "pending", env)
     if os.name == "nt":
         for directory, binary in ((cli.parent, cli), (exe.parent, exe)):

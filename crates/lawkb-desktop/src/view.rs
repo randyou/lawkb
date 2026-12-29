@@ -414,7 +414,8 @@ struct ChatUi {
     search_reveal_focus: Rc<RefCell<Option<FocusHandle>>>,
     chat_viewport_height: Rc<Cell<Pixels>>,
     answer_focus_reveal: FocusRevealTracker,
-    recovery_preview_focus: FocusHandle,
+    prepare_preview_focus: FocusHandle,
+    quick_note_focus: FocusHandle,
     pending_preview_reveal: Rc<Cell<Option<u64>>>,
     preview_problem: Option<String>,
     overflow_preview: Rc<Cell<Option<u64>>>,
@@ -506,7 +507,8 @@ impl ChatUi {
             search_reveal_focus: Rc::new(RefCell::new(None)),
             chat_viewport_height: Rc::new(Cell::new(px(0.))),
             answer_focus_reveal: FocusRevealTracker::default(),
-            recovery_preview_focus: cx.focus_handle(),
+            prepare_preview_focus: cx.focus_handle(),
+            quick_note_focus: cx.focus_handle(),
             pending_preview_reveal: Rc::new(Cell::new(None)),
             preview_problem: None,
             overflow_preview: Rc::new(Cell::new(None)),
@@ -1239,8 +1241,10 @@ impl DesktopView {
         latest: bool,
         layout: crate::visual::Layout,
         col_width: f32,
+        reveal: &FocusRevealScope,
         cx: &Context<Self>,
     ) -> impl IntoElement + use<> {
+        let session = self.chats.active();
         let mut rows = div().flex().flex_col().gap(px(layout.px(24.)));
         for index in indices {
             let question = &self.chats.active_questions()[index];
@@ -1334,11 +1338,14 @@ impl DesktopView {
                         Checkbox::new(("include-context", index))
                             .label("纳入下一次本地检索")
                             .checked(self.chats.included_context(index))
-                            .on_click(cx.listener(move |view, checked, _, cx| {
-                                view.chats.set_context(index, *checked);
-                                view.ask_consent = false;
-                                cx.notify();
-                            })),
+                            .on_click(cx.listener(move |view, checked, window, cx| {
+                                if view.chat_action_in_scope(session, window, cx) {
+                                    view.chats.set_context(index, *checked);
+                                    view.ask_consent = false;
+                                    cx.notify();
+                                }
+                            }))
+                            .reveal_in(reveal),
                     ),
             );
         }
@@ -2492,6 +2499,34 @@ impl DesktopView {
             && !layout.can_dock_reader(width)
     }
 
+    fn chat_action_in_scope(
+        &self,
+        session: SessionId,
+        window: &Window,
+        cx: &Context<Self>,
+    ) -> bool {
+        self.chats.active() == session
+            && !self.settings_open
+            && !self.rail_visible
+            && !self.reader_is_drawer(window)
+            && !self.chat_ui.query_input.read(cx).is_composing()
+            && !self.chat_ui.note_input.read(cx).is_composing()
+            && !self.session_find.read(cx).is_composing()
+    }
+
+    fn local_result_action_in_scope(
+        &self,
+        session: SessionId,
+        request: u64,
+        window: &Window,
+        cx: &Context<Self>,
+    ) -> bool {
+        self.chat_action_in_scope(session, window, cx)
+            && self.presenter.last_search_request == request
+            && self.presenter.search.is_some()
+            && !self.requests.pending_search(session)
+    }
+
     fn reader_last_handle(&self) -> &FocusHandle {
         if self.chat_ui.notes_open
             && self.chat_ui.review_note.is_none()
@@ -3215,6 +3250,9 @@ impl DesktopView {
                 .rows(6)
                 .placeholder("输入条文笔记")
         });
+        // GPUI restores the pre-dialog focus on close. Make that the
+        // actual current-session result action, including native Invoke.
+        self.chat_ui.quick_note_focus.focus(window, cx);
         let editor_focus = input.read(cx).focus_handle(cx);
         let source_focus = cx.focus_handle();
         let cancel_focus = cx.focus_handle();
@@ -5112,7 +5150,13 @@ impl Render for DesktopView {
             }
         }
         let mut results = div().flex().flex_col().gap_1();
-        let retrieving = self.requests.pending_search(self.chats.active());
+        let result_session = self.chats.active();
+        let result_request = self.presenter.last_search_request;
+        let result_reveal = self.chat_ui.answer_focus_reveal.scope(
+            (!self.settings_open && !self.rail_visible && !self.reader_is_drawer(window))
+                .then(|| self.chat_ui.chat_scroll.clone()),
+        );
+        let retrieving = self.requests.pending_search(result_session);
         // Static instructions are deliberately not a second live region. The existing
         // toast announces start/finish once; do not display a fabricated percentage.
         if retrieving {
@@ -5184,12 +5228,15 @@ impl Render for DesktopView {
                     .child(
                         Button::new("show-index-status")
                             .label("查看索引状态")
-                            .on_click(cx.listener(|view, _, window, cx| {
-                                view.switch_page(true, window, cx);
-                                if view.settings_open {
-                                    view.choose_category(Category::Index, window, cx);
+                            .on_click(cx.listener(move |view, _, window, cx| {
+                                if view.chat_action_in_scope(result_session, window, cx) {
+                                    view.switch_page(true, window, cx);
+                                    if view.settings_open {
+                                        view.choose_category(Category::Index, window, cx);
+                                    }
                                 }
-                            })),
+                            }))
+                            .reveal_in(&result_reveal),
                     ),
             );
         }
@@ -5223,10 +5270,19 @@ impl Render for DesktopView {
                             } else {
                                 "展开检索详情"
                             })
-                            .on_click(cx.listener(|view, _, _, cx| {
-                                view.chat_ui.retrieval_details = !view.chat_ui.retrieval_details;
-                                cx.notify();
-                            })),
+                            .on_click(cx.listener(move |view, _, window, cx| {
+                                if view.local_result_action_in_scope(
+                                    result_session,
+                                    result_request,
+                                    window,
+                                    cx,
+                                ) {
+                                    view.chat_ui.retrieval_details =
+                                        !view.chat_ui.retrieval_details;
+                                    cx.notify();
+                                }
+                            }))
+                            .reveal_in(&result_reveal),
                     ),
             );
             if expanded {
@@ -5411,13 +5467,20 @@ impl Render for DesktopView {
                                 ),
                         )
                         .on_click(cx.listener(move |view, _, window, cx| {
-                            view.open_citation(
-                                origin,
-                                (block_id, version_id),
-                                Some(citation.clone()),
+                            if view.local_result_action_in_scope(
+                                result_session,
+                                result_request,
                                 window,
                                 cx,
-                            );
+                            ) {
+                                view.open_citation(
+                                    origin,
+                                    (block_id, version_id),
+                                    Some(citation.clone()),
+                                    window,
+                                    cx,
+                                );
+                            }
                         }));
                     citations = citations.child(
                         div()
@@ -5425,7 +5488,7 @@ impl Render for DesktopView {
                             .flex_col()
                             .border_b_1()
                             .border_color(cx.theme().border)
-                            .child(described_button(row, description))
+                            .child(described_button(row, description).reveal_in(&result_reveal))
                             .when(index == 0, |el| {
                                 let bounds = self.chat_ui.first_citation_bounds.clone();
                                 el.on_children_prepainted(move |children, _, _| {
@@ -5464,12 +5527,21 @@ impl Render for DesktopView {
                 results = results.child(citations).child(
                     div().flex().child(
                         Button::new("quick-note")
+                            .track_focus(&self.chat_ui.quick_note_focus)
                             .ghost()
                             .icon(crate::visual::icon("note"))
                             .label("记录引用笔记")
-                            .on_click(cx.listener(|view, _, window, cx| {
-                                view.quick_note(window, cx);
-                            })),
+                            .on_click(cx.listener(move |view, _, window, cx| {
+                                if view.local_result_action_in_scope(
+                                    result_session,
+                                    result_request,
+                                    window,
+                                    cx,
+                                ) {
+                                    view.quick_note(window, cx);
+                                }
+                            }))
+                            .reveal_in(&result_reveal),
                     ),
                 );
             }
@@ -5487,9 +5559,12 @@ impl Render for DesktopView {
                     .ghost()
                     .label("读取待复核笔记")
                     .disabled(self.global_busy)
-                    .on_click(cx.listener(|view, _, _, cx| {
-                        view.send("正在读取待复核笔记…", Command::LoadReviewNotes, cx);
-                    })),
+                    .on_click(cx.listener(move |view, _, window, cx| {
+                        if view.chat_action_in_scope(result_session, window, cx) {
+                            view.send("正在读取待复核笔记…", Command::LoadReviewNotes, cx);
+                        }
+                    }))
+                    .reveal_in(&result_reveal),
             );
         }
         for (index, note) in self.presenter.review_notes.iter().enumerate() {
@@ -5499,6 +5574,11 @@ impl Render for DesktopView {
                     .ghost()
                     .label(format!("复核笔记 {}", index + 1))
                     .on_click(cx.listener(move |view, _, window, cx| {
+                        if !view.chat_action_in_scope(result_session, window, cx)
+                            || !view.presenter.review_notes.iter().any(|note| note.id == id)
+                        {
+                            return;
+                        }
                         view.dismiss_review_list_feedback();
                         view.chat_ui.review_note = Some(ReviewPage::Note(id));
                         // Historical note review is a standalone source, never
@@ -5511,7 +5591,8 @@ impl Render for DesktopView {
                             .set_offset(gpui_kit::point(px(0.), px(0.)));
                         view.chat_ui.reader_focus.focus(window, cx);
                         cx.notify();
-                    })),
+                    }))
+                    .reveal_in(&result_reveal),
             );
         }
         let note_scale = f32::from(self.settings_ui.ui.zoom_percent) / 100.;
@@ -6296,6 +6377,7 @@ impl Render for DesktopView {
                 && !search.hits.is_empty()
         }) && !self.chat_ui.result_focus.is_empty();
         let prepare_button = Button::new("prepare-answer")
+            .track_focus(&self.chat_ui.prepare_preview_focus)
             .label(if preview_pending {
                 "正在准备本地预览…"
             } else if recovering_answer {
@@ -6304,7 +6386,11 @@ impl Render for DesktopView {
                 "预览模型外发内容"
             })
             .disabled(self.global_busy || preview_pending)
-            .on_click(cx.listener(|view, _, window, cx| view.prepare_answer(window, cx)));
+            .on_click(cx.listener(move |view, _, window, cx| {
+                if view.chat_action_in_scope(result_session, window, cx) {
+                    view.prepare_answer(window, cx);
+                }
+            }));
         // Move the existing prepare action beside the terminal draft rather
         // than introducing a second path or a second independent consent.
         let prepare_panel = div().flex().flex_col().gap_2();
@@ -6318,7 +6404,6 @@ impl Render for DesktopView {
                         .gap(px(layout.px(6.)))
                         .child(
                             prepare_button
-                                .track_focus(&self.chat_ui.recovery_preview_focus)
                                 .h(px(layout.px(36.)))
                                 .reveal_in(&answer_reveal),
                         )
@@ -6337,7 +6422,7 @@ impl Render for DesktopView {
                         ),
                 )
             } else {
-                prepare_panel.child(prepare_button)
+                prepare_panel.child(prepare_button.reveal_in(&result_reveal))
             })
             .child(
                 Label::new(preview_hint)
@@ -6523,11 +6608,7 @@ impl Render for DesktopView {
                                             view.ask_consent = false;
                                             view.chat_ui.pending_preview_reveal.set(None);
                                             view.presenter.answer_preview = None;
-                                            if view.answer_recovery_visible() {
-                                                view.chat_ui
-                                                    .recovery_preview_focus
-                                                    .focus(window, cx);
-                                            }
+                                            view.chat_ui.prepare_preview_focus.focus(window, cx);
                                             cx.notify();
                                         }))
                                         .reveal_in(&answer_reveal),
@@ -7760,7 +7841,14 @@ impl Render for DesktopView {
                     window.refresh();
                 });
             })
-            .child(self.history_context_panel(last..count, true, layout, col_width, cx))
+            .child(self.history_context_panel(
+                last..count,
+                true,
+                layout,
+                col_width,
+                &result_reveal,
+                cx,
+            ))
             .when(self.presenter.answer_preview.is_some(), |el| {
                 el.child(preview_panel)
             })
@@ -7827,7 +7915,14 @@ impl Render for DesktopView {
                 el.child(
                     div()
                         .mb(px(layout.px(24.) - 12.))
-                        .child(self.history_context_panel(0..last, false, layout, col_width, cx)),
+                        .child(self.history_context_panel(
+                            0..last,
+                            false,
+                            layout,
+                            col_width,
+                            &result_reveal,
+                            cx,
+                        )),
                 )
             })
             .child(current_turn);
@@ -7969,6 +8064,7 @@ impl Render for DesktopView {
             .child(
                 div()
                     .id("conversation-scroll")
+                    .test_support()
                     .track_focus(&self.conversation_selection_focus)
                     .tab_stop(false)
                     .on_action(cx.listener(
