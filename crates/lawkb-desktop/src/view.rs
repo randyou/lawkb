@@ -42,6 +42,19 @@ struct TuningImportPreview {
     before: std::collections::BTreeMap<String, String>,
     values: std::collections::BTreeMap<String, String>,
 }
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct SearchCompletionFeedback {
+    session: SessionId,
+    request: u64,
+    count: usize,
+}
+
+struct ChatFeedback {
+    message: String,
+    search: Option<SearchCompletionFeedback>,
+    serial: u64,
+}
+
 pub struct DesktopView {
     settings_open: bool,
     rail_visible: bool,
@@ -80,7 +93,8 @@ pub struct DesktopView {
     history_notice: Option<String>,
     settings_was_dirty: bool,
     chat_feedback_seen: String,
-    chat_toast: Option<String>,
+    chat_toast: Option<ChatFeedback>,
+    chat_feedback_serial: u64,
     chat_toast_timer: Option<Task<()>>,
     confirm_clear_history: bool,
     chat_focus: Option<FocusHandle>,
@@ -412,6 +426,7 @@ struct ChatUi {
     // navigation and manual scrolling always win over a late result.
     search_turn_reveal: Rc<Cell<Option<SearchTurnReveal>>>,
     search_reveal_focus: Rc<RefCell<Option<FocusHandle>>>,
+    handled_search_completion: Option<u64>,
     chat_viewport_height: Rc<Cell<Pixels>>,
     answer_focus_reveal: FocusRevealTracker,
     prepare_preview_focus: FocusHandle,
@@ -505,6 +520,7 @@ impl ChatUi {
             chat_scroll: ScrollHandle::new(),
             search_turn_reveal: Rc::new(Cell::new(None)),
             search_reveal_focus: Rc::new(RefCell::new(None)),
+            handled_search_completion: None,
             chat_viewport_height: Rc::new(Cell::new(px(0.))),
             answer_focus_reveal: FocusRevealTracker::default(),
             prepare_preview_focus: cx.focus_handle(),
@@ -728,6 +744,7 @@ impl DesktopView {
             settings_was_dirty: false,
             chat_feedback_seen: String::new(),
             chat_toast: None,
+            chat_feedback_serial: 0,
             chat_toast_timer: None,
             confirm_clear_history: false,
             chat_focus: None,
@@ -1879,9 +1896,22 @@ impl DesktopView {
         self.presenter.status = format!("Selected {}", path.display());
     }
 
+    fn current_search_completion_feedback(&self) -> Option<SearchCompletionFeedback> {
+        let outcome = self.presenter.search.as_ref()?;
+        let session = self.chats.active();
+        completed_search_feedback(
+            session,
+            self.presenter.last_search_request,
+            &self.presenter.status,
+            outcome.hits.len(),
+            outcome.evidence_status,
+            self.requests.pending_search(session),
+        )
+    }
+
     fn dismiss_review_list_feedback(&mut self) {
-        if self.chat_toast.as_deref().is_some_and(|message| {
-            is_review_list_feedback(message, self.presenter.review_notes.len())
+        if self.chat_toast.as_ref().is_some_and(|feedback| {
+            is_review_list_feedback(&feedback.message, self.presenter.review_notes.len())
         }) {
             // The list load has already been announced. Opening a review makes
             // that success redundant; do not paint it over the source action
@@ -1892,16 +1922,46 @@ impl DesktopView {
     }
 
     fn show_chat_feedback(&mut self, message: String, window: &mut Window, cx: &mut Context<Self>) {
+        // An explicit refusal or error can follow successful local evidence
+        // without changing the presenter's status. Do not overwrite it with
+        // an unhandled completion announcement on the next render.
+        if let Some(search) = self.current_search_completion_feedback() {
+            self.chat_ui.handled_search_completion = Some(search.request);
+        }
+        self.set_chat_feedback(message, None, window, cx);
+    }
+
+    fn set_chat_feedback(
+        &mut self,
+        message: String,
+        search: Option<SearchCompletionFeedback>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         self.chat_toast_timer = None;
-        self.chat_toast = Some(message);
+        self.chat_feedback_serial = self.chat_feedback_serial.wrapping_add(1);
+        let serial = self.chat_feedback_serial;
+        self.chat_toast = Some(ChatFeedback {
+            message,
+            search,
+            serial,
+        });
         let delay = cx
             .background_executor()
             .timer(std::time::Duration::from_millis(3400));
         self.chat_toast_timer = Some(cx.spawn_in(window, async move |this, cx| {
             delay.await;
             let _ = this.update_in(cx, |view, _, cx| {
-                view.chat_toast = None;
-                cx.notify();
+                // Dropping the previous task is normally sufficient, but an
+                // already queued expiry must not dismiss a newer notification.
+                if view
+                    .chat_toast
+                    .as_ref()
+                    .is_some_and(|feedback| feedback.serial == serial)
+                {
+                    view.chat_toast = None;
+                    cx.notify();
+                }
             });
         }));
     }
@@ -5106,6 +5166,26 @@ fn show_answer_recovery(
     interruption.is_some() && !streaming && !complete && !preview_open && has_search
 }
 
+fn completed_search_feedback(
+    session: SessionId,
+    request: u64,
+    status: &str,
+    count: usize,
+    evidence_status: lawkb_app::EvidenceStatus,
+    pending: bool,
+) -> Option<SearchCompletionFeedback> {
+    (request != 0
+        && count > 0
+        && evidence_status == lawkb_app::EvidenceStatus::Sufficient
+        && !pending
+        && status == format!("{count} results"))
+    .then_some(SearchCompletionFeedback {
+        session,
+        request,
+        count,
+    })
+}
+
 fn is_review_list_feedback(message: &str, count: usize) -> bool {
     message == format!("已读取 {count} 条待复核笔记")
 }
@@ -5127,24 +5207,43 @@ impl Render for DesktopView {
             }
             self.settings_was_dirty = dirty;
         }
-        if self.chat_feedback_seen != self.presenter.status {
+        let completed_search = self.current_search_completion_feedback();
+        let fresh_completion = completed_search
+            .is_some_and(|search| self.chat_ui.handled_search_completion != Some(search.request));
+        // The old session's result count must not become a notification for
+        // a different active query/session with the same status text.
+        if self
+            .chat_toast
+            .as_ref()
+            .and_then(|feedback| feedback.search)
+            .is_some_and(|search| Some(search) != completed_search)
+        {
+            self.chat_toast_timer = None;
+            self.chat_toast = None;
+        }
+        if self.chat_feedback_seen != self.presenter.status || fresh_completion {
             self.chat_feedback_seen = self.presenter.status.clone();
             self.chat_toast_timer = None;
             self.chat_toast = None;
-            if !self.settings_open && !self.presenter.status.is_empty() {
-                let message = match self.presenter.search.as_ref() {
-                    Some(search)
-                        if self.presenter.status == format!("{} results", search.hits.len()) =>
-                    {
-                        format!("本地检索完成，共 {} 条结果", search.hits.len())
-                    }
-                    _ if self.presenter.selected_block.as_ref().is_some_and(|block| {
-                        self.presenter.status == format!("Showing {}", block.title)
-                    }) =>
-                    {
-                        "已加载引用原文".to_owned()
-                    }
-                    _ => self.presenter.localized_status(),
+            if let Some(search) = completed_search {
+                self.chat_ui.handled_search_completion = Some(search.request);
+                // Same count from a new real search is a new completion;
+                // revisiting an already handled session is not.
+                if !self.settings_open && fresh_completion {
+                    self.set_chat_feedback(
+                        format!("本地检索完成，共 {} 条结果", search.count),
+                        Some(search),
+                        window,
+                        cx,
+                    );
+                }
+            } else if !self.settings_open && !self.presenter.status.is_empty() {
+                let message = if self.presenter.selected_block.as_ref().is_some_and(|block| {
+                    self.presenter.status == format!("Showing {}", block.title)
+                }) {
+                    "已加载引用原文".to_owned()
+                } else {
+                    self.presenter.localized_status()
                 };
                 self.show_chat_feedback(message, window, cx);
             }
@@ -7936,6 +8035,17 @@ impl Render for DesktopView {
         // Keep native multiline auto-growth on standard-height windows.
         let short_dock = f32::from(viewport.height) <= layout.px(528.);
         let narrow_dock = f32::from(viewport.width) <= layout.px(672.);
+        // The frozen bottom toast overlaps the text editor in this short
+        // responsive dock. Only an actual positive search has redundant
+        // inline evidence; retain it as a compact, non-overlapping indicator.
+        let compact_completion = short_dock
+            .then(|| {
+                self.chat_toast
+                    .as_ref()
+                    .and_then(|feedback| feedback.search)
+            })
+            .flatten()
+            .filter(|search| Some(*search) == completed_search);
         let composer = div()
             .max_w(px(col_width))
             .w_full()
@@ -8010,7 +8120,19 @@ impl Render for DesktopView {
                                         "本地知识库"
                                     }),
                             )
-                            .child(div().flex_1())
+                            .child(div().flex_1().when_some(compact_completion, |el, search| {
+                                el.min_w_0().flex().items_center().justify_end().child(
+                                    div()
+                                        .id("compact-search-complete")
+                                        .test_support()
+                                        .text_size(px(layout.px(12.)))
+                                        .text_color(cx.theme().muted_foreground)
+                                        .truncate()
+                                        // A bare visual string avoids duplicating the
+                                        // single semantic LiveRegion below.
+                                        .child(format!("检索完成 · {} 条", search.count)),
+                                )
+                            }))
                             .when(!narrow_dock, |el| {
                                 el.child(
                                     Label::new("Shift + Enter 换行")
@@ -8302,24 +8424,44 @@ impl Render for DesktopView {
                 .justify_center()
                 .px(px(layout.px(16.)))
                 .when_some(
-                    self.chat_toast.as_ref().filter(|message| {
+                    self.chat_toast.as_ref().filter(|feedback| {
                         // The live page counter already signals successful navigation.
                         !(reader_open
                             && has_reader_position
-                            && message.as_str() == "已加载引用原文")
+                            && feedback.message.as_str() == "已加载引用原文")
                     }),
-                    |el, message| {
+                    |el, feedback| {
+                        let compact = compact_completion.is_some();
+                        // A distinct actual completion gets a stable ID for
+                        // its lifetime (including when another search returns
+                        // the same count). Keep the established other status
+                        // region ID and appearance unchanged.
+                        let id: gpui_kit::ElementId = if feedback.search.is_some() {
+                            ("desktop-status-search", feedback.serial).into()
+                        } else {
+                            "desktop-status".into()
+                        };
+                        let live = LiveRegion::new(id, feedback.message.clone());
                         el.child(
                             div()
                                 .id("status-toast")
                                 .accessibility_id("status-toast")
                                 .max_w_full()
-                                .bg(cx.theme().foreground)
-                                .text_color(cx.theme().background)
-                                .rounded(px(layout.px(8.8)))
-                                .px(px(layout.px(16.)))
-                                .py(px(layout.px(10.4)))
-                                .child(LiveRegion::new("desktop-status", message.clone())),
+                                .when(!compact, |el| {
+                                    el.bg(cx.theme().foreground)
+                                        .text_color(cx.theme().background)
+                                        .rounded(px(layout.px(8.8)))
+                                        .px(px(layout.px(16.)))
+                                        .py(px(layout.px(10.4)))
+                                })
+                                // The supported LiveRegion zero-size
+                                // announcement keeps polite semantic status
+                                // without drawing over the composer.
+                                .child(if compact {
+                                    live.absolute().size_0().overflow_hidden()
+                                } else {
+                                    live
+                                }),
                         )
                     },
                 ),
@@ -8335,6 +8477,45 @@ mod composer_tests;
 mod tests {
     use super::{PathPicker, validate_picked_path};
     use std::fs;
+
+    #[test]
+    fn search_completion_feedback_requires_current_positive_evidence_and_request() {
+        use lawkb_app::EvidenceStatus::{Insufficient, Sufficient};
+        let make = super::completed_search_feedback;
+        let first = make(7, 10, "4 results", 4, Sufficient, false).unwrap();
+        let repeated = make(7, 11, "4 results", 4, Sufficient, false).unwrap();
+        let switched = make(8, 10, "4 results", 4, Sufficient, false).unwrap();
+        assert_ne!(first, repeated);
+        assert_ne!(first, switched);
+        assert!(make(7, 0, "4 results", 4, Sufficient, false).is_none());
+        assert!(make(7, 10, "4 results", 4, Sufficient, true).is_none());
+        assert!(make(7, 10, "4 results", 4, Insufficient, false).is_none());
+        assert!(make(7, 10, "0 results", 0, Sufficient, false).is_none());
+        assert!(make(7, 10, "Operation failed", 4, Sufficient, false).is_none());
+        assert!(
+            make(
+                7,
+                10,
+                "没有本地命中：证据不足，已阻止生成",
+                0,
+                Insufficient,
+                false
+            )
+            .is_none()
+        );
+        assert!(
+            make(
+                7,
+                10,
+                "证据不足：无法回答，已阻止生成",
+                4,
+                Insufficient,
+                false
+            )
+            .is_none()
+        );
+        assert!(make(7, 10, "3 results", 4, Sufficient, false).is_none());
+    }
 
     #[test]
     fn quick_note_geometry_matches_normal_design_and_fits_short_viewports() {

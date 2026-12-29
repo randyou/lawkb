@@ -439,7 +439,30 @@ def check_local_result_action_focus(exe, workspace, root, env):
         require(not any(done == "true" for _, _, _, done in
                         re.findall(pattern, log.read_text(encoding="utf-8")[before:])),
                 "Old search animation continued after the keyboard action")
-    print("PASS: short high-zoom local result actions, actual moving search interruption, visible keyboard return")
+
+        # Completion feedback shares only the otherwise unused footer space.
+        # Neither the input nor a visible focused action may shift or overlap.
+        compact = one("id:compact-search-complete")["bounds"]
+        composer = one("label:输入法律问题")["bounds"]
+        send = one("label:混合检索")["bounds"]
+
+        def overlaps(a, b):
+            return (a["x"] < b["x"] + b["width"] and b["x"] < a["x"] + a["width"]
+                    and a["y"] < b["y"] + b["height"] and b["y"] < a["y"] + a["height"])
+
+        require(not overlaps(compact, composer) and not overlaps(compact, send),
+                f"Compact search completion obstructs the input or send control: {compact}")
+        for _ in range(40):
+            if not find("id:compact-search-complete"):
+                break
+            cmd("wait 100")
+        else:
+            raise RuntimeError("Transient compact search completion did not expire")
+        require(one("label:输入法律问题")["bounds"] == composer
+                and one("label:混合检索")["bounds"] == send
+                and focused_action("记录引用笔记") == position,
+                "Search completion expiry changed composer geometry or keyboard focus")
+    print("PASS: short high-zoom local result actions, interrupted motion, visible keyboard return, non-obstructing completion")
 
 
 def smoke(binaries, root, check_native_uia):
