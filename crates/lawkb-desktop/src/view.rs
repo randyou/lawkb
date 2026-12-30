@@ -198,8 +198,6 @@ fn note_risk_card(
         .items_start()
         .w_full()
         .min_w_0()
-        .mt(px(16. * scale))
-        .mb(px(4. * scale))
         .gap(px(10.4 * scale))
         .rounded(px(10.4 * scale))
         .px(px(17.92 * scale))
@@ -5806,7 +5804,8 @@ impl Render for DesktopView {
                 .flex()
                 .flex_col()
                 .gap_3()
-                .child(note_risk_card(
+                .pt(px(16. * review_scale))
+                .child(div().pb(px(4. * review_scale)).child(note_risk_card(
                     "unavailable-note-source",
                     "unavailable-note-detail",
                     "原修订不可用",
@@ -5814,7 +5813,7 @@ impl Render for DesktopView {
                     review_scale,
                     review_dark,
                     review_contrast,
-                ))
+                )))
                 .child(
                     Label::new(format!("原版本 {version}"))
                         .id("unavailable-note-version")
@@ -5855,8 +5854,8 @@ impl Render for DesktopView {
             div()
                 .flex()
                 .flex_col()
-                .gap_3()
-                .child(note_risk_card(
+                .gap(px(11. * review_scale))
+                .child(div().pb(px(14. * review_scale)).child(note_risk_card(
                     "review-note-warning",
                     "review-note-detail",
                     "原版本待复核",
@@ -5864,35 +5863,53 @@ impl Render for DesktopView {
                     review_scale,
                     review_dark,
                     review_contrast,
-                ))
-                .child(Label::new("历史笔记").font_weight(FontWeight::SEMIBOLD))
-                .child(Label::new(note.body.clone()).id("review-note-body"))
+                )))
+                .child(
+                    Label::new("历史笔记")
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_size(px(16.8 * review_scale))
+                        .line_height(px(25.2 * review_scale)),
+                )
+                .child(
+                    Label::new(note.body.clone())
+                        .id("review-note-body")
+                        .text_size(px(16. * review_scale))
+                        .line_height(px(27.2 * review_scale))
+                        .whitespace_normal(),
+                )
                 .child(
                     Label::new(format!("{target} · 笔记修订 {}", note.revision_id))
                         .id("review-note-provenance")
-                        .text_sm(),
+                        .text_color(cx.theme().muted_foreground)
+                        .text_size(px(14.4 * review_scale))
+                        .line_height(px(24.48 * review_scale))
+                        .whitespace_normal(),
                 )
                 .when_some(review_anchor, |el, (version, block)| {
                     el.child(
-                        Button::new("inspect-review-source")
-                            .label("查看原版本条文")
-                            .disabled(self.global_busy)
-                            .on_click(cx.listener(move |view, _, window, cx| {
-                                if let Some(block) = block {
-                                    view.chat_ui.reader_group = None;
-                                    view.show_block(block, version, cx);
-                                } else {
-                                    view.chat_ui.review_note = view
-                                        .chat_ui
-                                        .review_note
-                                        .map(|p| ReviewPage::Original(p.note_id()));
-                                    view.chat_ui
-                                        .reader_scroll
-                                        .set_offset(gpui_kit::point(px(0.), px(0.)));
-                                    view.chat_ui.reader_focus.focus(window, cx);
-                                    cx.notify();
-                                }
-                            })),
+                        div().flex().pt(px(10. * review_scale)).child(
+                            Button::new("inspect-review-source")
+                                .w(px(125.6 * review_scale))
+                                .h(px(36. * review_scale))
+                                .label("查看原版本条文")
+                                .disabled(self.global_busy)
+                                .on_click(cx.listener(move |view, _, window, cx| {
+                                    if let Some(block) = block {
+                                        view.chat_ui.reader_group = None;
+                                        view.show_block(block, version, cx);
+                                    } else {
+                                        view.chat_ui.review_note = view
+                                            .chat_ui
+                                            .review_note
+                                            .map(|p| ReviewPage::Original(p.note_id()));
+                                        view.chat_ui
+                                            .reader_scroll
+                                            .set_offset(gpui_kit::point(px(0.), px(0.)));
+                                        view.chat_ui.reader_focus.focus(window, cx);
+                                        cx.notify();
+                                    }
+                                })),
+                        ),
                     )
                 })
         } else if evidence_insufficient {
@@ -8402,7 +8419,14 @@ impl Render for DesktopView {
                     .px(px(layout.px(22.)))
                     .border_b_1()
                     .border_color(cx.theme().border)
-                    .child(Label::new("法条原文").font_weight(FontWeight::SEMIBOLD))
+                    .child(
+                        Label::new(if reviewing.is_some() && !unavailable {
+                            "笔记复核"
+                        } else {
+                            "法条原文"
+                        })
+                        .font_weight(FontWeight::SEMIBOLD),
+                    )
                     .child(div().flex_1())
                     .when_some(reader_paging, |el, (index, total, previous, next)| {
                         el.child(
