@@ -45,7 +45,7 @@ jobs:
           import json, subprocess
           from pathlib import Path
           cmd = ['cargo', 'metadata', '--format-version', '1']
-          graph = json.loads(subprocess.check_output(cmd + ['--locked', '--offline']))
+          graph = json.loads(subprocess.check_output(cmd + ['--locked', '--offline', '--features', 'lawkb-desktop/gpui-ui,lawkb-worker/fastembed-embeddings']))
           apple, = [Path(p['manifest_path']).parent for p in graph['packages']
                     if p['name'] == 'gpui_platform_apple' and p['version'] == '0.3.0']
           subprocess.run(cmd, cwd=apple, check=True, stdout=subprocess.DEVNULL)
