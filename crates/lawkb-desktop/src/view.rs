@@ -2467,6 +2467,21 @@ impl DesktopView {
         if self.settings_open == settings {
             return;
         }
+        // A button can bypass navigation_key. Hiding the editor mid-preedit
+        // leaves its marked range alive and traps Escape on the settings page.
+        if settings && self.chat_ui.query_input.read(cx).is_composing() {
+            self.chat_ui
+                .query_input
+                .read(cx)
+                .focus_handle(cx)
+                .focus(window, cx);
+            self.show_chat_feedback(
+                "请先选词或按 Esc 取消组合输入，再打开设置。".into(),
+                window,
+                cx,
+            );
+            return;
+        }
         if settings {
             self.confirm_clear_history = false;
         }
@@ -2708,7 +2723,14 @@ impl DesktopView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if event.is_held || self.chat_ui.query_input.read(cx).is_composing() {
+        if event.is_held {
+            return;
+        }
+        if !self.settings_open && self.chat_ui.query_input.read(cx).is_composing() {
+            let key = &event.keystroke;
+            if (key.modifiers.control || key.modifiers.platform) && key.key == "," {
+                self.switch_page(true, window, cx);
+            }
             return;
         }
         let key = &event.keystroke;
