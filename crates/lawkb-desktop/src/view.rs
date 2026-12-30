@@ -4,7 +4,6 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 use gpui_kit::base::TestSupportExt as _;
-use gpui_kit::component::Disableable as _;
 use gpui_kit::component::{
     ActiveTheme, FocusTrapElement as _, Sizable as _, Size, Theme, ThemeMode, WindowExt as _,
     button::{Button, ButtonVariants},
@@ -18,6 +17,7 @@ use gpui_kit::component::{
     sidebar::{Sidebar, SidebarGroup, SidebarMenu, SidebarMenuItem},
     slider::Slider,
 };
+use gpui_kit::component::{Disableable as _, FocusableExt as _};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
     AppContext as _, Bounds, Context, Entity, FocusHandle, Focusable as _, FontWeight,
@@ -68,6 +68,7 @@ pub struct DesktopView {
     reader_modal_scope: FocusHandle,
     reader_first: FocusHandle,
     reader_last: FocusHandle,
+    reader_close_focus: FocusHandle,
     reader_opener: FocusHandle,
     _reader_boundary: Subscription,
     reset_focus: FocusHandle,
@@ -673,6 +674,15 @@ impl DesktopView {
         }));
         let reader_scope = cx.focus_handle();
         let reader_modal_scope = cx.focus_handle();
+        let reader_first = cx.focus_handle();
+        let reader_close_focus = cx.focus_handle();
+        // The opaque focus band is rendered by this view, not by the Button's
+        // internal focus style. Refresh the view when either possible close
+        // handle enters or exits, including native platform focus traversal.
+        for focus in [&reader_first, &reader_close_focus] {
+            scope_subscriptions.push(cx.on_focus_in(focus, window, |_, _, cx| cx.notify()));
+            scope_subscriptions.push(cx.on_focus_out(focus, window, |_, _, _, cx| cx.notify()));
+        }
         let reader_boundary = cx.on_focus_out(&reader_scope, window, |view, event, window, cx| {
             if !view.reader_is_drawer(window) || window.focused(cx).is_none() {
                 return;
@@ -717,8 +727,9 @@ impl DesktopView {
             _rail_boundary: rail_boundary,
             reader_scope,
             reader_modal_scope,
-            reader_first: cx.focus_handle(),
+            reader_first,
             reader_last: cx.focus_handle(),
+            reader_close_focus,
             reader_opener: cx.focus_handle(),
             _reader_boundary: reader_boundary,
             reset_focus: cx.focus_handle(),
@@ -8423,18 +8434,49 @@ impl Render for DesktopView {
                                 })),
                         )
                     })
-                    .child(
-                        Button::new("close-reader")
-                            .when(!has_prev && !has_next, |button| {
-                                button.track_focus(&self.reader_first)
+                    .child({
+                        // The component 1.0.0 default ring is 50% opaque.
+                        // Keep its native Button/accessibility/keyboard actions,
+                        // but paint this control's outside ring at the design's
+                        // full theme color when it is keyboard-focused.
+                        let focus = if !has_prev && !has_next {
+                            &self.reader_first
+                        } else {
+                            &self.reader_close_focus
+                        };
+                        let custom_ring = cx.theme().focus_ring
+                            && focus.is_focused(window)
+                            && window.last_input_was_keyboard();
+                        div()
+                            .relative()
+                            .flex_none()
+                            .child(
+                                Button::new("close-reader")
+                                    .track_focus(focus)
+                                    .focus_ring(!custom_ring)
+                                    .ghost()
+                                    .icon(crate::visual::icon("close"))
+                                    .accessibility_label("关闭原文")
+                                    .on_click(cx.listener(|view, _, window, cx| {
+                                        view.close_reader(window, cx)
+                                    })),
+                            )
+                            .when(custom_ring, |el| {
+                                let outset = px(layout.px(-5.));
+                                el.child(
+                                    div()
+                                        .flex_none()
+                                        .absolute()
+                                        .top(outset)
+                                        .left(outset)
+                                        .right(outset)
+                                        .bottom(outset)
+                                        .rounded(px(layout.px(13.)))
+                                        .border(px(layout.px(3.)))
+                                        .border_color(cx.theme().ring),
+                                )
                             })
-                            .ghost()
-                            .icon(crate::visual::icon("close"))
-                            .accessibility_label("关闭原文")
-                            .on_click(
-                                cx.listener(|view, _, window, cx| view.close_reader(window, cx)),
-                            ),
-                    ),
+                    }),
             )
             .child(
                 div()
