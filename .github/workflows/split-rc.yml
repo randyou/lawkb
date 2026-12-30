@@ -13,11 +13,12 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          - {runner: ubuntu-latest, platform: linux, arch: x86_64, lib: libonnxruntime.so}
           - {runner: macos-latest, platform: macos, arch: arm64, lib: libonnxruntime.dylib}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 150
     env:
-      SOURCE_SHA: 4adf54892bf9dd20e5f4346efda452da8a8c1e66
+      SOURCE_SHA: 95eef62e5e11e064b1b6670f90e1437d9b1cbe02
       PLATFORM: ${{ matrix.platform }}
       ARCH: ${{ matrix.arch }}
       LIBRARY: ${{ matrix.lib }}
@@ -42,10 +43,12 @@ jobs:
           python tools/generate_sbom.py --check
           # GPUI locates its sibling through a second Cargo graph in build.rs.
           python - <<'PY'
-          import json, subprocess
+          import json, os, subprocess
           from pathlib import Path
           cmd = ['cargo', 'metadata', '--format-version', '1']
           graph = json.loads(subprocess.check_output(cmd + ['--locked', '--offline', '--features', 'lawkb-desktop/gpui-ui,lawkb-worker/fastembed-embeddings']))
+          if os.environ['PLATFORM'] != 'macos':
+              raise SystemExit(0)
           apple, = [Path(p['manifest_path']).parent for p in graph['packages']
                     if p['name'] == 'gpui_platform_apple' and p['version'] == '0.3.0']
           subprocess.run(cmd, cwd=apple, check=True, stdout=subprocess.DEVNULL)
@@ -92,7 +95,7 @@ jobs:
       - name: Retain cli candidate for three days
         uses: actions/upload-artifact@v4
         with:
-          name: lawkb-cli-v0.2.0-${{ matrix.platform }}-${{ matrix.arch }}-4adf548
+          name: lawkb-cli-v0.2.0-${{ matrix.platform }}-${{ matrix.arch }}-95eef62
           path: |
             dist/lawkb-cli-v0.2.0-${{ matrix.platform }}-${{ matrix.arch }}.tar.gz
             dist/lawkb-cli-v0.2.0-${{ matrix.platform }}-${{ matrix.arch }}.tar.gz.sha256
@@ -103,7 +106,7 @@ jobs:
       - name: Retain desktop candidate for three days
         uses: actions/upload-artifact@v4
         with:
-          name: lawkb-desktop-v0.2.0-${{ matrix.platform }}-${{ matrix.arch }}-4adf548
+          name: lawkb-desktop-v0.2.0-${{ matrix.platform }}-${{ matrix.arch }}-95eef62
           path: |
             dist/lawkb-desktop-v0.2.0-${{ matrix.platform }}-${{ matrix.arch }}.tar.gz
             dist/lawkb-desktop-v0.2.0-${{ matrix.platform }}-${{ matrix.arch }}.tar.gz.sha256
