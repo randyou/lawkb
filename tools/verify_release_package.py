@@ -7,6 +7,7 @@ import argparse
 import hashlib
 import json
 import os
+import re
 from pathlib import Path, PurePosixPath
 import sys
 from typing import Any
@@ -133,7 +134,7 @@ def verify_package(
     mode: str = "development",
     require_signed: bool = False,
 ) -> tuple[dict[str, Any], list[str], list[str]]:
-    if mode not in {"development", "community", "release"}:
+    if mode not in {"development", "candidate", "community", "release"}:
         fail(f"unsupported mode: {mode}")
     if not package_dir.exists() or package_dir.is_symlink() or not package_dir.is_dir():
         fail(f"package directory does not exist or is a symlink: {package_dir}")
@@ -155,7 +156,18 @@ def verify_package(
     if product not in {"bundle", "cli", "desktop"}:
         fail("manifest package.product must be bundle, cli or desktop")
     split = product != "bundle"
-    if split and (mode != "development" or package.get("distribution_channel") != "development-split"):
+    if mode == "candidate":
+        if not split or package.get("distribution_channel") != "candidate-split":
+            fail("candidate mode requires a split candidate")
+        commit = package.get("source_commit")
+        if not isinstance(commit, str) or not re.fullmatch(r"[0-9a-f]{40}", commit):
+            fail("candidate requires a source commit")
+        expected_name = f"lawkb-{product}-v{package.get('version')}-{package.get('platform')}"
+        if package.get("name") != expected_name or package.get("profile") != "release":
+            fail("candidate product, version or release profile mismatch")
+    elif package.get("distribution_channel") == "candidate-split":
+        fail("internal candidate requires candidate mode")
+    elif split and (mode != "development" or package.get("distribution_channel") != "development-split"):
         fail("split products are local development artifacts pending candidate acceptance")
     platform_id = package.get("platform")
     if not isinstance(platform_id, str) or "-" not in platform_id:
@@ -568,6 +580,12 @@ def verify_package(
             else:
                 warnings.append(message)
 
+    if mode == "candidate" and not any(
+        item["id"] == "split-product-candidate-acceptance"
+        and item["status"] == "pending" and item["blocking_release"]
+        for item in unresolved
+    ):
+        fail("candidate requires a pending release gate")
     if errors:
         fail("; ".join(sorted(set(errors))))
     summary = {
@@ -587,7 +605,7 @@ def main() -> int:
     parser.add_argument("package_dir", type=Path)
     parser.add_argument(
         "--mode",
-        choices=("development", "community", "release"),
+        choices=("development", "candidate", "community", "release"),
         default="development",
     )
     parser.add_argument("--require-signed", action="store_true")

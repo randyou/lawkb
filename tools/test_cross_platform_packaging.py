@@ -26,6 +26,8 @@ sys.path.insert(0, str(REPO / "tools"))
 
 from check_release_manifest import validate_manifest
 import package_release
+from verify_release_package import VerificationError, verify_package
+import io
 import build_linux_deb
 import package_macos_app_dmg
 import plistlib
@@ -132,6 +134,63 @@ class CrossPlatformPackagingTests(unittest.TestCase):
             ["cargo","build","-p","lawkb-cli"],
             ["cargo","build","-p","lawkb-worker","--features","fastembed-embeddings"],
         ])
+
+    def test_internal_candidate_is_pinned_and_cannot_pass_release(self):
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw)
+            pack, ort = self.make_embedding_inputs(root, "linux")
+            target = root / "target"
+            version = package_release.workspace_version(REPO)
+            for product in ("cli", "desktop"):
+                args = ["package_release.py", "--candidate", "--product", product,
+                        "--embedding-pack", str(pack), "--onnx-runtime-lib", str(ort),
+                        "--output-root", str(root / "dist")]
+                for name in (product, "worker"):
+                    write_file(target / "release" / f"lawkb-{name}", name.encode())
+                with (mock.patch.object(sys, "argv", args),
+                      mock.patch.dict(os.environ, CARGO_TARGET_DIR=str(target), CARGO_BUILD_TARGET=""),
+                      mock.patch.object(package_release, "detect_platform", return_value="linux"),
+                      mock.patch.object(package_release, "detect_arch", return_value="x86_64"),
+                      mock.patch.object(package_release, "candidate_commit", return_value="a" * 40),
+                      mock.patch.object(package_release.subprocess, "run") as run,
+                      contextlib.redirect_stdout(io.StringIO())):
+                    self.assertEqual(package_release.main(), 0)
+                builds = [c.args[0] for c in run.call_args_list if c.args[0][0] == "cargo"]
+                self.assertEqual(len(builds), 2)
+                self.assertTrue(all("--locked" in cmd and "--release" in cmd for cmd in builds))
+                package = root / "dist" / f"lawkb-{product}-v{version}-linux-x86_64"
+                verify_package(package, mode="candidate")
+                manifest = package / "release-manifest.json"
+                data = json.loads(manifest.read_bytes())
+                self.assertEqual(data["package"]["source_commit"], "a" * 40)
+                for mode in ("development", "community", "release"):
+                    with self.assertRaises(VerificationError):
+                        verify_package(package, mode=mode)
+                for key, bad in (("source_commit", "unknown"), ("profile", "debug"),
+                                 ("version", "1.2.3"), ("distribution_channel", "development-split")):
+                    altered = dict(data, package={**data["package"], key: bad})
+                    manifest.write_text(json.dumps(altered), encoding="utf8")
+                    with self.assertRaises(VerificationError):
+                        verify_package(package, mode="candidate")
+                data["unresolved_release_inputs"] = []
+                manifest.write_text(json.dumps(data), encoding="utf8")
+                with self.assertRaisesRegex(VerificationError, "pending release gate"):
+                    verify_package(package, mode="candidate")
+
+    def test_candidate_rejects_unsafe_build_inputs(self):
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw)
+            pack, ort = self.make_embedding_inputs(root, "linux")
+            args = ["--candidate", "--product", "cli", "--embedding-pack", str(pack),
+                    "--onnx-runtime-lib", str(ort), "--output-root", str(root / "dist")]
+            for extra, message in ((["--skip-build"], "release build"),
+                                   (["--profile", "debug"], "release build"),
+                                   (["--cli", str(ort)], "prebuilt"),
+                                   (["--version", "9.0.0"], "match the workspace")):
+                result = run_package(*args, *extra, cwd=root)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(message, result.stderr)
+            self.assertFalse((root / "dist").exists())
 
     def test_split_products_have_isolated_payloads_on_three_platforms(self):
         for platform in ("windows", "linux", "macos"):

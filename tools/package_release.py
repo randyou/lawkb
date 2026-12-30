@@ -175,6 +175,8 @@ def check_windows_fxc(env: dict[str, str]) -> None:
 
 def build_binaries(repo: Path, args: argparse.Namespace, env: dict[str, str]) -> None:
     release_flag = ["--release"] if args.profile == "release" else []
+    if getattr(args, "candidate", False):
+        release_flag.extend(["--locked", "--target-dir", env["CARGO_TARGET_DIR"]])
     product = getattr(args, "product", "bundle")
     if product != "desktop":
         subprocess.run(
@@ -436,8 +438,10 @@ def parse_args() -> argparse.Namespace:
         default="auto",
     )
     parser.add_argument("--product", choices=("bundle", "cli", "desktop"), default="bundle",
-                        help="Keep legacy bundle default; split products are local development artifacts until release gates are met.")
+                        help="Split products default to development unless --candidate is specified.")
     parser.add_argument("--version", default="")
+    parser.add_argument("--candidate", action="store_true",
+                        help="Build a native, internal split candidate from a clean Git checkout.")
     parser.add_argument("--profile", choices=("debug", "release"), default="release")
     parser.add_argument("--output-root", type=Path)
     parser.add_argument("--repo", type=Path, default=repo_default)
@@ -479,6 +483,16 @@ def parse_args() -> argparse.Namespace:
     return parser.parse_args()
 
 
+def candidate_commit(repo: Path) -> str:
+    def git(*args):
+        return subprocess.check_output(["git", *args], cwd=repo, text=True).strip()
+
+    commit = git("rev-parse", "HEAD")
+    if not re.fullmatch(r"[0-9a-f]{40}", commit) or git("status", "--porcelain", "-uall"):
+        fail("candidate requires a clean Git checkout")
+    return commit
+
+
 def main() -> int:
     try:
         args = parse_args()
@@ -518,10 +532,24 @@ def main() -> int:
             fail("--linux-external-self-signed is valid only for Linux packages")
 
         env = os.environ.copy()
+        source_commit = None
+        if args.candidate:
+            if not split or args.profile != "release" or args.skip_build:
+                fail("candidate requires a release build of one split product")
+            if any((args.cli, args.desktop, args.worker, args.embedded_worker)):
+                fail("candidate cannot use prebuilt executables")
+            if version != workspace_version(repo):
+                fail("candidate version must match the workspace")
+            if (platform_name, arch) != (detect_platform("auto"), detect_arch("auto")):
+                fail("candidate requires a native host matching the package target")
+            if env.get("CARGO_BUILD_TARGET"):
+                fail("candidate does not support CARGO_BUILD_TARGET")
+            source_commit = candidate_commit(repo)
+            env["CARGO_TARGET_DIR"] = str((repo / env.get("CARGO_TARGET_DIR", "target")).resolve())
         if not args.skip_build:
             build_binaries(repo, args, env)
 
-        target_dir = repo / "target" / args.profile
+        target_dir = (Path(env["CARGO_TARGET_DIR"]) if args.candidate else repo / "target") / args.profile
         suffix = config["binary_suffix"]
         supplied = {"lawkb-cli": args.cli, "lawkb-worker": args.worker, "lawkb-desktop": args.desktop}
         sources = {binary: regular_file(supplied[binary] or target_dir / f"{binary}{suffix}", binary)
@@ -866,10 +894,14 @@ def main() -> int:
         )
         if split:
             command = f"bin/lawkb-{args.product}{suffix}"
+            if args.candidate:
+                verify_command += " --mode candidate"
+                notice = f"Unsigned internal candidate from {source_commit}. Not approved for release. "
+            else:
+                notice = "Unsigned local development split product; not a candidate/release. "
             readme = (
                 f"# lawkb-{args.product} {version} ({platform_id})\n\n"
-                "Unsigned local development split product; not a candidate/release. "
-                "The legacy combined package remains available as a separate install.\n\n"
+                + notice + "The legacy combined package remains available as a separate install.\n\n"
                 f"Verify: `{verify_command}`. Start: `{command}`"
                 + (" `--help`" if args.product == "cli" else "") + ".\n\n"
                 "Keep this entire directory intact. Its own worker, evidence policy, "
@@ -1217,6 +1249,10 @@ def main() -> int:
                 "blocking_release": True,
                 "reason": "M5/M6 independent-product native, signing, migration and rollback acceptance pending.",
             })
+        if args.candidate:
+            if candidate_commit(repo) != source_commit:
+                fail("candidate source changed during assembly")
+            manifest["package"].update(distribution_channel="candidate-split", source_commit=source_commit)
         if self_signed_evidence is not None:
             manifest["package"].update(
                 {
@@ -1236,7 +1272,7 @@ def main() -> int:
         )
         summary, _errors, _warnings = verify_package(
             package_dir,
-            mode="development",
+            mode="candidate" if args.candidate else "development",
             require_signed=args.require_signed,
         )
 
