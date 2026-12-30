@@ -6612,7 +6612,7 @@ dependencies = [
 
 [[package]]
 name = "lawkb-app"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "async-trait",
  "hex",
@@ -6630,7 +6630,7 @@ dependencies = [
 
 [[package]]
 name = "lawkb-cli"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "clap",
  "lawkb-app",
@@ -6643,7 +6643,7 @@ dependencies = [
 
 [[package]]
 name = "lawkb-desktop"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "embed-resource",
  "fs2",
@@ -6659,7 +6659,7 @@ dependencies = [
 
 [[package]]
 name = "lawkb-engine"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "fs2",
  "futures",
@@ -6680,7 +6680,7 @@ dependencies = [
 
 [[package]]
 name = "lawkb-llm"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "async-trait",
  "futures-util",
@@ -6697,7 +6697,7 @@ dependencies = [
 
 [[package]]
 name = "lawkb-worker"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "euclid 0.20.14",
  "fastembed",
