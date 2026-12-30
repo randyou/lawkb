@@ -120,18 +120,51 @@ def check_dark_transfer_focus(exe, env, root):
     with NativeDriver(exe, dict(env, GPUI_KIT_DRIVER_SIZE="760x640",
                                LAWKB_DRIVER_CONFIG_DIR=str(profile)), root) as d:
         d.run("wait 850\nclick label:设置\nwait 300")
-        select_category(d, "调优配置")
-        width, height = d.viewport()
-        for key, targets in (("tab", stops), ("shift-tab", reversed(stops[:-1]))):
+        def walk(targets, key):
             for target in targets:
                 d.run(f"key {key}\nwait 280")
                 hits = d.command("find id:" + target)
                 require(len(hits) == 1, f"Expected one {target}, got {hits}")
                 row = hits[0]
                 b = row["bounds"]
-                require(row["focused"] and row["visible"]
+                require(row["focused"] and row["visible"] and not row["disabled"]
                         and 0 <= b["x"] < b["x"] + b["width"] <= width
                         and 0 <= b["y"] < b["y"] + b["height"] <= height,
                         f"{key} did not fully reveal {target}: {row}")
+
+        width, height = d.viewport()
+        select_category(d, "调优配置")
+        require(d.command("find id:save-settings")[0]["disabled"], "Clean Save is actionable")
+        walk(stops[:-1], "tab")
+        d.run("key tab\nwait 280")
+        require(not d.command("find id:save-settings")[0]["focused"], "Tab stopped on clean Save")
+        walk(reversed(stops[:-1]), "shift-tab")
+
+        # Keep the original eight-stop regression for a genuine unsaved draft.
+        # Editing an endpoint neither connects to a model nor saves its settings.
+        mod = "cmd" if sys.platform == "darwin" else "ctrl"
+        # The compact category selector scrolls with the page. Reveal it via
+        # search before switching categories after either long Tab sequence.
+        d.run(f"key {mod}-f\nwait 250")
+        select_category(d, "模型与生成")
+        d.run("key f6\nwait 240")
+        for _ in range(8):
+            endpoint = d.command("find id:model-endpoint")[0]
+            if endpoint["focused"]:
+                break
+            d.run("key tab\nwait 250")
+        else:
+            raise RuntimeError("Tab did not reach the model endpoint")
+        bounds = endpoint["bounds"]
+        require(endpoint["visible"] and 0 <= bounds["y"]
+                and bounds["y"] + bounds["height"] <= height,
+                f"Focused endpoint is outside the viewport: {bounds}")
+        d.run(f"key {mod}-a\ntype https://example.invalid/v1\nwait 200\n"
+              f"key {mod}-f\nwait 250")
+        select_category(d, "调优配置")
+        require(not d.command("find id:save-settings")[0]["disabled"], "Draft Save is disabled")
+        walk(stops, "tab")
+        walk(reversed(stops[:-1]), "shift-tab")
     require(not (profile / "tuning.user.json").exists(), "Focus navigation saved tuning")
-    print("PASS: dark compact tuning transfer and footer focus in both directions")
+    require(not (profile / "desktop.model.json").exists(), "Focus navigation saved the model")
+    print("PASS: dark compact transfer and footer focus in both directions; clean Save skipped, dirty Save reachable")

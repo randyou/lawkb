@@ -2254,6 +2254,12 @@ impl DesktopView {
             return;
         }
 
+        // A clean save is a no-op for mouse, keyboard and accessibility clients.
+        // In particular, keep an existing notice instead of announcing a write.
+        if !self.settings_dirty(cx) {
+            return;
+        }
+
         self.settings_ui.confirm_reset = false;
         self.settings_ui.error_path = None;
         let connection = self.connection_draft(cx);
@@ -5261,12 +5267,13 @@ impl Render for DesktopView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         // The prototype has two status surfaces: a fixed chat toast and the settings footer.
         // Schedule one expiry per changed event, not one timer per render or animation frame.
+        // The footer status and Save button must use the same draft snapshot.
+        let settings_dirty = self.settings_open && self.settings_dirty(cx);
         if self.settings_open {
-            let dirty = self.settings_dirty(cx);
-            if dirty && !self.settings_was_dirty {
+            if settings_dirty && !self.settings_was_dirty {
                 self.settings_ui.notice = None;
             }
-            self.settings_was_dirty = dirty;
+            self.settings_was_dirty = settings_dirty;
         }
         let completed_search = self.current_search_completion_feedback();
         let fresh_completion = completed_search
@@ -7646,7 +7653,7 @@ impl Render for DesktopView {
                 })
                 .or_else(|| self.global_busy.then(|| self.presenter.localized_status()))
                 .unwrap_or_else(|| {
-                    if self.settings_dirty(cx) {
+                    if settings_dirty {
                         "有未保存的更改"
                     } else {
                         "全部已保存"
@@ -7778,7 +7785,8 @@ impl Render for DesktopView {
                                     .h(px(layout.px(38.4)))
                                     .text_size(px(layout.px(14.)))
                                     .disabled(
-                                        self.tuning_preview.is_some()
+                                        !settings_dirty
+                                            || self.tuning_preview.is_some()
                                             || (self.settings_ui.category == Category::Tuning
                                                 && self.settings_ui.tuning.is_none()),
                                     )

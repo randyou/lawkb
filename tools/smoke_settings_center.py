@@ -120,6 +120,12 @@ def smoke(binaries, root, base_size):
     # API environment variable names and safety conditions remain meaningful.
     with NativeDriver(exe, env, root) as d:
         d.run(open_settings())
+        save = d.command("find id:save-settings")
+        require(len(save) == 1 and save[0].get("disabled") is True,
+                "Clean settings must not offer a save action")
+        d.run(f"key {mod}-s\nwait 200")
+        require(not any(path.exists() for path in (tuning, ui, model)),
+                "A clean save shortcut created preference files")
         select_category(d, "工作区与资料")
         workspace = d.command("find role:label")
         clear_filters = d.command("find id:clear-filters")
@@ -260,8 +266,11 @@ wait 150
     saved = drive(exe, env, open_settings()
                   + edit("/search/result_limit", "8")
                   + edit("/search/evidence_limit", "8")
-                  + f"key {mod}-s\nwait 250\nfind id:tuning-search-evidence_limit\nquit\n")
-    require(field_value(saved[0]) == "8", "Save did not stay on active category")
+                  + f"find id:save-settings\nkey {mod}-s\nwait 250\nfind id:tuning-search-evidence_limit\nfind id:save-settings\nquit\n")
+    before, active_field, after = saved
+    require(len(before) == len(after) == 1 and not before[0].get("disabled")
+            and after[0].get("disabled") is True, "Save must be enabled only for an unsaved draft")
+    require(field_value(active_field) == "8", "Save did not stay on active category")
     delta = json.loads(tuning.read_bytes())
     require(delta["overrides"] == {"/search/result_limit": 8, "/search/evidence_limit": 8},
             "Unexpected saved delta")
