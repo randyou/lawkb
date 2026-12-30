@@ -180,19 +180,27 @@ impl NoteDrafts {
     }
 }
 
-/// Match the design's risk callout in historical-note states. The message
-/// and exact revision identity remain outside any inferred current evidence.
-fn note_risk_card(
+enum CalloutTone {
+    Risk,
+    Info,
+}
+
+fn status_card(
+    tone: CalloutTone,
     heading_id: &'static str,
     detail_id: &'static str,
     heading: &'static str,
     detail: &'static str,
     scale: f32,
-    dark: bool,
-    high_contrast: bool,
+    appearance: (bool, bool),
 ) -> impl IntoElement {
+    let (dark, high_contrast) = appearance;
     let colors = crate::visual::palette(dark, high_contrast);
-    let tone: gpui_kit::Hsla = gpui_kit::rgb(colors.error).into();
+    let (foreground, background) = match tone {
+        CalloutTone::Risk => (colors.error, colors.error_surface),
+        CalloutTone::Info => (colors.accent, colors.selected),
+    };
+    let tone: gpui_kit::Hsla = gpui_kit::rgb(foreground).into();
     div()
         .flex()
         .items_start()
@@ -202,7 +210,7 @@ fn note_risk_card(
         .rounded(px(10.4 * scale))
         .px(px(17.92 * scale))
         .py(px(16. * scale))
-        .bg(gpui_kit::rgb(colors.error_surface))
+        .bg(gpui_kit::rgb(background))
         .when(high_contrast, |el| el.border_2().border_color(tone))
         .child(
             div().flex_shrink_0().mt(px(3.04 * scale)).child(
@@ -5805,14 +5813,14 @@ impl Render for DesktopView {
                 .flex_col()
                 .gap_3()
                 .pt(px(16. * review_scale))
-                .child(div().pb(px(4. * review_scale)).child(note_risk_card(
+                .child(div().pb(px(4. * review_scale)).child(status_card(
+                    CalloutTone::Risk,
                     "unavailable-note-source",
                     "unavailable-note-detail",
                     "原修订不可用",
                     "没有找到该引用对应的原版条文。不会自动替换为其他版本。",
                     review_scale,
-                    review_dark,
-                    review_contrast,
+                    (review_dark, review_contrast),
                 )))
                 .child(
                     Label::new(format!("原版本 {version}"))
@@ -5855,14 +5863,14 @@ impl Render for DesktopView {
                 .flex()
                 .flex_col()
                 .gap(px(11. * review_scale))
-                .child(div().pb(px(14. * review_scale)).child(note_risk_card(
+                .child(div().pb(px(14. * review_scale)).child(status_card(
+                    CalloutTone::Risk,
                     "review-note-warning",
                     "review-note-detail",
                     "原版本待复核",
                     "请核对原条文。原笔记保留在原修订下，不是当前法律依据。",
                     review_scale,
-                    review_dark,
-                    review_contrast,
+                    (review_dark, review_contrast),
                 )))
                 .child(
                     Label::new("历史笔记")
@@ -6538,17 +6546,64 @@ impl Render for DesktopView {
                 ))
         };
 
-        let ask_panel = div().flex().flex_col().gap(px(layout.px(if compact {12.} else {15.})))
-            .border_t_1().border_color(cx.theme().border).pt(px(layout.px(20.)))
-            .child(caption("外部模型生成（可选）"))
+        let privacy_appearance = (cx.theme().mode.is_dark(), self.settings_ui.ui.high_contrast);
+        let model_colors = crate::visual::palette(privacy_appearance.0, privacy_appearance.1);
+        let optional = div()
+            .flex_shrink_0()
+            .rounded(px(layout.px(5.28)))
+            .px(px(layout.px(7.36)))
+            .py(px(layout.px(2.08)))
+            .bg(gpui_kit::rgb(model_colors.selected))
+            .child(
+                Label::new("可选")
+                    .id("model-optional")
+                    .text_size(px(layout.px(12.32)))
+                    .text_color(gpui_kit::rgb(model_colors.accent)),
+            );
+        let ask_panel = div()
+            .flex()
+            .flex_col()
+            .gap(px(layout.px(if compact { 12. } else { 15. })))
+            .border_t_1()
+            .border_color(cx.theme().border)
+            .pt(px(layout.px(19.)))
+            .child(
+                div()
+                    .flex()
+                    .flex_wrap()
+                    .items_center()
+                    .gap(px(layout.px(30.)))
+                    .child(caption("外部模型生成").text_size(px(layout.px(16.))).line_height(px(layout.px(24.))))
+                    .child(optional),
+            )
             .child(hint("配置服务后仍需在对话中逐次核对发送内容。"))
             .child(field("模型服务地址", &self.endpoint_input, "model-endpoint"))
-            .child(pair()
-                .child(stack(field("模型 ID", &self.model_input, "generation-model")))
-                .child(stack(field("API 密钥环境变量名", &self.api_key_env_input, "model-key-env"))))
-            .child(div().mt(px(layout.px(if compact {8.} else {20.}))).p(px(layout.px(16.))).rounded(px(layout.px(10.)))
-                .bg(cx.theme().accent).text_color(cx.theme().accent_foreground)
-                .child(Label::new("未明确同意时禁止外发生成。授权后，问题、选中的本地证据、协议提示词和模型参数将发送至上述服务地址。API 密钥从指定环境变量读取，绝不会存入此工作区。").text_size(px(layout.px(14.)))));
+            .child(
+                pair()
+                    .mt(px(layout.px(if compact { 0. } else { 4. })))
+                    .child(stack(field("模型 ID", &self.model_input, "generation-model")))
+                    .child(stack(field(
+                        "API 密钥环境变量名",
+                        &self.api_key_env_input,
+                        "model-key-env",
+                    ))),
+            )
+            .child(
+                div()
+                    .mt(px(layout.px(if compact { 0. } else { 5. })))
+                    .border_t_1()
+                    .border_color(cx.theme().border)
+                    .pt(px(layout.px(16.)))
+                    .child(status_card(
+                    CalloutTone::Info,
+                    "model-privacy-heading",
+                    "model-privacy-detail",
+                    "保留对发送内容的控制",
+                    "未明确同意时禁止外发生成。授权后，问题、选中的本地证据、协议提示词和模型参数将发送至上述服务地址。API 密钥从指定环境变量读取，绝不会存入此工作区。",
+                    layout.px(1.),
+                    privacy_appearance,
+                )),
+            );
         let preview_pending = self.requests.pending_preview(self.chats.active());
         let (endpoint, model, _) = self.model_profile_values(cx);
         let preview_hint = if preview_pending {
@@ -7499,7 +7554,7 @@ impl Render for DesktopView {
                 });
             let models = div().flex().flex_col().gap_3()
                 .pt(px(layout.px(if compact { 0. } else { 32. })))
-                .child(caption("本地嵌入模型"))
+                .child(caption("本地嵌入模型").text_size(px(layout.px(16.))).line_height(px(layout.px(20.))))
                 .when(needs_embedding_rebuild, |el| {
                     el.when_some(embedding_model_name, |el, name| {
                         el.child(Label::new(format!("当前模型：{name}"))

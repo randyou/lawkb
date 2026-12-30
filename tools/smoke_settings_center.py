@@ -139,6 +139,8 @@ def smoke(binaries, root, base_size):
     require(all(label in workspace_text for label in ("工作区目录", "导入文件", "元数据筛选（可选）", "包含标签", "排除标签"))
             and any(e.get("label") == "清除筛选" for e in clear_filters),
             "Workspace metadata controls are not localized")
+    require({"外部模型生成", "可选", "保留对发送内容的控制"} <= set(model_text.splitlines()),
+            "Model section needs separate heading, optional badge and privacy heading")
     require(all(label in model_text for label in ("本地嵌入模型", "模型服务地址", "模型 ID", "API 密钥环境变量名"))
             and "嵌入模型包（可选本地目录）" in model_text
             and "LAWKB_EMBEDDING_PACK" in model_text
