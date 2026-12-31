@@ -1,6 +1,12 @@
-# Task List: Minimal Offline Legal Knowledge Base v0.1
+# LawKB 版本计划
 
-## v0.2.0 当前计划
+## v0.2.0 社区版
+
+- [x] 桌面端和 CLI 独立分包，三平台六份附件核验通过。见[发行说明](../docs/release-notes-v0.2.0.md)和[校验摘要](../release/0.2.0/SHA256SUMS)。
+- [x] 整理 README、CLI 演示、备份恢复、签名状态和回滚说明。Windows 合成资料命令验证通过。
+- [ ] 后续继续三端真人读屏、输入法、实际断网及 macOS / Linux 升级回滚。社区版接受这些已知限制，保留未验证状态。
+
+## 历史开发记录
 
 - [x] 对照设计稿调整会话行、消息气泡、回答标识和原文栏。7 个实窗状态、选中行及封面边界、3 套原生回归和普通包隔离实启通过。详见[聊天布局验收](../reports/acceptance/v0.2.0/chat-layout-windows.md)。
 - [x] 引用整行打开与焦点返回、46 px 行距、原文浅色封面、200% 阅读器及普通包实启通过。见[引用行验收](../reports/acceptance/v0.2.0/citation-layout-windows.md)。
