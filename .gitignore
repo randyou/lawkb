@@ -12,3 +12,14 @@ Thumbs.db
 .agents-workspaces/
 __pycache__/
 *.pyc
+
+# Machine-local session notes and v0.2.0 capture bundles. Track reports beside them.
+/tasks/handoff-v020-ime.md
+/tasks/handoff-v020-codex-message.md
+/reports/acceptance/v0.2.0/visual-local-source-*.zip
+/reports/acceptance/v0.2.0/visual/
+/reports/acceptance/v0.2.0/compact-path-layout-ce5905a/
+/reports/acceptance/v0.2.0/default-frozen-eval-d0bb306/
+/reports/acceptance/v0.2.0/desktop-placeholders-zh-c5fb936/
+/reports/acceptance/v0.2.0/reader-text-a11y-54db422-evidence/
+/reports/acceptance/v0.2.0/retrieval-notices-3e04882/

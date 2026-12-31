@@ -1,0 +1,81 @@
+const {chromium}=require('playwright-core'),path=require('path'),{pathToFileURL}=require('url'),assert=require('assert');
+(async()=>{
+ const dir=__dirname;
+ const b=await chromium.launch({...(process.env.BROWSER_PATH?{executablePath:process.env.BROWSER_PATH}:{channel:'msedge'}),headless:true,args:['--no-first-run','--disable-gpu']});
+ try{
+ const p=await b.newPage({viewport:{width:1440,height:920}});
+ console.log('Browser',b.version(),'Axe',require('axe-core').version,'Playwright',require('playwright-core/package.json').version);const err=[];p.on('pageerror',e=>err.push(e.message));p.setDefaultTimeout(3500);
+ await p.goto(pathToFileURL(path.join(dir,'prototype.html')).href);
+ const shot=async name=>process.argv.includes('--capture')&&p.screenshot({path:path.join(dir,name+'.png')});
+ const check=async name=>{
+  if(!await p.evaluate(()=>!!window.axe))await p.addScriptTag({path:require.resolve('axe-core/axe.min.js')});
+  const v=await p.evaluate(async()=>{let r=await axe.run({runOnly:{type:'tag',values:['wcag2a','wcag2aa','wcag21a','wcag21aa','wcag22aa']}});return r.violations.map(x=>[x.id,x.nodes.length,x.nodes[0].target,x.nodes[0].failureSummary.slice(0,130)])});
+  console.log(name,JSON.stringify(v));if(v.length)process.exitCode=1;
+ };
+ const click=s=>p.locator(s).first().click(), press=key=>p.keyboard.press(key),focus=()=>p.evaluate(()=>document.activeElement.id);
+ await p.evaluate(()=>Promise.all(Array.from(document.images,img=>img.decode())));
+ assert.equal(await p.getByRole('img',{name:'LawKB',exact:true}).count(),1);
+ assert.equal(await p.locator('.byline img').first().getAttribute('alt'),'');
+ await shot('01-chat');await check('chat');
+ assert.deepEqual(await p.evaluate(()=>defaults),require('./tuning.defaults.json'));
+ assert.deepEqual(require('./tuning.defaults.json').evidence,require('../../../config/evidence-policy.json'));
+ assert.deepEqual(await p.evaluate(()=>[entries.length,entries.filter(e=>!e.name).length]),[45,0]);
+ await click('#question');await press('F6');assert.equal(await focus(),'closeSource');
+ await click('.answer [data-ref="1"]');assert.equal(await focus(),'lawTitle');await press('Escape');assert(await p.locator('.answer [data-ref="1"]').evaluate(el=>document.activeElement===el));
+ // 导航保留编辑光标、当前原文、滚动与面板状态。隐藏页面退出可访问树。
+ await click('.answer [data-ref="1"]');
+ await p.fill('#question','正在输入的追问');
+ await p.locator('#question').evaluate(el=>el.setSelectionRange(2,4));
+ await press('Control+,');assert.equal(await focus(),'settingSearch');
+ assert.equal(await p.getByRole('dialog').count(),0);
+ assert.equal(await p.getByRole('main').count(),1);
+ assert.equal(await p.getByRole('textbox',{name:'输入法律问题'}).count(),0);
+ await press('F6');assert.equal(await focus(),'heading');
+ await press('F6');assert.equal(await focus(),'discard');
+ await press('Control+f');await p.keyboard.type('BAAI');await press('Escape');
+ assert.equal(await focus(),'settingSearch');assert(await p.isVisible('#settings'));
+ await press('Alt+ArrowLeft');assert.equal(await focus(),'question');
+ assert.deepEqual(await p.locator('#question').evaluate(el=>[el.value,el.selectionStart,el.selectionEnd]),['正在输入的追问',2,4]);
+ assert((await p.locator('#lawTitle').innerText()).includes('第三十九条'));
+ await p.fill('#question','');
+ await click('.answer [data-ref="0"]');await click('#settingsBtn');await p.fill('#f2','0.625');await p.locator('#f2').blur();await shot('02-settings');await p.fill('#f2','0.605');await check('settings');
+ await p.fill('#f3','0.6');await click('[data-tab="access"]');await click('#save');assert.equal(await focus(),'f3');
+ await p.fill('#f3','0.03');await click('[data-tab="access"]');await p.selectOption('#theme','contrast');await shot('03-accessibility');await check('contrast');
+ await p.selectOption('#scale','200');await check('zoom');await shot('05-zoom');assert(await p.isVisible('#compact'));assert(await p.evaluate(()=>document.documentElement.scrollWidth===innerWidth));await press('Escape');assert.equal(await focus(),'keep');await check('confirm');await click('#keep');assert(await p.isVisible('#settings'));
+ await press('Escape');await click('#abandon');assert.equal(await focus(),'settingsBtn');
+ await press('Control+,');await click('[data-tab="search"]');await p.fill('#f0','3');await click('#save');assert.equal(await focus(),'f1');
+ assert.equal(await p.getAttribute('#f0','max'),'100');
+ assert.equal(await p.getAttribute('#f1','max'),'8');
+ assert.equal(await p.getAttribute('[data-range="1"]','max'),'8');
+ await p.fill('#f0','15');await p.fill('#f1','9');await click('[data-tab="dense"]');
+ await press('Control+s');assert.equal(await focus(),'f1');
+ assert((await p.locator('#h1').textContent()).includes('1–8'));
+ assert.equal(await p.evaluate(()=>Object.keys(saved).length),0);
+ await p.fill('#f1','8');await press('Control+s');
+ assert.equal(await p.evaluate(()=>saved['/search/evidence_limit']),8);assert(await p.isVisible('#settings'));
+ assert(await p.isDisabled('#save'));await click('#back');assert.equal(await focus(),'settingsBtn');
+ await p.reload();
+ assert.equal(await p.evaluate(()=>saved['/search/result_limit']),15);await click('#settingsBtn');
+ await click('#reset');assert.equal(await p.evaluate(()=>Object.keys(saved).length),0);
+ await click('#undo');assert.equal(await p.evaluate(()=>saved['/search/result_limit']),15);
+ await p.fill('#f2','0.625');await click('#save');assert.equal(await focus(),'state');
+ assert(await p.isVisible('#settings'));assert.equal(await p.evaluate(()=>saved['/evidence/dense/model_thresholds/BAAI~1bge-small-zh-v1.5']),0.625);
+ await click('#reset');await press('Escape');assert.equal(await focus(),'settingsBtn');
+ await p.setViewportSize({width:780,height:860});await shot('04-compact');await check('compact');
+ await click('.answer [data-ref="1"]');await check('drawer');await press('Escape');await press('Control+,');
+ await p.fill('#settingSearch','BAAI');assert.equal(await p.locator('.field').count(),1);
+ await p.fill('#settingSearch','');await p.selectOption('#compact','access');await p.selectOption('#theme','dark');await check('dark');
+ await click('#discard');await click('#abandon');await p.setViewportSize({width:360,height:700});await press('Control+,');await check('small');
+ await press('Escape');await p.setViewportSize({width:1440,height:560});
+ await p.locator('.paper').waitFor({state:'visible'});
+ await p.evaluate(()=>{document.querySelector('.paper').scrollTop=48;document.querySelector('#messages').scrollTop=55});
+ const scroll=()=>p.evaluate(()=>['.paper','#messages'].map(s=>document.querySelector(s).scrollTop));
+ const before=await scroll();assert(before.every(n=>n>0),'测试前两个阅读区均须离开顶部');
+ await click('#question');await press('Control+,');await click('#back');assert.deepEqual(await scroll(),before);
+ await p.setViewportSize({width:1440,height:920});
+ await click('#hideRail');await press('Control+,');await click('#back');assert(!await p.isVisible('#rail'));await click('#showRail');
+ await click('#newChat');await p.fill('#question','仅测试');await press('Enter');assert(await p.locator('#timeline').innerText().then(t=>t.includes('没有足够')));
+ await p.reload();assert(!await p.evaluate(()=>JSON.stringify(localStorage).includes('仅测试')));
+ assert.deepEqual(err,[]);console.log('interaction pass')
+ }finally{await b.close()}
+})().catch(e=>{console.error(e.message.slice(0,420));process.exitCode=1})

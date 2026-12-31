@@ -165,35 +165,24 @@ def workspace_version(repo: Path) -> str:
     return match.group(1)
 
 
-def ensure_windows_dxc(env: dict[str, str]) -> None:
-    if env.get("GPUI_FXC_PATH"):
-        return
-    candidates: list[Path] = []
-    program_files_x86 = env.get("ProgramFiles(x86)")
-    if program_files_x86:
-        candidates.extend(
-            sorted(
-                Path(program_files_x86, "Windows Kits", "10", "bin").glob(
-                    "**/x64/dxc.exe"
-                ),
-                reverse=True,
-            )
-        )
-    candidates.append(Path("C:/tools/dxc/bin/x64/dxc.exe"))
-    for candidate in candidates:
-        if candidate.is_file():
-            env["GPUI_FXC_PATH"] = str(candidate)
-            return
+def check_windows_fxc(env: dict[str, str]) -> None:
+    # GPUI discovers the Windows SDK's FXC itself. DXC can produce a valid
+    # executable whose shader bytecode fails when D3D11 creates the window.
+    compiler = env.get("GPUI_FXC_PATH", "").replace("\\", "/").split("/")[-1]
+    if compiler.lower() in {"dxc", "dxc.exe"}:
+        fail("GPUI_FXC_PATH must point to Windows SDK fxc.exe, not dxc.exe")
 
 
 def build_binaries(repo: Path, args: argparse.Namespace, env: dict[str, str]) -> None:
     release_flag = ["--release"] if args.profile == "release" else []
-    subprocess.run(
-        ["cargo", "build", "-p", "lawkb-cli", *release_flag],
-        cwd=repo,
-        env=env,
-        check=True,
-    )
+    if getattr(args, "candidate", False):
+        release_flag.extend(["--locked", "--target-dir", env["CARGO_TARGET_DIR"]])
+    product = getattr(args, "product", "bundle")
+    if product != "desktop":
+        subprocess.run(
+            ["cargo", "build", "-p", "lawkb-cli", *release_flag],
+            cwd=repo, env=env, check=True,
+        )
     worker_command = ["cargo", "build", "-p", "lawkb-worker", *release_flag]
     if args.embedding_pack is not None:
         worker_command.extend(["--features", "fastembed-embeddings"])
@@ -203,8 +192,10 @@ def build_binaries(repo: Path, args: argparse.Namespace, env: dict[str, str]) ->
         env=env,
         check=True,
     )
-    if args.platform == "windows":
-        ensure_windows_dxc(env)
+    if product == "cli":
+        return
+    if detect_platform(args.platform) == "windows":
+        check_windows_fxc(env)
     subprocess.run(
         [
             "cargo",
@@ -446,7 +437,11 @@ def parse_args() -> argparse.Namespace:
         choices=("auto", "x86_64", "arm64"),
         default="auto",
     )
+    parser.add_argument("--product", choices=("bundle", "cli", "desktop"), default="bundle",
+                        help="Split products default to development unless --candidate is specified.")
     parser.add_argument("--version", default="")
+    parser.add_argument("--candidate", action="store_true",
+                        help="Build a native, internal split candidate from a clean Git checkout.")
     parser.add_argument("--profile", choices=("debug", "release"), default="release")
     parser.add_argument("--output-root", type=Path)
     parser.add_argument("--repo", type=Path, default=repo_default)
@@ -455,6 +450,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--cli", type=Path)
     parser.add_argument("--worker", type=Path)
     parser.add_argument("--desktop", type=Path)
+    parser.add_argument("--windows-mt", help="Windows SDK manifest tool for desktop PE staging")
     parser.add_argument("--embedding-pack", type=Path)
     parser.add_argument("--onnx-runtime-lib", type=Path)
     parser.add_argument("--embedded-model", type=Path)
@@ -487,6 +483,16 @@ def parse_args() -> argparse.Namespace:
     return parser.parse_args()
 
 
+def candidate_commit(repo: Path) -> str:
+    def git(*args):
+        return subprocess.check_output(["git", *args], cwd=repo, text=True).strip()
+
+    commit = git("rev-parse", "HEAD")
+    if not re.fullmatch(r"[0-9a-f]{40}", commit) or git("status", "--porcelain", "-uall"):
+        fail("candidate requires a clean Git checkout")
+    return commit
+
+
 def main() -> int:
     try:
         args = parse_args()
@@ -494,6 +500,20 @@ def main() -> int:
         platform_name = detect_platform(args.platform)
         arch = detect_arch(args.arch)
         config = PLATFORMS[platform_name]
+        split = args.product != "bundle"
+        binary_ids = ("lawkb-worker",) + (
+            ("lawkb-cli", "lawkb-desktop") if not split else (f"lawkb-{args.product}",)
+        )
+        if split:
+            if not args.embedding_pack or not args.onnx_runtime_lib:
+                fail("split product requires its own explicit embedding pack and ONNX Runtime")
+            if (args.product == "cli" and args.desktop) or (args.product == "desktop" and args.cli):
+                fail("a split product cannot accept the other product executable")
+            if any((args.sign_command,args.require_signed,args.notarize_command,args.require_notarized,
+                    args.macos_self_signed,args.linux_external_self_signed)):
+                fail("split package signing/publishing is pending candidate acceptance")
+            if args.product == "cli" and any((args.embedded_model,args.embedded_worker,args.embedded_runtime_dir,args.embedded_model_manifest)):
+                fail("CLI does not include desktop-only embedded generation resources")
         platform_id = f"{platform_name}-{arch}"
         version = args.version or workspace_version(repo)
         if not VERSION_PATTERN.fullmatch(version):
@@ -512,26 +532,32 @@ def main() -> int:
             fail("--linux-external-self-signed is valid only for Linux packages")
 
         env = os.environ.copy()
+        source_commit = None
+        if args.candidate:
+            if not split or args.profile != "release" or args.skip_build:
+                fail("candidate requires a release build of one split product")
+            if any((args.cli, args.desktop, args.worker, args.embedded_worker)):
+                fail("candidate cannot use prebuilt executables")
+            if version != workspace_version(repo):
+                fail("candidate version must match the workspace")
+            if (platform_name, arch) != (detect_platform("auto"), detect_arch("auto")):
+                fail("candidate requires a native host matching the package target")
+            if env.get("CARGO_BUILD_TARGET"):
+                fail("candidate does not support CARGO_BUILD_TARGET")
+            source_commit = candidate_commit(repo)
+            env["CARGO_TARGET_DIR"] = str((repo / env.get("CARGO_TARGET_DIR", "target")).resolve())
         if not args.skip_build:
             build_binaries(repo, args, env)
 
-        target_dir = repo / "target" / args.profile
+        target_dir = (Path(env["CARGO_TARGET_DIR"]) if args.candidate else repo / "target") / args.profile
         suffix = config["binary_suffix"]
-        cli_source = regular_file(
-            args.cli or target_dir / f"lawkb-cli{suffix}",
-            "CLI binary",
-        )
-        worker_source = regular_file(
-            args.worker or target_dir / f"lawkb-worker{suffix}",
-            "worker binary",
-        )
-        desktop_source = regular_file(
-            args.desktop or target_dir / f"lawkb-desktop{suffix}",
-            "desktop binary",
-        )
+        supplied = {"lawkb-cli": args.cli, "lawkb-worker": args.worker, "lawkb-desktop": args.desktop}
+        sources = {binary: regular_file(supplied[binary] or target_dir / f"{binary}{suffix}", binary)
+                   for binary in binary_ids}
         output_root = (args.output_root or repo / "dist").resolve()
         output_root.mkdir(parents=True, exist_ok=True)
-        package_name = f"lawkb-v{version}-{platform_id}"
+        product_name = "lawkb" if not split else f"lawkb-{args.product}"
+        package_name = f"{product_name}-v{version}-{platform_id}"
         package_dir = (output_root / package_name).resolve(strict=False)
         try:
             package_dir.relative_to(output_root)
@@ -540,26 +566,43 @@ def main() -> int:
         if package_dir == output_root:
             fail("package directory must be below output root")
         if package_dir.exists():
+            if split:
+                fail("split package output already exists; use a fresh output root")
             shutil.rmtree(package_dir)
 
         bin_dir = package_dir / "bin"
         bin_dir.mkdir(parents=True)
-        packaged_binaries = {
-            "lawkb-cli": bin_dir / f"lawkb-cli{suffix}",
-            "lawkb-worker": bin_dir / f"lawkb-worker{suffix}",
-            "lawkb-desktop": bin_dir / f"lawkb-desktop{suffix}",
-        }
-        copy_if_regular(cli_source, packaged_binaries["lawkb-cli"], "CLI binary")
-        copy_if_regular(
-            worker_source,
-            packaged_binaries["lawkb-worker"],
-            "worker binary",
-        )
-        copy_if_regular(
-            desktop_source,
-            packaged_binaries["lawkb-desktop"],
-            "desktop binary",
-        )
+        packaged_binaries = {binary: bin_dir / f"{binary}{suffix}" for binary in binary_ids}
+        for binary, source in sources.items():
+            destination = packaged_binaries[binary]
+            if platform_name == "windows" and sys.platform == "win32" and binary == "lawkb-desktop":
+                # Cross-platform layout fixtures are not executable PEs.
+                with source.open("rb") as stream:
+                    is_pe = stream.read(2) == b"MZ"
+                if is_pe:
+                    from stage_windows_desktop import prepare_for_packaging
+                    try:
+                        prepare_for_packaging(source, destination, repo / "assets/brand/lawkb.ico",
+                                              args.windows_mt)
+                    except (OSError, ValueError, RuntimeError, subprocess.CalledProcessError) as exc:
+                        fail(f"Windows desktop PE staging failed: {exc}")
+                    continue
+            copy_if_regular(source, destination, binary)
+        if split:
+            write_text(bin_dir / "lawkb-product.json", json.dumps({
+                "schema_version": 1, "product": args.product,
+                "version": version, "platform": platform_id
+            },indent=2)+"\n")
+        brand_artifact = None
+        if args.product == "desktop" and platform_name in {"macos","linux"}:
+            source, brand_artifact = (
+                (repo/"assets"/"brand"/"lawkb.icns", "assets/lawkb.icns")
+                if platform_name == "macos" else
+                (repo/"release"/"lawkb.svg", "assets/lawkb.svg")
+            )
+            destination = package_dir / brand_artifact
+            destination.parent.mkdir()
+            copy_if_regular(source,destination,"desktop brand asset")
         evidence_policy_source = regular_file(
             repo / EVIDENCE_POLICY_RELATIVE,
             "app evidence policy configuration",
@@ -849,43 +892,42 @@ def main() -> int:
                 ),
             )
         )
+        if split:
+            command = f"bin/lawkb-{args.product}{suffix}"
+            if args.candidate:
+                verify_command += " --mode candidate"
+                notice = f"Unsigned internal candidate from {source_commit}. Not approved for release. "
+            else:
+                notice = "Unsigned local development split product; not a candidate/release. "
+            readme = (
+                f"# lawkb-{args.product} {version} ({platform_id})\n\n"
+                + notice + "The legacy combined package remains available as a separate install.\n\n"
+                f"Verify: `{verify_command}`. Start: `{command}`"
+                + (" `--help`" if args.product == "cli" else "") + ".\n\n"
+                "Keep this entire directory intact. Its own worker, evidence policy, "
+                "embedding pack and ONNX Runtime must remain adjacent; no desktop/CLI "
+                "sibling package or PATH worker is borrowed. Do not merge installation roots. "
+                "Use absolute paths or place the intended root's bin directory first on PATH. "
+                "For migration, remove stale combined-package PATH entries only after verifying "
+                "the independently installed product; this pack makes no PATH changes. "
+                "Explicit CLI flags, including a user-provided model pack, retain legacy semantics.\n\n"
+                "Workspaces are separate from installations. Back them up before upgrading, "
+                "close all processes using a workspace before switching products, and remove only "
+                "the selected installation directory after confirming no process is using it.\n"
+            )
         write_text(package_dir / "README.md", readme)
 
+        binary_notes = {
+            "lawkb-cli": "Offline CLI; uses the adjacent managed worker.",
+            "lawkb-worker": "Isolated parser and embedded-llama generation worker." if embedded_included else "Isolated parser and optional model worker.",
+            "lawkb-desktop": "GPUI desktop build; platform signing and release acceptance pending.",
+        }
         components: list[dict[str, Any]] = [
-            component(
-                package_dir,
-                component_id="lawkb-cli",
-                kind="binary",
-                required=True,
-                artifact=f"bin/lawkb-cli{suffix}",
-                license_name="MIT",
-                notes="Offline CLI; uses the adjacent managed worker.",
-                platform_id=platform_id,
-            ),
-            component(
-                package_dir,
-                component_id="lawkb-worker",
-                kind="binary",
-                required=True,
-                artifact=f"bin/lawkb-worker{suffix}",
-                license_name="MIT",
-                notes=(
-                    "Isolated parser and embedded-llama generation worker."
-                    if embedded_included
-                    else "Isolated parser and optional model worker."
-                ),
-                platform_id=platform_id,
-            ),
-            component(
-                package_dir,
-                component_id="lawkb-desktop",
-                kind="binary",
-                required=True,
-                artifact=f"bin/lawkb-desktop{suffix}",
-                license_name="MIT",
-                notes="GPUI desktop build; platform signing and release acceptance pending.",
-                platform_id=platform_id,
-            ),
+            component(package_dir, component_id=binary, kind="binary", required=True,
+                      artifact=f"bin/{binary}{suffix}", license_name="MIT",
+                      notes=binary_notes[binary], platform_id=platform_id)
+            for binary in binary_ids
+        ] + [
             component(
                 package_dir,
                 component_id="evidence-policy",
@@ -923,6 +965,17 @@ def main() -> int:
             ),
         ]
 
+        if split:
+            components.append(component(
+                package_dir, component_id="split-product-identity", kind="configuration", required=True,
+                artifact="bin/lawkb-product.json", license_name="MIT",
+                notes="Pins managed worker and ONNX Runtime to this independent product root.",
+                platform_id=platform_id))
+        if brand_artifact:
+            components.append(component(
+                package_dir, component_id="desktop-brand", kind="configuration", required=True,
+                artifact=brand_artifact, license_name="MIT", notes="Platform desktop application icon.",
+                platform_id=platform_id))
         if self_signed_evidence is not None:
             components.extend(
                 [
@@ -961,7 +1014,7 @@ def main() -> int:
                     package_dir,
                     component_id="semantic-embedding-pack",
                     kind="model-pack",
-                    required=False,
+                    required=split,
                     artifact="models/embedding/embedding-pack.json",
                     license_name=str(embedding_manifest_data["license"]),
                     notes="Explicitly enabled local semantic embedding pack; no runtime download.",
@@ -978,7 +1031,7 @@ def main() -> int:
                     package_dir,
                     component_id="onnxruntime-cpu",
                     kind="runtime",
-                    required=False,
+                    required=split,
                     artifact=f"bin/{config['onnx_name']}",
                     license_name="MIT",
                     notes="Dynamically loaded ONNX Runtime CPU runtime.",
@@ -1186,6 +1239,20 @@ def main() -> int:
             "components": components,
             "unresolved_release_inputs": unresolved,
         }
+        if split:
+            manifest["package"].update({
+                "product": args.product, "distribution_channel": "development-split",
+                "release_artifact": "portable-zip" if platform_name == "windows" else "portable-tar.gz",
+            })
+            manifest["unresolved_release_inputs"].append({
+                "id": "split-product-candidate-acceptance", "status": "pending",
+                "blocking_release": True,
+                "reason": "M5/M6 independent-product native, signing, migration and rollback acceptance pending.",
+            })
+        if args.candidate:
+            if candidate_commit(repo) != source_commit:
+                fail("candidate source changed during assembly")
+            manifest["package"].update(distribution_channel="candidate-split", source_commit=source_commit)
         if self_signed_evidence is not None:
             manifest["package"].update(
                 {
@@ -1205,7 +1272,7 @@ def main() -> int:
         )
         summary, _errors, _warnings = verify_package(
             package_dir,
-            mode="development",
+            mode="candidate" if args.candidate else "development",
             require_signed=args.require_signed,
         )
 

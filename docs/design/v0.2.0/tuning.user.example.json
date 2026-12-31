@@ -1,0 +1,8 @@
+{
+  "schema_version": 1,
+  "base_policy_id": "lawkb-refusal-v4",
+  "overrides": {
+    "/search/result_limit": 15,
+    "/evidence/dense/model_thresholds/BAAI~1bge-small-zh-v1.5": 0.625
+  }
+}

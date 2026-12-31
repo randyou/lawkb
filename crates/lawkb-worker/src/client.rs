@@ -54,19 +54,70 @@ pub struct WorkerClient {
 }
 
 impl WorkerClient {
-    /// Resolves `LAWKB_WORKER_BIN`, an adjacent worker executable, or `PATH`.
+    /// A split product always uses its own worker. Legacy/development retains the explicit override, adjacency, and PATH order.
     pub fn spawn_default() -> Result<Self, WorkerClientError> {
         Self::spawn(resolve_worker_program())
     }
 
     pub fn spawn(program: impl Into<PathBuf>) -> Result<Self, WorkerClientError> {
-        let program = program.into();
+        let current = std::env::current_exe().ok();
+        let isolated = current.as_deref().and_then(split_product_directory);
+        let program = isolated.map_or_else(
+            || program.into(),
+            |path| path.join(worker_executable_name()),
+        );
         let mut command = Command::new(&program);
         command
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::null());
-        if std::env::var_os("ORT_DYLIB_PATH").is_none_or(|value| value.is_empty())
+        if let Some(own) = isolated {
+            // Both files are mandatory in a split product, including when an
+            // existing index/cache would otherwise avoid loading ORT today.
+            for artifact in [
+                own.join(worker_executable_name()),
+                own.join(onnx_runtime_library_name()),
+            ] {
+                let checked = std::fs::symlink_metadata(&artifact).and_then(|meta| {
+                    if meta.file_type().is_file() {
+                        Ok(())
+                    } else {
+                        Err(std::io::Error::new(
+                            std::io::ErrorKind::InvalidData,
+                            "split product resource is not a regular file",
+                        ))
+                    }
+                });
+                checked.map_err(|source| WorkerClientError::Spawn {
+                    program: artifact.display().to_string(),
+                    source,
+                })?;
+            }
+            // Use only the product's own runtime and standard platform paths,
+            // never a stale combined-package PATH or runtime-library override.
+            command.env("ORT_DYLIB_PATH", own.join(onnx_runtime_library_name()));
+            let mut paths = vec![own.to_owned()];
+            if cfg!(windows) {
+                if let Some(windows) = std::env::var_os("SystemRoot").map(PathBuf::from) {
+                    paths.push(windows.join("System32"));
+                    paths.push(windows);
+                }
+            } else {
+                paths.extend([PathBuf::from("/usr/bin"), PathBuf::from("/bin")]);
+            }
+            let path = std::env::join_paths(paths)
+                .map_err(|error| std::io::Error::new(std::io::ErrorKind::InvalidInput, error))?;
+            command.env("PATH", path);
+            for variable in [
+                "LD_LIBRARY_PATH",
+                "LD_PRELOAD",
+                "DYLD_LIBRARY_PATH",
+                "DYLD_FALLBACK_LIBRARY_PATH",
+                "DYLD_INSERT_LIBRARIES",
+            ] {
+                command.env_remove(variable);
+            }
+        } else if std::env::var_os("ORT_DYLIB_PATH").is_none_or(|value| value.is_empty())
             && let Some(runtime) = resolve_adjacent_onnx_runtime(&program)
         {
             // Packaged macOS bundles place code in Contents/MacOS and keep
@@ -671,13 +722,64 @@ fn recv_until(
     }
 }
 
-fn resolve_worker_program() -> PathBuf {
-    if let Some(value) = std::env::var_os("LAWKB_WORKER_BIN") {
-        return PathBuf::from(value);
+fn split_product_directory(executable: &Path) -> Option<&Path> {
+    let directory = executable.parent()?;
+    // Even a damaged or inaccessible marker must not switch back to PATH.
+    if match std::fs::symlink_metadata(directory.join("lawkb-product.json")) {
+        Ok(_) => true,
+        Err(error) => error.kind() != std::io::ErrorKind::NotFound,
+    } {
+        return Some(directory);
     }
-    if let Ok(current) = std::env::current_exe()
-        && let Some(parent) = current.parent()
-    {
+    // The verified package manifest is a second source of identity if a
+    // product marker was accidentally removed. Portable and .app layouts
+    // both preserve this manifest. A corrupt manifest fails closed.
+    if let Some(parent) = directory.parent() {
+        for manifest in [
+            parent.join("release-manifest.json"),
+            parent.join("Resources/release-manifest.json"),
+        ] {
+            match std::fs::metadata(&manifest) {
+                Ok(meta) if meta.is_file() && meta.len() <= 1024 * 1024 => {
+                    let isolated = std::fs::read(&manifest)
+                        .ok()
+                        .and_then(|raw| serde_json::from_slice::<serde_json::Value>(&raw).ok())
+                        .and_then(|json| {
+                            json.get("package").map(|package| {
+                                package
+                                    .get("product")
+                                    .and_then(|p| p.as_str())
+                                    .unwrap_or("bundle")
+                                    != "bundle"
+                            })
+                        })
+                        .unwrap_or(true);
+                    if isolated {
+                        return Some(directory);
+                    }
+                }
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+                _ => return Some(directory),
+            }
+        }
+    }
+    None
+}
+
+fn resolve_worker_program() -> PathBuf {
+    let current = std::env::current_exe().ok();
+    let explicit = std::env::var_os("LAWKB_WORKER_BIN").map(PathBuf::from);
+    select_worker_program(current.as_deref(), explicit.as_deref())
+}
+
+fn select_worker_program(current: Option<&Path>, explicit: Option<&Path>) -> PathBuf {
+    if let Some(directory) = current.and_then(split_product_directory) {
+        return directory.join(worker_executable_name());
+    }
+    if let Some(value) = explicit {
+        return value.to_owned();
+    }
+    if let Some(parent) = current.and_then(Path::parent) {
         let adjacent = parent.join(worker_executable_name());
         if adjacent.is_file() {
             return adjacent;
@@ -719,6 +821,47 @@ mod tests {
     use std::fs;
     use tempfile::tempdir;
 
+    #[test]
+    fn split_worker_resolution_fails_closed_without_borrowing_legacy_path() {
+        let directory = tempdir().unwrap();
+        let exe = directory.path().join("host");
+        let other = directory.path().join("other-worker");
+        let adjacent = directory.path().join(super::worker_executable_name());
+        assert_eq!(
+            super::select_worker_program(Some(&exe), Some(&other)),
+            other
+        );
+        fs::write(&adjacent, b"worker").unwrap();
+        assert_eq!(super::select_worker_program(Some(&exe), None), adjacent);
+        fs::write(
+            directory.path().join("lawkb-product.json"),
+            b"corrupt marker",
+        )
+        .unwrap();
+        assert_eq!(
+            super::select_worker_program(Some(&exe), Some(&other)),
+            adjacent
+        );
+        fs::remove_file(&adjacent).unwrap();
+        assert_eq!(
+            super::select_worker_program(Some(&exe), Some(&other)),
+            adjacent
+        );
+    }
+    #[test]
+    fn missing_marker_still_recognizes_split_manifest_but_not_legacy_bundle() {
+        let root = tempdir().unwrap();
+        let bin = root.path().join("bin");
+        fs::create_dir(&bin).unwrap();
+        let host = bin.join("host");
+        let manifest = root.path().join("release-manifest.json");
+        fs::write(&manifest, br#"{"package":{"version":"0.1.0"}}"#).unwrap();
+        assert_eq!(super::split_product_directory(&host), None);
+        fs::write(&manifest, br#"{"package":{"product":"cli"}}"#).unwrap();
+        assert_eq!(super::split_product_directory(&host), Some(bin.as_path()));
+        fs::write(&manifest, b"broken").unwrap();
+        assert_eq!(super::split_product_directory(&host), Some(bin.as_path()));
+    }
     #[test]
     fn adjacent_onnx_runtime_is_resolved_from_the_managed_worker_directory() {
         let directory = tempdir().unwrap();

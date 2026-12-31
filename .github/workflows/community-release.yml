@@ -9,7 +9,7 @@ on:
         default: "0.1.0-community.1"
         type: string
   push:
-    tags: ["v*"]
+    tags: ["v0.1.*"]
 
 permissions:
   contents: read

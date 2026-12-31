@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import hashlib
+import contextlib
 import json
 import os
 from pathlib import Path
@@ -25,6 +26,11 @@ sys.path.insert(0, str(REPO / "tools"))
 
 from check_release_manifest import validate_manifest
 import package_release
+from verify_release_package import VerificationError, verify_package
+import io
+import build_linux_deb
+import package_macos_app_dmg
+import plistlib
 
 
 def sha256(path: Path) -> str:
@@ -70,6 +76,17 @@ def verify(package_dir: Path, *extra: str) -> subprocess.CompletedProcess[str]:
 
 
 class CrossPlatformPackagingTests(unittest.TestCase):
+    def test_windows_gpui_shader_compiler(self):
+        for compiler in ("dxc", r"C:\tools\DXC.EXE", "sdk/x64/dxc.exe"):
+            with self.subTest(compiler=compiler), self.assertRaisesRegex(
+                package_release.PackagingError, "fxc.exe"
+            ):
+                package_release.check_windows_fxc({"GPUI_FXC_PATH": compiler})
+        for env in ({}, {"GPUI_FXC_PATH": "sdk/x64/fxc.exe"}):
+            expected = env.copy()
+            package_release.check_windows_fxc(env)
+            self.assertEqual(env, expected)
+
     @mock.patch("package_release.subprocess.run")
     def test_embedding_pack_build_enables_fastembed_worker(self, run) -> None:
         args = SimpleNamespace(
@@ -107,6 +124,184 @@ class CrossPlatformPackagingTests(unittest.TestCase):
                 "--release",
             ],
         )
+
+    @mock.patch("package_release.subprocess.run")
+    def test_cli_split_build_does_not_build_desktop_or_gpui(self, run):
+        package_release.build_binaries(Path("repo"), SimpleNamespace(
+            product="cli", profile="debug", platform="windows", embedding_pack=Path("pack")
+        ), {})
+        self.assertEqual([call.args[0] for call in run.call_args_list], [
+            ["cargo","build","-p","lawkb-cli"],
+            ["cargo","build","-p","lawkb-worker","--features","fastembed-embeddings"],
+        ])
+
+    def test_internal_candidate_is_pinned_and_cannot_pass_release(self):
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw)
+            pack, ort = self.make_embedding_inputs(root, "linux")
+            target = root / "target"
+            version = package_release.workspace_version(REPO)
+            for product in ("cli", "desktop"):
+                args = ["package_release.py", "--candidate", "--product", product,
+                        "--embedding-pack", str(pack), "--onnx-runtime-lib", str(ort),
+                        "--output-root", str(root / "dist")]
+                for name in (product, "worker"):
+                    write_file(target / "release" / f"lawkb-{name}", name.encode())
+                with (mock.patch.object(sys, "argv", args),
+                      mock.patch.dict(os.environ, CARGO_TARGET_DIR=str(target), CARGO_BUILD_TARGET=""),
+                      mock.patch.object(package_release, "detect_platform", return_value="linux"),
+                      mock.patch.object(package_release, "detect_arch", return_value="x86_64"),
+                      mock.patch.object(package_release, "candidate_commit", return_value="a" * 40),
+                      mock.patch.object(package_release.subprocess, "run") as run,
+                      contextlib.redirect_stdout(io.StringIO())):
+                    self.assertEqual(package_release.main(), 0)
+                builds = [c.args[0] for c in run.call_args_list if c.args[0][0] == "cargo"]
+                self.assertEqual(len(builds), 2)
+                self.assertTrue(all("--locked" in cmd and "--release" in cmd for cmd in builds))
+                package = root / "dist" / f"lawkb-{product}-v{version}-linux-x86_64"
+                verify_package(package, mode="candidate")
+                manifest = package / "release-manifest.json"
+                data = json.loads(manifest.read_bytes())
+                self.assertEqual(data["package"]["source_commit"], "a" * 40)
+                for mode in ("development", "portable", "community", "release"):
+                    with self.assertRaises(VerificationError):
+                        verify_package(package, mode=mode)
+                for key, bad in (("source_commit", "unknown"), ("profile", "debug"),
+                                 ("version", "1.2.3"), ("distribution_channel", "development-split")):
+                    altered = dict(data, package={**data["package"], key: bad})
+                    manifest.write_text(json.dumps(altered), encoding="utf8")
+                    with self.assertRaises(VerificationError):
+                        verify_package(package, mode="candidate")
+                import hashlib
+
+                portable = json.loads(json.dumps(data))
+                portable["package"].update(distribution_channel="portable-split",
+                                           distribution_policy="unsigned-portable-v1",
+                                           candidate_sha256="b" * 64)
+                portable["portable_sha256"] = {
+                    path.relative_to(package).as_posix(): hashlib.sha256(path.read_bytes()).hexdigest()
+                    for path in package.rglob("*") if path.is_file() and path != manifest
+                }
+                manifest.write_text(json.dumps(portable), encoding="utf8")
+                with self.assertRaisesRegex(VerificationError, "release decisions"):
+                    verify_package(package, mode="portable")
+                for item in portable["unresolved_release_inputs"]:
+                    if item["blocking_release"] or item["status"] == "pending":
+                        item.update(status="resolved", blocking_release=False, reason="test decision")
+                manifest.write_text(json.dumps(portable), encoding="utf8")
+                verify_package(package, mode="portable")
+                with self.assertRaises(VerificationError):
+                    verify_package(package, mode="release")
+                portable["portable_sha256"]["README.md"] = "0" * 64
+                manifest.write_text(json.dumps(portable), encoding="utf8")
+                with self.assertRaisesRegex(VerificationError, "digest mismatch"):
+                    verify_package(package, mode="portable")
+                data["unresolved_release_inputs"] = []
+                manifest.write_text(json.dumps(data), encoding="utf8")
+                with self.assertRaisesRegex(VerificationError, "pending release gate"):
+                    verify_package(package, mode="candidate")
+
+    def test_candidate_rejects_unsafe_build_inputs(self):
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw)
+            pack, ort = self.make_embedding_inputs(root, "linux")
+            args = ["--candidate", "--product", "cli", "--embedding-pack", str(pack),
+                    "--onnx-runtime-lib", str(ort), "--output-root", str(root / "dist")]
+            for extra, message in ((["--skip-build"], "release build"),
+                                   (["--profile", "debug"], "release build"),
+                                   (["--cli", str(ort)], "prebuilt"),
+                                   (["--version", "9.0.0"], "match the workspace")):
+                result = run_package(*args, *extra, cwd=root)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(message, result.stderr)
+            self.assertFalse((root / "dist").exists())
+
+    def test_split_products_have_isolated_payloads_on_three_platforms(self):
+        for platform in ("windows", "linux", "macos"):
+            with self.subTest(platform=platform), tempfile.TemporaryDirectory() as raw:
+                root = Path(raw)
+                cli, worker, desktop = self.make_binaries(root)
+                pack, ort = self.make_embedding_inputs(root, platform)
+                suffix = ".exe" if platform == "windows" else ""
+                packages = {}
+                for product, binary in (("cli",cli),("desktop",desktop)):
+                    args=["--platform",platform,"--arch","x86_64","--version","0.1.0",
+                          "--product",product,"--profile","debug","--skip-build","--do-not-archive",
+                          "--output-root",str(root/"dist"),"--"+product,str(binary),
+                          "--worker",str(worker),"--embedding-pack",str(pack),"--onnx-runtime-lib",str(ort)]
+                    result=run_package(*args,cwd=root)
+                    self.assertEqual(result.returncode,0,result.stderr)
+                    package=root/"dist"/f"lawkb-{product}-v0.1.0-{platform}-x86_64"
+                    packages[product]=package
+                    self.assertTrue((package/"bin"/f"lawkb-{product}{suffix}").is_file())
+                    other="desktop" if product=="cli" else "cli"
+                    self.assertFalse((package/"bin"/f"lawkb-{other}{suffix}").exists())
+                    self.assertEqual((package/"bin"/f"lawkb-worker{suffix}").read_bytes(),worker.read_bytes())
+                    self.assertTrue((package/"bin"/ort.name).is_file())
+                    self.assertEqual(verify(package).returncode,0)
+                    self.assertNotEqual(verify(package,"--mode","release").returncode,0)
+                    self.assertNotEqual(run_package(*args,cwd=root).returncode,0)
+                    self.assertEqual(verify(package).returncode,0)
+                if platform=="macos":
+                    staged=package_macos_app_dmg.create_split_app_bundle(packages["desktop"],root/"mac-app")
+                    app=staged["app"]
+                    info=plistlib.loads((app/"Contents"/"Info.plist").read_bytes())
+                    self.assertEqual(info["CFBundleIconFile"],"LawKB.icns")
+                    self.assertEqual(info["CFBundleIdentifier"],package_macos_app_dmg.BUNDLE_IDENTIFIER+".desktop")
+                    self.assertFalse((app/"Contents"/"MacOS"/"lawkb-cli").exists())
+                    self.assertEqual((app/"Contents"/"Resources"/"LawKB.icns").read_bytes(),
+                                     (REPO/"assets"/"brand"/"lawkb.icns").read_bytes())
+                    self.assertTrue((app/"Contents"/"MacOS"/"lawkb-product.json").is_file())
+                    self.assertFalse(staged["signed"])
+                if platform=="linux":
+                    # Windows fixture verifies planned symlink targets without requiring Windows
+                    # Developer Mode; Linux runs native symlinks.
+                    links={}
+                    def record_link(path,target,*args,**kwargs):
+                        links[path.name]=target
+                        path.write_text(target,encoding="utf8")
+                    with mock.patch.object(Path,"symlink_to",record_link) if os.name=="nt" else contextlib.nullcontext():
+                        for product in ("cli","desktop"):
+                            staging=build_linux_deb.stage_split_debian_product(packages[product],root/f"deb-{product}")
+                            control=(staging/"DEBIAN"/"control").read_text(encoding="utf8")
+                            self.assertIn(f"Package: lawkb-{product}",control)
+                            self.assertIn("Conflicts: lawkb",control)
+                            self.assertTrue((staging/"usr"/"lib"/f"lawkb-{product}"/"bin"/"lawkb-worker").exists())
+                            if product=="desktop":
+                                icon=staging/"usr"/"share"/"icons"/"hicolor"/"scalable"/"apps"/"lawkb-desktop.svg"
+                                self.assertEqual(icon.read_bytes(),(REPO/"release"/"lawkb.svg").read_bytes())
+                                self.assertIn("Icon=lawkb-desktop",(staging/"usr"/"share"/"applications"/"lawkb-desktop.desktop").read_text(encoding="utf8"))
+                            else:
+                                self.assertNotIn("libvulkan1",control)
+                                self.assertFalse((staging/"usr"/"share"/"applications").exists())
+                                self.assertFalse((staging/"usr"/"bin"/"lawkb-desktop").exists())
+                    if os.name=="nt":
+                        self.assertEqual(links,{"lawkb":"../lib/lawkb-cli/bin/lawkb-cli",
+                                                "lawkb-desktop":"../lib/lawkb-desktop/bin/lawkb-desktop"})
+                # Simulated removal of one independent root cannot remove or break the other.
+                shutil.rmtree(packages["desktop"])
+                self.assertEqual(verify(packages["cli"]).returncode,0)
+                stolen=packages["cli"]/"bin"/f"lawkb-desktop{suffix}"
+                write_file(stolen,b"foreign")
+                self.assertNotEqual(verify(packages["cli"]).returncode,0)
+                stolen.unlink()
+                (packages["cli"]/"bin"/ort.name).unlink()
+                self.assertNotEqual(verify(packages["cli"]).returncode,0)
+
+    def test_split_assembly_rejects_missing_runtime_other_binary_and_publishing(self):
+        with tempfile.TemporaryDirectory() as raw:
+            root=Path(raw)
+            cli,worker,desktop=self.make_binaries(root)
+            pack,ort=self.make_embedding_inputs(root,"windows")
+            common=["--platform","windows","--arch","x86_64","--product","cli","--skip-build",
+                    "--output-root",str(root/"dist"),"--cli",str(cli),"--worker",str(worker)]
+            for more in (
+                [],
+                ["--embedding-pack",str(pack),"--onnx-runtime-lib",str(ort),"--desktop",str(desktop)],
+                ["--embedding-pack",str(pack),"--onnx-runtime-lib",str(ort),"--require-signed"],
+            ):
+                self.assertNotEqual(run_package(*common,*more,cwd=root).returncode,0)
+            self.assertFalse((root/"dist").exists())
 
     def make_binaries(self, root: Path) -> tuple[Path, Path, Path]:
         cli = root / "inputs" / "cli.bin"

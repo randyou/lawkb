@@ -10,7 +10,7 @@ members = [
 ]
 
 [workspace.package]
-version = "0.1.0"
+version = "0.2.0"
 edition = "2024"
 license = "MIT"
 rust-version = "1.100"
@@ -58,3 +58,11 @@ debug = 0
 [profile.test]
 debug = 0
 
+
+# GPUI rasterizes the reader illustration on the UI thread on first use.
+# Optimize just the rasterizer in development previews; keep app code debuggable.
+[profile.dev.package.tiny-skia]
+opt-level = 3
+
+[profile.dev.package.resvg]
+opt-level = 3

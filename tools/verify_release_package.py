@@ -7,6 +7,7 @@ import argparse
 import hashlib
 import json
 import os
+import re
 from pathlib import Path, PurePosixPath
 import sys
 from typing import Any
@@ -133,7 +134,7 @@ def verify_package(
     mode: str = "development",
     require_signed: bool = False,
 ) -> tuple[dict[str, Any], list[str], list[str]]:
-    if mode not in {"development", "community", "release"}:
+    if mode not in {"development", "candidate", "portable", "community", "release"}:
         fail(f"unsupported mode: {mode}")
     if not package_dir.exists() or package_dir.is_symlink() or not package_dir.is_dir():
         fail(f"package directory does not exist or is a symlink: {package_dir}")
@@ -151,6 +152,23 @@ def verify_package(
     package = manifest.get("package")
     if not isinstance(package, dict):
         fail("manifest package must be an object")
+    product = package.get("product", "bundle")
+    if product not in {"bundle", "cli", "desktop"}:
+        fail("manifest package.product must be bundle, cli or desktop")
+    split = product != "bundle"
+    if mode in {"candidate", "portable"}:
+        if not split or package.get("distribution_channel") != f"{mode}-split":
+            fail(f"{mode} mode requires a split {mode}")
+        commit = package.get("source_commit")
+        if not isinstance(commit, str) or not re.fullmatch(r"[0-9a-f]{40}", commit):
+            fail(f"{mode} requires a source commit")
+        expected_name = f"lawkb-{product}-v{package.get('version')}-{package.get('platform')}"
+        if package.get("name") != expected_name or package.get("profile") != "release":
+            fail(f"{mode} product, version or release profile mismatch")
+    elif package.get("distribution_channel") == "candidate-split":
+        fail("internal candidate requires candidate mode")
+    elif split and (mode != "development" or package.get("distribution_channel") != "development-split"):
+        fail("split products are local development artifacts pending candidate acceptance")
     platform_id = package.get("platform")
     if not isinstance(platform_id, str) or "-" not in platform_id:
         fail("manifest package.platform must be a supported platform id")
@@ -253,12 +271,48 @@ def verify_package(
         "lawkb-worker": f"bin/lawkb-worker{suffix}",
         "lawkb-desktop": f"bin/lawkb-desktop{suffix}",
     }
+    if split:
+        unexpected = f"lawkb-{'desktop' if product == 'cli' else 'cli'}"
+        if unexpected in component_ids:
+            fail(f"split product must not contain {unexpected}")
+        if (root / expected_binaries[unexpected]).exists():
+            fail(f"split product contains other product executable: {unexpected}")
+        del expected_binaries[unexpected]
+        identity = component_ids.get("split-product-identity", {})
+        relative = "bin/lawkb-product.json"
+        if identity.get("artifact") != relative or identity.get("kind") != "configuration" or identity.get("required") is not True:
+            fail("split product must declare a required identity marker")
+        try:
+            marker = json.loads((root / relative).read_text(encoding="utf8"))
+        except (OSError, UnicodeError, json.JSONDecodeError) as error:
+            fail(f"split product identity marker is invalid: {error}")
+        if marker != {"schema_version":1,"product":product,"version":package.get("version"),"platform":platform_id}:
+            fail("split product identity marker does not match manifest")
+        onnx = component_ids.get("onnxruntime-cpu", {})
+        embedding = component_ids.get("semantic-embedding-pack", {})
+        if (onnx.get("artifact") != f"bin/{PLATFORMS[platform_name]['onnx_name']}"
+            or embedding.get("artifact") != "models/embedding/embedding-pack.json"
+            or onnx.get("required") is not True or embedding.get("required") is not True):
+            fail("split product must contain its own required embedding pack and ONNX Runtime")
+        if product == "cli" and any(key in component_ids for key in ("embedded-generation-model","embedded-llama-runtime")):
+            fail("CLI split product includes desktop-only embedded generation")
+        if product == "desktop" and platform_name in {"macos","linux"}:
+            icon = component_ids.get("desktop-brand", {})
+            expected_icon = "assets/lawkb.icns" if platform_name == "macos" else "assets/lawkb.svg"
+            if icon.get("required") is not True or icon.get("artifact") != expected_icon:
+                fail("split desktop requires its declared platform brand asset")
+        elif "desktop-brand" in component_ids:
+            fail("unexpected desktop brand component for this product/platform")
+    elif "split-product-identity" in component_ids or (root / "bin/lawkb-product.json").exists():
+        fail("legacy bundle must not contain a split product identity marker")
     for component_id, expected in expected_binaries.items():
         component = component_ids.get(component_id)
         if component is None:
             fail(f"required component is missing: {component_id}")
         if component.get("artifact") != expected:
             fail(f"component {component_id} must point to {expected}")
+        if component.get("kind") != "binary" or component.get("required") is not True:
+            fail(f"component {component_id} must be a required binary")
     evidence_policy = component_ids.get("evidence-policy")
     if evidence_policy is None:
         fail("required app configuration component is missing: evidence-policy")
@@ -526,6 +580,38 @@ def verify_package(
             else:
                 warnings.append(message)
 
+    if mode == "portable":
+        if (
+            package.get("distribution_policy") != "unsigned-portable-v1"
+            or signed or notarized or signature_status != "unsigned"
+            or package.get("artifact_signing") != "none"
+            or not re.fullmatch(r"[0-9a-f]{64}", str(package.get("candidate_sha256", "")))
+        ):
+            fail("portable policy or candidate provenance mismatch")
+        required = {
+            f"{platform_name}-code-signing", "offline-release-acceptance",
+            "production-embedding-model-pack", "split-product-candidate-acceptance",
+        }
+        if not required.issubset(seen_unresolved) or any(
+            item["blocking_release"] or item["status"] not in {"resolved", "excluded"}
+            or not nonempty(item.get("reason"))
+            or (item["id"] in required and item["status"] != "resolved")
+            for item in unresolved
+        ):
+            fail("portable distribution requires explicit release decisions")
+        inventory = manifest.get("portable_sha256")
+        if not isinstance(inventory, dict) or set(inventory) != package_files - {"release-manifest.json"}:
+            fail("portable file inventory mismatch")
+        for name, expected in inventory.items():
+            if sha256_file(root / name) != expected:
+                fail(f"portable digest mismatch: {name}")
+
+    if mode == "candidate" and not any(
+        item["id"] == "split-product-candidate-acceptance"
+        and item["status"] == "pending" and item["blocking_release"]
+        for item in unresolved
+    ):
+        fail("candidate requires a pending release gate")
     if errors:
         fail("; ".join(sorted(set(errors))))
     summary = {
@@ -545,7 +631,7 @@ def main() -> int:
     parser.add_argument("package_dir", type=Path)
     parser.add_argument(
         "--mode",
-        choices=("development", "community", "release"),
+        choices=("development", "candidate", "portable", "community", "release"),
         default="development",
     )
     parser.add_argument("--require-signed", action="store_true")

@@ -1,4 +1,45 @@
-# Task List: Minimal Offline Legal Knowledge Base v0.1
+# LawKB 版本计划
+
+## v0.2.0 社区版
+
+- [x] 桌面端和 CLI 独立分包，三平台六份附件核验通过。见[发行说明](../docs/release-notes-v0.2.0.md)和[校验摘要](../release/0.2.0/SHA256SUMS)。
+- [x] 整理 README、CLI 演示、备份恢复、签名状态和回滚说明。Windows 合成资料命令验证通过。
+- [ ] 后续继续三端真人读屏、输入法、实际断网及 macOS / Linux 升级回滚。社区版接受这些已知限制，保留未验证状态。
+
+## 历史开发记录
+
+- [x] 对照设计稿调整会话行、消息气泡、回答标识和原文栏。7 个实窗状态、选中行及封面边界、3 套原生回归和普通包隔离实启通过。详见[聊天布局验收](../reports/acceptance/v0.2.0/chat-layout-windows.md)。
+- [x] 引用整行打开与焦点返回、46 px 行距、原文浅色封面、200% 阅读器及普通包实启通过。见[引用行验收](../reports/acceptance/v0.2.0/citation-layout-windows.md)。
+- [x] 设置搜索/分类、固定底部还原与撤销、取消确认/草稿保护；3 个设计阈值、暗色窄窗、75 项同窗路径回归及普通包隔离实启通过。见[设置中心验收](../reports/acceptance/v0.2.0/settings-center-parity-windows.md)。
+- [x] 实际导入/索引的两合成版本记录、不同效力/完整版本 ID、浅色/暗色/200% 高对比度、精确原文身份和 UIA TextPattern/焦点/合成笔记回归。见[多版本原文复验](../reports/acceptance/v0.2.0/versioned-reader-windows.md)。
+- [ ] 继续核对真实法律语料同 Work 版本归并、字体、全页逐像素一致及真人读屏；同候选三端门禁未关闭。
+
+- [x] Windows 打包移除 DXC 回退并拒绝显式误配。相同驱动改用 SDK FXC 后恢复窗口，隔离采集 7/7。上一轮品牌预览仅做静态验证，不再作为启动基线。
+
+- [x] Windows 品牌资源构建新增 embed-resource 后重新生成锁定 Cargo SBOM（650→657，无删除；7 项许可证声明 MIT 或 MIT OR Apache-2.0），离线可重现及五专项通过。
+- [x] 工作树、逐功能提交、产物分类与交接要求已写入 AGENTS.md。
+- [x] 侧栏和 README 共用品牌素材，普通 Windows 包内图标 10 层与 Shell 大小图标通过，macOS 和 Linux 打包结构通过。见[品牌验收](../reports/acceptance/v0.2.0/desktop-brand-windows.md)。
+- [x] Python 独立 Windows 桌面打包前统一成品 PE 清单：longPathAware、图标、DPI、权限、栈、实启与专项/全套 Python 通过。见[Windows 清单暂存](../reports/acceptance/v0.2.0/windows-desktop-manifest-staging.md)。
+- [ ] 签名后复查任务栏、Dock 和 Linux 启动器。GNU 原始链接合并警告、真实长路径 Lance 索引/重建及同候选验收仍未闭合；旧 PowerShell 合包未改。
+
+- [x] fd6f632 的 Windows、Linux 核心和原生桌面，以及三端打包烟测通过。历史工作树已在本地归档分支 07dc575 整理，验收摘要见该提交 reports/acceptance/v0.2.0/ci-pr2-fd6f632.md。新临时采集输出使用 .tmp/。
+- [ ] macOS 核心、桌面、自签作业未取得运行器，待授权复验。继续同版输入法、真人读屏、候选评测及三端安装升级回滚验收。
+
+## v0.2.0 独立视觉验证
+
+- [x] P2.2 Windows 普通独立桌面/CLI：真实 UIA 查询及自身 worker/ORT 模块；同库 CLI 读写及另一桌面都被独占锁拒绝，异库成功，退出后重试与原块 ID 不变。临时镜像缺自己 worker/ORT 安全失败且不借他包；自动恢复错误保留真实原因。52 单测、5 原生烟测、普通包实启。原项目 `reports/acceptance/v0.2.0/split-desktop-isolation-windows-handoff.json`。正式安装卸载/迁移回滚与三端候选仍未验。
+
+- [x] U2.3 Windows 原生窗口（合成 loopback）：预览取消/改变问题/改变模型零连接，5 次逐次明确授权仅发送实际可访问预览的有效 E1；中途及首包前取消、断流不作成功、迟到丢弃、可查本地原文并重新确认重试。持续终态和可访问预览已修。51 单测、五原生烟测通过。原项目 `reports/acceptance/v0.2.0/generation-consent-windows-handoff.json`；不替代真人读屏、IME、三端或候选门禁。
+
+- [x] 原文阅读：1440×920 四状态的分割线与输入栏原稿锚点相同；长引用翻页回到顶部，标题栏按钮关闭并还原焦点；未保存笔记按条文块和版本隔离，合成数据实际保存验证。50 单测、五原生烟测通过。原项目 `reports/acceptance/v0.2.0/reader-anchor-windows-handoff.json`。
+
+- [x] Windows 设计稿输入栏与低窗高：紧凑四边、宽窗纵向两边实测对齐；200% 给正文释放 174px。四行输入、焦点与反馈零位移验证，后台独立桌面的 UIA 导航已验证。详见原项目 `reports/acceptance/v0.2.0/dock-responsive-windows-handoff.json`。
+
+- [x] 基于 e4f89ea，宽屏侧栏收放、窄屏遮罩与焦点循环、原文工具栏等分。Windows driver 46 项测试，导航、会话、设置三套烟测通过。证据在原项目 reports/acceptance/v0.2.0/visual/rail-tab-final/capture.json 及 visual-parity-plan.md。
+- [x] 原文抽屉键盘焦点、设置行高与 96 DPI 回归检查 tools/check_settings_parity.py。46/46 与三套烟测通过，原项目 reports/acceptance/v0.2.0/visual/settings-round5 留存实窗。普通预览 dist/desktop-local-visual-density-284993f7 静态验包通过。
+- [x] 新建会话快捷键、引用去重、检索详情和原文效力标记。Windows 47 项测试和三套烟测通过，原项目 visual/chat-final 实窗及 dist/desktop-local-visual-chat-2b15f778 静态验包。
+- [ ] 核对字体与对话内容、最终 IME、长路径及三端真实读屏。保留 A2.2、B1.1、R1.2，未提交、未推送。
+
 
 Source plan: [tasks/plan.md](plan.md)  
 Spec: [最小个人法律知识库架构设计 v0.2](../docs/architecture/minimal-hybrid-kb-design.md)

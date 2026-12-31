@@ -1,0 +1,5 @@
+# LawKB 标识概念探索
+
+内置 ImageGen 首轮使用 `logo-brand` 方向，提示词如下。结果用于确定书页和负形字母的关系。最终资产直接使用仓库中的矢量路径，重建时无需调用生成工具。
+
+> Design an original logo concept proof for LawKB, a desktop legal research library. Show ONE pure flat deep forest green (#126452) vector-style silhouette, centered at about 60% size on a plain neutral white square. Absolutely NO text or wordmark anywhere. Concept: an open law book, whose right leaf is a bold folded ribbon forming the diagonals of a letter K, the left page reads as an L. Let a slim white channel at the gutter separate the two leaves, let the K emerge through bold angled cuts in the right-hand negative space. Front-facing, calm architectural proportions, compact roughly square silhouette. A modernist Swiss symbol, distinctly drawn with a couple of confident geometric filled shapes and a little softened detailing, visibly readable as a tiny 16px icon. Keep it extremely economical and ownable. No app container, no borders, no gradient, no outline, no pattern, no gavel, no conventional scales of justice, no shadow, no mockups, no labels, no letters outside the symbol.

@@ -20,6 +20,9 @@ lance-index.workspace = true
 futures.workspace = true
 tokio.workspace = true
 
+[target.'cfg(windows)'.dependencies]
+url.workspace = true
+
 [lints]
 workspace = true
 

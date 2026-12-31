@@ -23,7 +23,7 @@ class ReleaseWorkflowTests(unittest.TestCase):
         text = WORKFLOW.read_text(encoding="utf-8")
         for required in (
             "workflow_dispatch:",
-            'tags: ["v*"]',
+            'tags: ["v0.1.*"]',
             "ubuntu-latest",
             "macos-latest",
             "windows-latest",
@@ -68,6 +68,12 @@ class ReleaseWorkflowTests(unittest.TestCase):
         self.assertIn("-name '*.asc'", publish)
         self.assertNotIn("linux-deb-lifecycle.json", publish)
         self.assertIn("dist/linux-deb-lifecycle.json", workflow)
+
+    def test_split_tags_cannot_trigger_legacy_bundles(self):
+        for path in (WORKFLOW, WORKFLOW.with_name("linux-official-package.yml")):
+            text = path.read_text(encoding="utf-8")
+            self.assertIn('tags: ["v0.1.*"]', text)
+            self.assertNotIn('tags: ["v*"]', text)
 
     def test_legacy_unsigned_workflow_is_not_tag_publishable(self) -> None:
         text = LEGACY_WORKFLOW.read_text(encoding="utf-8")

@@ -9,16 +9,21 @@ rust-version.workspace = true
 fs2.workspace = true
 lawkb-app = { path = "../lawkb-app" }
 gpui-kit = { workspace = true, optional = true }
+unicode-segmentation = { version = "1.14", optional = true }
 tokio.workspace = true
 time.workspace = true
 
+serde.workspace = true
+serde_json.workspace = true
+tempfile.workspace = true
+
 [features]
 default = []
-gpui-ui = ["dep:gpui-kit"]
+gpui-ui = ["dep:gpui-kit", "dep:unicode-segmentation"]
 driver = ["gpui-ui", "gpui-kit/driver"]
 
-[dev-dependencies]
-tempfile.workspace = true
+[target.'cfg(windows)'.build-dependencies]
+embed-resource = "3.0.12"
 
 [lints]
 workspace = true

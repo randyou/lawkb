@@ -1,0 +1,119 @@
+name: Split portable RC verification
+on:
+  push:
+    branches: [ci/lawkb-v020-d7856e4]
+    paths:
+      - .github/workflows/split-rc.yml
+permissions:
+  contents: read
+jobs:
+  portable:
+    if: github.repository == 'randyou/lawkb'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {runner: ubuntu-latest, platform: linux, arch: x86_64, lib: libonnxruntime.so}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 150
+    env:
+      SOURCE_SHA: 95eef62e5e11e064b1b6670f90e1437d9b1cbe02
+      PLATFORM: ${{ matrix.platform }}
+      ARCH: ${{ matrix.arch }}
+      LIBRARY: ${{ matrix.lib }}
+      PYTHONDONTWRITEBYTECODE: '1'
+      CARGO_BUILD_JOBS: '3'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.SOURCE_SHA }}
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - uses: dtolnay/rust-toolchain@stable
+      - if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends clang libasound2-dev libclang-dev libegl1 libfontconfig-dev libfreetype-dev libgl1-mesa-dri libvulkan-dev libvulkan1 libwayland-dev libx11-xcb-dev libxcb-randr0-dev libxcb-shape0-dev libxcb-shm0-dev libxcb-xfixes0-dev libxcb-xkb-dev libxcb1-dev libxkbcommon-dev libxkbcommon-x11-dev mesa-vulkan-drivers pkg-config xauth xvfb
+          pkg-config --modversion fontconfig freetype2 xkbcommon
+      - name: Verify native platform and fetch locked inputs
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$SOURCE_SHA"
+          test "$(uname -m)" = "$ARCH"
+          cargo fetch --locked
+          python tools/generate_sbom.py --check
+          # GPUI locates its sibling through a second Cargo graph in build.rs.
+          python - <<'PY'
+          import json, os, subprocess
+          from pathlib import Path
+          cmd = ['cargo', 'metadata', '--format-version', '1']
+          graph = json.loads(subprocess.check_output(cmd + ['--locked', '--offline', '--features', 'lawkb-desktop/gpui-ui,lawkb-worker/fastembed-embeddings']))
+          if os.environ['PLATFORM'] != 'macos':
+              raise SystemExit(0)
+          apple, = [Path(p['manifest_path']).parent for p in graph['packages']
+                    if p['name'] == 'gpui_platform_apple' and p['version'] == '0.3.0']
+          subprocess.run(cmd, cwd=apple, check=True, stdout=subprocess.DEVNULL)
+          subprocess.run(cmd + ['--offline'], cwd=apple, check=True, stdout=subprocess.DEVNULL)
+          PY
+          python "tools/prepare_${PLATFORM}_release_resources.py" --output-root .tmp/resources --cache-dir .tmp/resource-cache
+      - name: Build and verify independent portable archives
+        shell: bash
+        env:
+          CARGO_NET_OFFLINE: 'true'
+        run: |
+          set -euo pipefail
+          for product in cli desktop; do
+            python tools/package_release.py --candidate --product "$product" --embedding-pack .tmp/resources/embedding-pack --onnx-runtime-lib ".tmp/resources/onnxruntime/$LIBRARY"
+          done
+          python - <<'PY'
+          import hashlib, json, os, subprocess, sys, tarfile
+          from pathlib import Path
+          def digest(p):
+              with p.open('rb') as stream:
+                  return hashlib.file_digest(stream, 'sha256').hexdigest()
+          platform, arch = os.environ['PLATFORM'], os.environ['ARCH']
+          shared = None
+          for product in ('cli', 'desktop'):
+              name = f'lawkb-{product}-v0.2.0-{platform}-{arch}'
+              archive = Path('dist') / (name + '.tar.gz')
+              checksum = digest(archive)
+              assert checksum == Path(str(archive)+'.sha256').read_text().split()[0]
+              dest = Path('.tmp/check') / product
+              with tarfile.open(archive) as source:
+                  assert all(m.isfile() and m.name.startswith(name + '/') for m in source)
+                  source.extractall(dest, filter='data')
+              root = dest / name
+              meta = json.loads((root/'release-manifest.json').read_bytes())['package']
+              assert meta['source_commit'] == os.environ['SOURCE_SHA'] and meta['product'] == product
+              subprocess.run([sys.executable, 'verify-package.py', '.', '--mode', 'candidate'], cwd=root, check=True)
+              files = {x:digest(root/x) for x in ('bin/lawkb-worker', 'models/embedding/model.onnx', 'bin/'+os.environ['LIBRARY'])}
+              assert files['models/embedding/model.onnx'] == '1294ea4b6331115a353d81f96b85e8c8d7fdcc284453d5b2fab5b016230aad38'
+              assert shared is None or files == shared
+              shared = files
+              print(name, checksum, files)
+          PY
+
+      - name: Retain cli candidate for three days
+        uses: actions/upload-artifact@v4
+        with:
+          name: lawkb-cli-v0.2.0-${{ matrix.platform }}-${{ matrix.arch }}-95eef62
+          path: |
+            dist/lawkb-cli-v0.2.0-${{ matrix.platform }}-${{ matrix.arch }}.tar.gz
+            dist/lawkb-cli-v0.2.0-${{ matrix.platform }}-${{ matrix.arch }}.tar.gz.sha256
+          retention-days: 3
+          compression-level: 0
+          if-no-files-found: error
+
+      - name: Retain desktop candidate for three days
+        uses: actions/upload-artifact@v4
+        with:
+          name: lawkb-desktop-v0.2.0-${{ matrix.platform }}-${{ matrix.arch }}-95eef62
+          path: |
+            dist/lawkb-desktop-v0.2.0-${{ matrix.platform }}-${{ matrix.arch }}.tar.gz
+            dist/lawkb-desktop-v0.2.0-${{ matrix.platform }}-${{ matrix.arch }}.tar.gz.sha256
+          retention-days: 3
+          compression-level: 0
+          if-no-files-found: error

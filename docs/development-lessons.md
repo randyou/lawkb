@@ -2,6 +2,18 @@
 
 进度和未完成项见 [任务清单](../tasks/todo.md)。这里记录可重现的判断方法。经验变化时更新原条目，并链接测试或报告。
 
+## 引用列表对照时分开检查行距与位置
+
+设计稿与合成资料的正文长度不同时，首条引用的纵坐标会变化。仅对同一缩放、主题和折叠状态，在多个横向位置核对连续分隔线并比较相邻行距。长版本号、展开详情与换行场景另用语义和焦点测试。见 [几何检查](../tools/check_chat_geometry.py) 的 --citations 选项与 [实测结果](../reports/acceptance/v0.2.0/citation-layout-windows.md)。
+
+## Windows 着色器编译成功后仍需打开真实窗口
+
+GPUI 的 Direct3D 11 管线要求 Windows SDK 的 FXC。将 GPUI_FXC_PATH 指向 DXC 可通过链接和静态验包，却在创建窗口时出现 Creating DirectX render pipelines 及 0x80070057。遇到驱动提示 no window is open 时先读启动日志，让 GPUI 自动查找 SDK 或显式指定 fxc.exe，再验证窗口响应和正常退出。见 [打包回归](../tools/test_cross_platform_packaging.py) 中的 test_windows_gpui_shader_compiler。
+
+## Windows 桌面应用图标要验证最终 EXE
+
+仓库里有 ICO 或侧栏显示 SVG 时，资源管理器仍可能使用默认图标。GPUI 读取 EXE 的第 1 号图标组，Windows Shell 按索引 0 提取第一组。编译阶段嵌入 ICO，打包后通过 [资源检查](../tools/check_windows_desktop_manifest.py) 比较图标组和逐层数据，再用 ExtractIconExW 核对大小图标。只读资源检查不能代替启动后任务栏的目检。见 [品牌验收](../reports/acceptance/v0.2.0/desktop-brand-windows.md)。
+
 ## 检索命中后仍要检查证据方向
 
 **症状**：目标条文排名第一，问题却把禁止当成许可，或者把可选行为当成义务。
@@ -58,6 +70,10 @@
 - 引用检查误拒时，先查看提取到的完整法名。自然问句里的“法律适用”曾被拆成以“法律”结尾的法名。对照测试自然问句、包含同一词组的真实格式法名和相反主张。一次正确的拒答也可能由无关检查触发，修复后要检查拒答理由。
 - 相关分数接近门槛时，先检查正文能否直接回答。连续三组匹配曾不足以确认楼层，尽管原文明示地点。支持楼层的补判要求正文肯定断言、同一主体和确切楼层。注意摘录截断或丢弃问号会让条件与疑问看起来像事实。
 - 复测时保留修复前的二进制和相同输入。Windows 构建出现页文件或内存分配失败时，等其他 Cargo 进程结束，再用 `-j 1` 串行重试。多个子 Agent 使用同一构建目录时只指定一人执行构建。
+
+## Windows 桌面 manifest 暂存不是长路径生命周期验收
+
+GPUI 0.3.0 的 windows-manifest 经过多个依赖传递启用。GNU 默认资源合并警告出现时，先读取实际成品 PE 清单与栈，而不是修改第三方缓存或假设最后一个清单生效。使用 SDK `mt.exe` 在签名前仅改独立暂存副本，核对成品权限、DPI、兼容性、长路径、图标和栈；已有合格 PE 不重写，带证书目录且需要变更时拒绝。比较源/成品代码节及资源节、验证实际启动，与操作系统或 Lance 长路径限制分开。见 [本地复验](../reports/acceptance/v0.2.0/windows-desktop-manifest-staging.md)。
 
 ## Windows 构建与运行
 

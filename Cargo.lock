@@ -6612,7 +6612,7 @@ dependencies = [
 
 [[package]]
 name = "lawkb-app"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "async-trait",
  "hex",
@@ -6630,7 +6630,7 @@ dependencies = [
 
 [[package]]
 name = "lawkb-cli"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "clap",
  "lawkb-app",
@@ -6643,19 +6643,23 @@ dependencies = [
 
 [[package]]
 name = "lawkb-desktop"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
+ "embed-resource",
  "fs2",
  "gpui-kit",
  "lawkb-app",
+ "serde",
+ "serde_json",
  "tempfile",
  "time",
  "tokio",
+ "unicode-segmentation",
 ]
 
 [[package]]
 name = "lawkb-engine"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "fs2",
  "futures",
@@ -6670,12 +6674,13 @@ dependencies = [
  "thiserror 2.0.21",
  "time",
  "tokio",
+ "url",
  "uuid",
 ]
 
 [[package]]
 name = "lawkb-llm"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "async-trait",
  "futures-util",
@@ -6692,7 +6697,7 @@ dependencies = [
 
 [[package]]
 name = "lawkb-worker"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "euclid 0.20.14",
  "fastembed",

@@ -4,13 +4,29 @@
 )]
 
 #[cfg(any(feature = "gpui-ui", test))]
+mod chat;
+#[cfg(any(feature = "gpui-ui", test))]
+mod preferences;
+#[cfg(any(feature = "gpui-ui", test))]
 mod presenter;
+#[cfg(feature = "gpui-ui")]
+mod reader_text;
+#[cfg(any(feature = "gpui-ui", test))]
+mod retrieval_notices;
 #[cfg(any(feature = "gpui-ui", test))]
 mod service;
+#[cfg(any(feature = "gpui-ui", test))]
+mod settings;
+#[cfg(feature = "gpui-ui")]
+mod settings_controls;
+#[cfg(feature = "gpui-ui")]
+mod settings_focus;
 #[cfg(any(feature = "gpui-ui", test))]
 mod single_instance;
 #[cfg(feature = "gpui-ui")]
 mod view;
+#[cfg(any(feature = "gpui-ui", test))]
+mod visual;
 
 #[cfg(feature = "gpui-ui")]
 use gpui_kit::{
@@ -71,6 +87,7 @@ fn main() {
     application().with_assets(assets::Assets).run(|cx| {
         startup_log("GPUI event loop entered");
         init(cx);
+        gpui_kit::component::set_locale("zh-CN");
         startup_log("GPUI initialization completed");
         let options = WindowOptions {
             window_bounds: Some(WindowBounds::centered(

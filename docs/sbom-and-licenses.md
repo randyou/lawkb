@@ -18,6 +18,16 @@ a stale lockfile or uncached dependency fails instead of silently changing the
 inventory. The serial number is derived from the normalized SBOM content; no
 wall-clock timestamp is embedded, which makes `--check` suitable for CI.
 
+## v0.2 Windows desktop resource build inventory
+
+The Windows desktop icon build adds `embed-resource` 3.0.12 (MIT) and six
+newly resolved transitive Cargo packages. Regeneration increases the locked
+inventory from 650 to 657 components with no removals. The seven declarations
+are MIT or MIT OR Apache-2.0; these are recorded supplier declarations, not
+independent legal approval. The generator, lockfile and reproducibility check
+remain the source of truth. Build dependencies are not extra shipped runtime
+components merely because they appear in this inventory.
+
 ## Scope and Release Gate
 
 This SBOM covers Rust crates, including target-specific and development

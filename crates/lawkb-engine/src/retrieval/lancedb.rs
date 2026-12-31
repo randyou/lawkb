@@ -91,6 +91,31 @@ pub(crate) async fn drop_table_if_exists(index_root: &Path, table_name: &str) ->
     Ok(true)
 }
 
+// Lance's direct writer persists through MoveFileExW without the verbatim
+// prefix. Its local ObjectStore writer uses the same files without that path.
+// Leave UNC and short paths on their existing provider.
+#[cfg(windows)]
+fn long_drive_uri(path: &Path) -> Option<String> {
+    use std::os::windows::ffi::OsStrExt;
+    use std::path::Prefix;
+
+    // Allow room below the database for table names, index UUIDs and fragments.
+    const FILE_SUFFIX_BUDGET: usize = 144;
+    if path.as_os_str().encode_wide().count() + FILE_SUFFIX_BUDGET < 260 {
+        return None;
+    }
+    match path.components().next()? {
+        std::path::Component::Prefix(prefix)
+            if matches!(prefix.kind(), Prefix::Disk(_) | Prefix::VerbatimDisk(_)) => {}
+        _ => return None,
+    }
+    let url = url::Url::from_file_path(path).ok()?;
+    Some(format!(
+        "file-object-store://{}",
+        &url[url::Position::BeforePath..]
+    ))
+}
+
 async fn connect_index(index_root: &Path) -> Result<lancedb::Connection> {
     let db_path = index_root.join("lancedb");
     let uri = db_path.to_str().ok_or_else(|| {
@@ -99,6 +124,10 @@ async fn connect_index(index_root: &Path) -> Result<lancedb::Connection> {
             db_path.display()
         ))
     })?;
+    #[cfg(windows)]
+    if let Some(local) = long_drive_uri(&db_path) {
+        return connect(&local).execute().await.map_err(retrieval);
+    }
     connect(uri).execute().await.map_err(retrieval)
 }
 
@@ -303,6 +332,11 @@ pub(crate) async fn hybrid_search(
     let mut hits = Vec::new();
     let mut seen = std::collections::HashSet::new();
     for (position, batch) in hybrid_batches.iter().enumerate() {
+        // A filtered Lance query may return a zero-row, zero-column batch.
+        // There is no ID to decode; nonempty batches must still validate their ID column.
+        if batch.num_rows() == 0 {
+            continue;
+        }
         let ids = string_column(batch, "id")?;
         let scores = batch
             .column_by_name("_relevance_score")
@@ -382,6 +416,11 @@ pub(crate) async fn lexical_search(
     let mut hits = Vec::new();
     let mut seen = std::collections::HashSet::new();
     for batch in &batches {
+        // A filtered Lance query may return a zero-row, zero-column batch.
+        // There is no ID to decode; nonempty batches must still validate their ID column.
+        if batch.num_rows() == 0 {
+            continue;
+        }
         let ids = string_column(batch, "id")?;
         for row in 0..batch.num_rows() {
             let block_id = ids.value(row).parse::<BlockRevisionId>().map_err(|error| {
@@ -435,6 +474,11 @@ fn ids_to_ranks(batches: &[RecordBatch]) -> Result<HashMap<BlockRevisionId, usiz
     let mut ranks = HashMap::new();
     let mut next_rank = 1;
     for batch in batches {
+        // A filtered Lance query may return a zero-row, zero-column batch.
+        // There is no ID to decode; nonempty batches must still validate their ID column.
+        if batch.num_rows() == 0 {
+            continue;
+        }
         let ids = string_column(batch, "id")?;
         for row in 0..batch.num_rows() {
             let block_id = ids.value(row).parse::<BlockRevisionId>().map_err(|error| {
@@ -454,6 +498,11 @@ fn dense_candidates(batches: &[RecordBatch]) -> Result<HashMap<BlockRevisionId, 
     let mut candidates = HashMap::new();
     let mut next_rank = 1;
     for batch in batches {
+        // A filtered Lance query may return a zero-row, zero-column batch.
+        // There is no ID to decode; nonempty batches must still validate their ID column.
+        if batch.num_rows() == 0 {
+            continue;
+        }
         let ids = string_column(batch, "id")?;
         let distances = batch
             .column_by_name("_distance")
@@ -493,7 +542,29 @@ fn retrieval(error: impl std::fmt::Display) -> KbError {
 
 #[cfg(test)]
 mod tests {
-    use super::expand_lexical_query;
+    use super::*;
+
+    #[test]
+    fn empty_query_batches_are_not_malformed_rows() {
+        let empty = RecordBatch::new_empty(Arc::new(Schema::empty()));
+        assert!(
+            ids_to_ranks(std::slice::from_ref(&empty))
+                .unwrap()
+                .is_empty()
+        );
+        assert!(dense_candidates(&[empty]).unwrap().is_empty());
+        let malformed = RecordBatch::try_new(
+            Arc::new(Schema::new(vec![Field::new(
+                "wrong",
+                DataType::Utf8,
+                false,
+            )])),
+            vec![Arc::new(StringArray::from(vec!["not an id"]))],
+        )
+        .unwrap();
+        assert!(ids_to_ranks(std::slice::from_ref(&malformed)).is_err());
+        assert!(dense_candidates(&[malformed]).is_err());
+    }
 
     #[test]
     fn lexical_query_expansion_keeps_original_text_and_adds_legal_aliases() {

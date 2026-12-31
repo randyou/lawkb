@@ -5,11 +5,12 @@ use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, Sender};
 use std::thread;
 
+use lawkb_app::tuning::DesktopAnswerPreview;
 use lawkb_app::{
-    AnswerError, AnswerEvent, AnswerRequest, AuthorityFilter, AuthorityStatus, BackupOutcome,
-    BlockRevisionId, CleanupReport, ConsentGrant, GenerationId, ImportOutcome, KbApp,
-    MaintenanceSnapshot, ModelProfile, NewDocument, Note, NoteId, RecoveryReport, RestoreOutcome,
-    SearchFilters, SearchOutcome, SearchRequest, SourceKind, StoredBlock,
+    AnswerError, AnswerEvent, AuthorityFilter, AuthorityStatus, BackupOutcome, BlockRevisionId,
+    CleanupReport, ConsentGrant, GenerationId, ImportOutcome, KbApp, MaintenanceSnapshot,
+    ModelProfile, NewDocument, Note, NoteId, RecoveryReport, RestoreOutcome, SearchFilters,
+    SearchOutcome, SearchRequest, SourceKind, StoredBlock,
 };
 use tokio::sync::mpsc::{UnboundedReceiver, unbounded_channel};
 
@@ -35,13 +36,22 @@ pub enum Command {
     RecoverGenerations,
     CleanupRetired,
     Search {
+        limit: Option<usize>,
         request_id: u64,
-        query: String,
-        filters: SearchFilters,
+        scope: SearchRequest,
+    },
+    PrepareAnswer {
+        request_id: u64,
+        scope: SearchRequest,
+        expected_snapshot: String,
+        endpoint: String,
+        model: String,
     },
     Show {
         block_id: BlockRevisionId,
+        expected_version: lawkb_app::LegalVersionId,
     },
+    LoadReviewNotes,
     CreateNote {
         block_id: BlockRevisionId,
         body: String,
@@ -55,14 +65,23 @@ pub enum Command {
         endpoint: String,
         model: String,
         api_key_env: String,
-        question: String,
-        evidence_limit: usize,
+        preview: DesktopAnswerPreview,
         consent: bool,
+        cancelled: tokio::sync::watch::Receiver<bool>,
     },
 }
 
 #[derive(Debug)]
 pub enum WorkerEvent {
+    TuningReady(lawkb_app::tuning::RequestInfo),
+    RequestBound {
+        request_id: u64,
+        answer: bool,
+        info: lawkb_app::tuning::RequestInfo,
+    },
+    SavedWorkspace(PathBuf),
+    SavedWorkspaceUnavailable(String),
+    PreferenceWarning(&'static str),
     Opened {
         path: PathBuf,
         embedding_pack: Option<PathBuf>,
@@ -110,11 +129,16 @@ pub enum WorkerEvent {
         request_id: u64,
         outcome: SearchOutcome,
     },
+    AnswerPreview {
+        request_id: u64,
+        result: Result<DesktopAnswerPreview, String>,
+    },
     Block {
         block: StoredBlock,
         notes: Vec<Note>,
         review_notes: Vec<Note>,
     },
+    ReviewNotes(Vec<Note>),
     NoteSaved {
         note: Note,
         block_id: Option<BlockRevisionId>,
@@ -235,13 +259,122 @@ fn run_worker(
     };
     let mut app: Option<KbApp> = None;
     let mut active_path: Option<PathBuf> = None;
-    while let Ok(command) = commands.recv() {
-        if let Some(event) = handle_command(command, &mut app, &mut active_path, &runtime, events)
-            && events.send(event).is_err()
-        {
-            break;
+    let mut preferences = crate::preferences::user_directory()
+        .and_then(|dir| crate::preferences::DesktopPreferences::load(&dir));
+    match &preferences {
+        Ok(prefs) => {
+            if let Some(path) = prefs.workspace() {
+                let _ = events.send(WorkerEvent::SavedWorkspace(path.to_owned()));
+                let event = reopen_workspace(path, &mut app, &mut active_path, &runtime, events);
+                let opened = matches!(event, WorkerEvent::Opened { .. });
+                if events.send(event).is_err() {
+                    return;
+                }
+                if opened {
+                    send_tuning_status(app.as_ref(), events);
+                }
+            }
+        }
+        Err(_) => {
+            let _ = events.send(WorkerEvent::PreferenceWarning(
+                "无法读取桌面偏好，已保留原文件。本次可手动打开工作区。",
+            ));
         }
     }
+    while let Ok(command) = commands.recv() {
+        let Some(event) = handle_command(command, &mut app, &mut active_path, &runtime, events)
+        else {
+            continue;
+        };
+        let opened = matches!(
+            event,
+            WorkerEvent::Opened { .. } | WorkerEvent::Restored { .. }
+        );
+        let save_failed = match &event {
+            WorkerEvent::Opened { path, .. }
+            | WorkerEvent::Restored {
+                restored_dir: path, ..
+            } => preferences
+                .as_mut()
+                .map_or(true, |prefs| prefs.remember(path).is_err()),
+            _ => false,
+        };
+        if events.send(event).is_err() {
+            break;
+        }
+        if opened {
+            send_tuning_status(app.as_ref(), events);
+        }
+        if save_failed {
+            let _ = events.send(WorkerEvent::PreferenceWarning(
+                "工作区已打开，但目录未能保存。请检查配置文件是否已变更或不可写。",
+            ));
+        }
+    }
+}
+
+fn bind_request(
+    app: &KbApp,
+    limit: Option<usize>,
+) -> Result<lawkb_app::tuning::RequestSnapshot<'_>, String> {
+    let dir = crate::preferences::user_directory().map_err(|_| "无法访问用户配置目录")?;
+    crate::preferences::TuningFile::request(&dir, app, limit)
+        .map_err(|_| "无法读取或校验调优配置，请检查 tuning.user.json 和当前策略。".to_owned())
+}
+fn send_tuning_status(
+    app: Option<&KbApp>,
+    events: &tokio::sync::mpsc::UnboundedSender<WorkerEvent>,
+) {
+    if let Some(app) = app {
+        let event = match bind_request(app, None) {
+            Ok(snapshot) => WorkerEvent::TuningReady(snapshot.info().clone()),
+            Err(_) => WorkerEvent::PreferenceWarning(
+                "调优配置不可用，请检查 tuning.user.json 和当前策略。",
+            ),
+        };
+        let _ = events.send(event);
+    }
+}
+
+fn reopen_workspace(
+    path: &Path,
+    app: &mut Option<KbApp>,
+    active_path: &mut Option<PathBuf>,
+    runtime: &tokio::runtime::Runtime,
+    events: &tokio::sync::mpsc::UnboundedSender<WorkerEvent>,
+) -> WorkerEvent {
+    // Manual open can initialize a new library. Never do that for a stale preference.
+    if path.join("library.sqlite3").is_file() {
+        match handle_command(
+            Command::Open {
+                path: path.to_owned(),
+                embedding_pack: None,
+            },
+            app,
+            active_path,
+            runtime,
+            events,
+        ) {
+            Some(event @ WorkerEvent::Opened { .. }) => return event,
+            Some(WorkerEvent::Failed { message, .. }) => {
+                // Do not misreport an existing but locked library or a missing
+                // product resource as a disconnected storage device.
+                return WorkerEvent::SavedWorkspaceUnavailable(format!(
+                    "上次的工作区无法打开，原路径已保留。请按以下原因处理后在设置中重试：{message}"
+                ));
+            }
+            _ => {}
+        }
+    }
+    let detail = match std::fs::metadata(path) {
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            "找不到保存的目录。请检查移动磁盘是否已连接，或选择其他目录。".to_owned()
+        }
+        Err(error) => format!("无法读取保存的目录。请检查连接与读取权限。原始诊断：{error}"),
+        Ok(metadata) if !metadata.is_dir() => "保存的位置不是目录。请选择原工作区目录。".to_owned(),
+        Ok(_) => "未能访问此目录中的资料库文件。请检查目录、文件和读取权限。".to_owned(),
+    };
+    WorkerEvent::SavedWorkspaceUnavailable(format!("{detail}上次保存的位置已保留。"))
 }
 
 fn handle_command(
@@ -347,7 +480,7 @@ fn handle_command(
                     generation,
                     maintenance: app.maintenance_snapshot().ok(),
                 }),
-                Err(error) => Some(failure(None, error)),
+                Err(error) => Some(failure(None, index_rebuild_error(error.to_string()))),
             },
         },
         Command::RefreshMaintenance => match app.as_ref() {
@@ -377,23 +510,67 @@ fn handle_command(
             },
         },
         Command::Search {
+            limit,
             request_id,
-            query,
-            filters,
+            scope,
         } => match app.as_ref() {
             None => Some(failure(Some(request_id), "open a workspace first")),
-            Some(app) => match runtime.block_on(app.search(&search_request(query, filters))) {
-                Ok(outcome) => Some(WorkerEvent::Search {
+            Some(app) => {
+                let snapshot = match bind_request(app, limit) {
+                    Ok(snapshot) => snapshot,
+                    Err(error) => return Some(failure(Some(request_id), error)),
+                };
+                let _ = events.send(WorkerEvent::RequestBound {
                     request_id,
-                    outcome,
-                }),
-                Err(error) => Some(failure(Some(request_id), error)),
-            },
+                    answer: false,
+                    info: snapshot.info().clone(),
+                });
+                match runtime.block_on(snapshot.search(scope)) {
+                    Ok(outcome) => Some(WorkerEvent::Search {
+                        request_id,
+                        outcome,
+                    }),
+                    Err(error) => Some(failure(Some(request_id), error)),
+                }
+            }
         },
-        Command::Show { block_id } => match app.as_ref() {
+        Command::PrepareAnswer {
+            request_id,
+            scope,
+            expected_snapshot,
+            endpoint,
+            model,
+        } => {
+            let result = (|| {
+                let app = app.as_ref().ok_or("open a workspace first")?;
+                let snapshot = bind_request(app, Some(scope.limit))?;
+                if snapshot.info().fingerprint != expected_snapshot {
+                    return Err("检索配置或模型已变化，请重新检索后预览".into());
+                }
+                let profile =
+                    ModelProfile::new(&endpoint, &model, None, 60).map_err(|e| e.to_string())?;
+                runtime
+                    .block_on(snapshot.prepare_scoped_answer(scope, &profile))
+                    .map_err(|e| e.to_string())
+            })();
+            Some(WorkerEvent::AnswerPreview { request_id, result })
+        }
+        Command::LoadReviewNotes => match app.as_ref() {
+            None => Some(failure(None, "open a workspace first")),
+            Some(app) => Some(match app.review_notes() {
+                Ok(notes) => WorkerEvent::ReviewNotes(notes),
+                Err(error) => failure(None, error),
+            }),
+        },
+        Command::Show {
+            block_id,
+            expected_version,
+        } => match app.as_ref() {
             None => Some(failure(None, "open a workspace first")),
             Some(app) => match app.show(block_id) {
-                Ok(Some(block)) => {
+                Ok(Some(block))
+                    if block.block_id == block_id && block.version_id == expected_version =>
+                {
                     let notes = app.notes_for_block(block_id).unwrap_or_default();
                     let review_notes = app.review_notes().unwrap_or_default();
                     Some(WorkerEvent::Block {
@@ -402,7 +579,10 @@ fn handle_command(
                         review_notes,
                     })
                 }
-                Ok(None) => Some(failure(None, "block no longer exists")),
+                Ok(Some(_) | None) => Some(failure(
+                    None,
+                    "原文引用的块或版本已不可用，请重新检索核对；没有替换为其他修订。",
+                )),
                 Err(error) => Some(failure(None, error)),
             },
         },
@@ -445,9 +625,9 @@ fn handle_command(
             endpoint,
             model,
             api_key_env,
-            question,
-            evidence_limit,
+            preview,
             consent,
+            cancelled,
         } => {
             let Some(app) = app.as_ref() else {
                 let _ = events.send(WorkerEvent::Answer {
@@ -465,9 +645,9 @@ fn handle_command(
                     endpoint,
                     model,
                     api_key_env,
-                    question,
-                    evidence_limit,
+                    preview,
                     consent,
+                    cancelled,
                 },
             );
             None
@@ -480,9 +660,9 @@ struct AnswerCommand {
     endpoint: String,
     model: String,
     api_key_env: String,
-    question: String,
-    evidence_limit: usize,
+    preview: DesktopAnswerPreview,
     consent: bool,
+    cancelled: tokio::sync::watch::Receiver<bool>,
 }
 
 fn stream_answer(
@@ -498,11 +678,15 @@ fn stream_answer(
             event: AnswerEvent::Failed(message),
         });
     };
+    if *command.cancelled.borrow() || command.cancelled.has_changed().is_err() {
+        send_failed("已停止生成".into());
+        return;
+    }
     if !command.consent {
         send_failed("explicit consent is required before sending evidence".into());
         return;
     }
-    if command.question.trim().is_empty() {
+    if command.preview.scope.query.trim().is_empty() {
         send_failed("enter a question for the model".into());
         return;
     }
@@ -522,7 +706,18 @@ fn stream_answer(
         }
     };
     let consent = ConsentGrant::grant(&profile);
-    let request = AnswerRequest::new(command.question, command.evidence_limit);
+    let snapshot = match bind_request(app, Some(command.preview.bound_result_limit)) {
+        Ok(snapshot) => snapshot,
+        Err(message) => {
+            send_failed(message);
+            return;
+        }
+    };
+    let _ = events.send(WorkerEvent::RequestBound {
+        request_id,
+        answer: true,
+        info: snapshot.answer_info(&consent),
+    });
     let (answer_tx, mut answer_rx) = unbounded_channel::<AnswerEvent>();
     let forward = async {
         while let Some(event) = answer_rx.recv().await {
@@ -534,14 +729,32 @@ fn stream_answer(
             }
         }
     };
-    let answer = app.answer_with_profile(request, &consent, profile, answer_tx);
-    let (result, ()) = runtime.block_on(async { tokio::join!(answer, forward) });
+    let answer =
+        snapshot.answer_preview_with_profile(command.preview, &consent, profile, answer_tx);
+    let result = runtime.block_on(await_answer_or_cancel(command.cancelled, async {
+        tokio::join!(answer, forward).0
+    }));
+    let Some(result) = result else {
+        send_failed("已停止生成；本地证据仍可核验".into());
+        return;
+    };
     if let Err(error) = result {
         let message = match error {
             AnswerError::ReceiverClosed => "desktop event receiver closed".into(),
             other => other.to_string(),
         };
         send_failed(message);
+    }
+}
+
+async fn await_answer_or_cancel<T>(
+    mut cancelled: tokio::sync::watch::Receiver<bool>,
+    work: impl std::future::Future<Output = T>,
+) -> Option<T> {
+    tokio::select! {
+        biased;
+        _=cancelled.wait_for(|value|*value)=>None,
+        completed=work=>Some(completed),
     }
 }
 
@@ -684,10 +897,28 @@ fn embedding_matches(
     })
 }
 
-fn search_request(query: String, filters: SearchFilters) -> SearchRequest {
-    SearchRequest::new(query, 10, time::OffsetDateTime::now_utc().date())
+pub(crate) fn search_request(query: String, filters: SearchFilters, limit: usize) -> SearchRequest {
+    SearchRequest::new(query, limit, time::OffsetDateTime::now_utc().date())
         .with_authority_filter(AuthorityFilter::IncludeAll)
         .with_filters(filters)
+}
+
+/// Preserve the backend diagnosis; only add a Windows path hint when the
+/// failure includes an over-limit Lance destination and a relevant OS error.
+fn index_rebuild_error(error: String) -> String {
+    if cfg!(windows)
+        && (error.contains("(os error 3)") || error.contains("(os error 206)"))
+        && error
+            .split_once("failed to persist temp file to ")
+            .and_then(|(_, rest)| rest.split_once(": "))
+            .is_some_and(|(path, _)| path.encode_utf16().count() >= 260)
+    {
+        format!(
+            "Windows 索引路径可能过长。请备份后将工作区恢复到较短的本地目录再重建索引。原始错误：{error}"
+        )
+    } else {
+        error
+    }
 }
 
 fn import_markdown(
@@ -734,9 +965,12 @@ fn import_markdown(
         tags: Vec::new(),
     };
     let outcome = app.import(&document).map_err(|error| error.to_string())?;
-    let generation = runtime
-        .block_on(app.rebuild_index())
-        .map_err(|error| error.to_string())?;
+    let generation = runtime.block_on(app.rebuild_index()).map_err(|error| {
+        format!(
+            "资料已入库，但索引重建失败。修复问题后重建索引即可，无需重复导入。{}",
+            index_rebuild_error(error.to_string())
+        )
+    })?;
     Ok((outcome, generation))
 }
 
@@ -750,8 +984,161 @@ fn failure(request_id: Option<u64>, error: impl ToString) -> WorkerEvent {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn stale_workspace_never_initializes_an_empty_library() {
+        let dir = tempfile::tempdir().unwrap();
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+        let (tx, _rx) = tokio::sync::mpsc::unbounded_channel();
+        for path in [dir.path().join("missing"), dir.path().to_owned()] {
+            let event = super::reopen_workspace(&path, &mut None, &mut None, &runtime, &tx);
+            let WorkerEvent::SavedWorkspaceUnavailable(reason) = event else {
+                panic!("expected a saved workspace diagnostic");
+            };
+            assert!(reason.contains("保存的位置已保留"));
+            assert!(reason.contains(if path == dir.path() {
+                "资料库文件"
+            } else {
+                "找不到保存的目录"
+            }));
+            assert!(!path.join("library.sqlite3").exists());
+        }
+        assert!(dir.path().read_dir().unwrap().next().is_none());
+    }
+
+    #[test]
+    fn saved_workspace_lock_failure_preserves_the_actual_diagnosis_and_can_retry() {
+        let dir = tempfile::tempdir().unwrap();
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+        let (tx, _rx) = tokio::sync::mpsc::unbounded_channel();
+        let owner = KbApp::open(dir.path()).unwrap();
+        let mut app = None;
+        let mut active = None;
+        let event = super::reopen_workspace(dir.path(), &mut app, &mut active, &runtime, &tx);
+        let WorkerEvent::SavedWorkspaceUnavailable(message) = event else {
+            panic!("Expected saved workspace lock conflict");
+        };
+        assert!(message.contains("原路径已保留"));
+        assert!(message.contains("another writer"), "{message}");
+        assert!(app.is_none() && active.is_none());
+        assert!(dir.path().join("library.sqlite3").is_file());
+        drop(owner);
+        let retried = super::reopen_workspace(dir.path(), &mut app, &mut active, &runtime, &tx);
+        assert!(matches!(retried, WorkerEvent::Opened { .. }));
+        assert!(app.is_some() && active.as_deref() == Some(dir.path()));
+    }
+
     use super::*;
     use lawkb_app::{GenerationInfo, GenerationStatus};
+
+    #[tokio::test]
+    async fn cancelled_generation_future_is_dropped_and_pre_cancelled_work_is_not_polled() {
+        use std::sync::{
+            Arc,
+            atomic::{AtomicBool, Ordering},
+        };
+        struct MarkDropped(Arc<AtomicBool>);
+        impl Drop for MarkDropped {
+            fn drop(&mut self) {
+                self.0.store(true, Ordering::SeqCst);
+            }
+        }
+        let (cancel, receiver) = tokio::sync::watch::channel(false);
+        let (started_tx, started_rx) = tokio::sync::oneshot::channel();
+        let dropped = Arc::new(AtomicBool::new(false));
+        let guard = dropped.clone();
+        let job = async move {
+            let _tracked = MarkDropped(guard);
+            let _ = started_tx.send(());
+            std::future::pending::<()>().await;
+        };
+        let signal = async {
+            started_rx.await.unwrap();
+            cancel.send(true).unwrap();
+        };
+        let (result, ()) = tokio::time::timeout(std::time::Duration::from_secs(2), async {
+            tokio::join!(await_answer_or_cancel(receiver, job), signal)
+        })
+        .await
+        .unwrap();
+        assert!(result.is_none() && dropped.load(Ordering::SeqCst));
+        let (_sender, receiver) = tokio::sync::watch::channel(true);
+        assert!(
+            await_answer_or_cancel(receiver, async {
+                panic!("pre-cancelled work was polled");
+            })
+            .await
+            .is_none()
+        );
+    }
+
+    #[test]
+    fn citation_version_mismatch_is_rejected_instead_of_opening_another_revision() {
+        let dir = tempfile::tempdir().unwrap();
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+        let mut app = None;
+        install_workspace(&mut app, dir.path(), None).unwrap();
+        let doc = dir.path().join("sample.md");
+        fs::write(&doc, "第一条 劳动合同解除应当支付补偿。").unwrap();
+        import_markdown(app.as_mut().unwrap(), &doc, &runtime).unwrap();
+        let found = runtime
+            .block_on(app.as_ref().unwrap().search_now("劳动合同解除", 5))
+            .unwrap();
+        let hit = &found.hits[0];
+        let (events, _) = unbounded_channel();
+        let mut active = Some(dir.path().to_owned());
+        let wrong = "00000000-0000-0000-0000-000000000001".parse().unwrap();
+        let rejected = handle_command(
+            Command::Show {
+                block_id: hit.block_id,
+                expected_version: wrong,
+            },
+            &mut app,
+            &mut active,
+            &runtime,
+            &events,
+        )
+        .unwrap();
+        assert!(matches!(rejected, WorkerEvent::Failed { .. }));
+        let accepted = handle_command(
+            Command::Show {
+                block_id: hit.block_id,
+                expected_version: hit.version_id,
+            },
+            &mut app,
+            &mut active,
+            &runtime,
+            &events,
+        )
+        .unwrap();
+        assert!(
+            matches!(accepted,WorkerEvent::Block{block,..} if block.version_id==hit.version_id&&block.block_id==hit.block_id)
+        );
+    }
+
+    #[test]
+    fn desktop_limit_applies_to_the_next_search_without_losing_scope() {
+        let filters = SearchFilters {
+            jurisdiction: Some("cn".into()),
+            ..SearchFilters::default()
+        };
+        let first = search_request("first".into(), filters.clone(), 10);
+        for (requested, expected) in [(1, 1), (11, 11), (100, 100), (101, 100)] {
+            let next = search_request("next".into(), filters.clone(), requested);
+            assert_eq!(next.limit, expected);
+            assert_eq!(next.filters.jurisdiction.as_deref(), Some("cn"));
+            assert_eq!(next.authority_filter, AuthorityFilter::IncludeAll);
+        }
+        assert_eq!(first.limit, 10);
+    }
 
     #[test]
     fn builds_metadata_filters_from_desktop_inputs() {
@@ -844,6 +1231,161 @@ mod tests {
             workspace.is_dir(),
             "the original authority workspace is retained"
         );
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn long_drive_index_rebuilds_in_place_and_survives_reopen() {
+        use std::os::windows::ffi::OsStrExt;
+        let directory = tempfile::tempdir().unwrap();
+        let mut root = directory.path().join("中文 案卷 #100%");
+        for i in 0..5 {
+            root.push(format!("{i}-{}", "a".repeat(60)));
+        }
+        assert!(root.as_os_str().encode_wide().count() > 260);
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+        let mut app = None;
+        install_workspace(&mut app, &root, None).unwrap();
+        let document = directory.path().join("sample.md");
+        fs::write(&document, "第一条 合成资料劳动合同解除经济补偿。").unwrap();
+        import_markdown(app.as_mut().unwrap(), &document, &runtime).unwrap();
+        runtime
+            .block_on(app.as_mut().unwrap().rebuild_index())
+            .unwrap();
+        drop(app.take());
+        assert!(
+            fs::read_dir(root.join("index/lancedb"))
+                .unwrap()
+                .any(|entry| {
+                    entry
+                        .unwrap()
+                        .path()
+                        .extension()
+                        .is_some_and(|ext| ext == "lance")
+                })
+        );
+        install_workspace(&mut app, &root, None).unwrap();
+        let search = runtime
+            .block_on(app.as_ref().unwrap().search_now("劳动合同解除", 5))
+            .unwrap();
+        assert_eq!(search.hits.len(), 1);
+        assert_eq!(
+            app.as_ref()
+                .unwrap()
+                .maintenance_snapshot()
+                .unwrap()
+                .index
+                .pending_items,
+            0
+        );
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn desktop_workspace_remains_usable_beyond_legacy_max_path() {
+        use std::os::windows::ffi::OsStrExt;
+        let directory = tempfile::tempdir().unwrap();
+        let mut workspace = directory.path().join("long-workspace");
+        for i in 0..5 {
+            workspace.push(format!("level-{i}-{}", "a".repeat(60)));
+        }
+        assert!(workspace.as_os_str().encode_wide().count() > 260);
+
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+        let mut app = None;
+        install_workspace(&mut app, &workspace, None).unwrap();
+        let document = directory.path().join("contract.md");
+        fs::write(&document, "第一条 劳动合同解除应当支付经济补偿。\n").unwrap();
+        let imported = import_markdown(app.as_mut().unwrap(), &document, &runtime);
+
+        let mut preferences =
+            crate::preferences::DesktopPreferences::load(&directory.path().join("preferences"))
+                .unwrap();
+        preferences.remember(&workspace).unwrap();
+        drop(app.take());
+        let saved =
+            crate::preferences::DesktopPreferences::load(&directory.path().join("preferences"))
+                .unwrap();
+        let reopened = saved.workspace().unwrap();
+        assert_eq!(reopened, workspace.as_path());
+        install_workspace(&mut app, reopened, None).unwrap();
+        match imported {
+            Ok(_) => {
+                eprintln!("long-path regression: indexed the original workspace");
+                let search = runtime
+                    .block_on(app.as_ref().unwrap().search_now("劳动合同解除", 5))
+                    .unwrap();
+                assert_ne!(search.hits.len(), 0);
+            }
+            Err(error) => {
+                // Some Windows environments support long paths and some do not.
+                // Do not accept general I/O errors or mask an import regression.
+                assert!(error.contains("资料已入库，但索引重建失败"), "{error}");
+                assert!(error.contains("Windows 索引路径可能过长"), "{error}");
+                assert!(error.contains("failed to persist temp file to "), "{error}");
+                assert!(error.contains("(os error 3)") || error.contains("(os error 206)"));
+                assert!(
+                    app.as_ref()
+                        .unwrap()
+                        .maintenance_snapshot()
+                        .unwrap()
+                        .index
+                        .pending_items
+                        > 0
+                );
+                let backup_parent = directory.path().join("backups");
+                let restore_parent = directory.path().join("restore");
+                fs::create_dir_all(&backup_parent).unwrap();
+                fs::create_dir_all(&restore_parent).unwrap();
+                let backup = create_desktop_backup(app.as_ref().unwrap(), &backup_parent).unwrap();
+                assert_eq!(backup.manifest.objects.len(), 1);
+                let mut active_path = Some(workspace.clone());
+                let (restored, _, _, _) = restore_desktop_workspace(
+                    &mut app,
+                    &mut active_path,
+                    &backup.backup_dir,
+                    &restore_parent,
+                    None,
+                    &runtime,
+                )
+                .unwrap();
+                assert_ne!(workspace, restored.root);
+                assert!(workspace.is_dir(), "original workspace is preserved");
+                let search = runtime
+                    .block_on(app.as_ref().unwrap().search_now("劳动合同解除", 5))
+                    .unwrap();
+                assert_ne!(search.hits.len(), 0);
+                eprintln!(
+                    "long-path regression: preserved original documents and queried a short-path restore"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn index_path_diagnostic_does_not_hide_other_errors() {
+        let short = "failed to persist temp file to C:/docs/a.lance: (os error 3)".to_string();
+        let unrelated = format!("failed to read file {}: (os error 3)", "a".repeat(300));
+        let sharing = format!(
+            "failed to persist temp file to C:/{}: (os error 32)",
+            "a".repeat(300)
+        );
+        let long = format!(
+            "failed to persist temp file to C:/{}: (os error 3)",
+            "a".repeat(300)
+        );
+        for message in [short, unrelated, sharing] {
+            assert_eq!(index_rebuild_error(message.clone()), message);
+        }
+        let reported = index_rebuild_error(long.clone());
+        assert!(reported.ends_with(&long));
+        assert_eq!(reported.contains("Windows 索引路径可能过长"), cfg!(windows));
     }
 
     #[test]

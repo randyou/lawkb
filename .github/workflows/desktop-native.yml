@@ -19,6 +19,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
       - uses: Swatinem/rust-cache@v2
       - name: Install Linux desktop prerequisites
         if: runner.os == 'Linux'
@@ -41,6 +44,11 @@ jobs:
             libxcb1-dev \
             libxkbcommon-dev \
             libxkbcommon-x11-dev \
+            mesa-vulkan-drivers \
+            libgl1-mesa-dri \
+            libegl1 \
+            xauth \
+            xvfb \
             pkg-config
       - name: Locate Windows FXC
         if: runner.os == 'Windows'
@@ -69,4 +77,67 @@ jobs:
           "GPUI_FXC_PATH=$fxc" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
           Write-Host "Using GPUI_FXC_PATH=$fxc"
       - name: Build native GPUI desktop
-        run: cargo build -p lawkb-desktop --features gpui-ui
+        run: cargo build --locked -p lawkb-desktop --features gpui-ui
+      - name: Check embedded production-style Windows manifest
+        if: runner.os == 'Windows'
+        run: python tools/check_windows_desktop_manifest.py target/debug/lawkb-desktop.exe --min-stack-reserve-mib 16
+      - name: Check staged Windows desktop long-path manifest
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $staged = Join-Path $env:RUNNER_TEMP "lawkb-staged-$([Guid]::NewGuid().ToString('N'))/lawkb-desktop.exe"
+          python tools/stage_windows_desktop.py target/debug/lawkb-desktop.exe $staged
+          if ($LASTEXITCODE -ne 0) { throw "Windows desktop manifest staging failed" }
+          python tools/check_windows_desktop_manifest.py $staged --require-long-path --min-stack-reserve-mib 16
+      - name: Test desktop logic with native driver features
+        run: cargo test --locked -p lawkb-desktop --features driver
+      - name: Build isolated smoke executables
+        id: smoke-binaries
+        run: |
+          cargo build --locked -p lawkb-cli -p lawkb-worker
+          cargo build --locked -p lawkb-desktop --features driver
+      - name: Check embedded driver Windows manifest
+        if: runner.os == 'Windows'
+        run: python tools/check_windows_desktop_manifest.py target/debug/lawkb-desktop.exe --min-stack-reserve-mib 16
+      - name: Exercise driver navigation on Windows or macOS
+        if: runner.os != 'Linux'
+        run: python tools/smoke_desktop_navigation.py
+      - name: Exercise chat sessions on Windows or macOS
+        if: ${{ !cancelled() && steps.smoke-binaries.outcome == 'success' && runner.os != 'Linux' }}
+        run: python tools/smoke_chat_sessions.py
+      - name: Exercise settings center on Windows or macOS
+        if: ${{ !cancelled() && steps.smoke-binaries.outcome == 'success' && runner.os != 'Linux' }}
+        run: python tools/smoke_settings_center.py
+      - name: Exercise short high-zoom session rail on Windows
+        if: ${{ !cancelled() && steps.smoke-binaries.outcome == 'success' && runner.os == 'Windows' }}
+        run: python tools/smoke_short_session_rail.py
+      - name: Exercise saved note editor viewport on Windows
+        if: ${{ !cancelled() && steps.smoke-binaries.outcome == 'success' && runner.os == 'Windows' }}
+        run: python tools/smoke_note_editor_after_save.py
+      - name: Exercise actual versioned citations on Windows or macOS
+        if: ${{ !cancelled() && steps.smoke-binaries.outcome == 'success' && runner.os != 'Linux' }}
+        run: python tools/smoke_versioned_reader.py --native-uia
+      - name: Exercise Linux driver navigation with a software display
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          export XDG_RUNTIME_DIR="$(mktemp -d)" LIBGL_ALWAYS_SOFTWARE=1
+          xvfb-run -a -s "-screen 0 1280x960x24" python tools/smoke_desktop_navigation.py
+      - name: Exercise actual versioned citations on Linux
+        if: ${{ !cancelled() && steps.smoke-binaries.outcome == 'success' && runner.os == 'Linux' }}
+        shell: bash
+        run: |
+          export XDG_RUNTIME_DIR="$(mktemp -d)" LIBGL_ALWAYS_SOFTWARE=1
+          xvfb-run -a -s "-screen 0 1600x1080x24" python tools/smoke_versioned_reader.py
+      - name: Exercise Linux chat sessions with a software display
+        if: ${{ !cancelled() && steps.smoke-binaries.outcome == 'success' && runner.os == 'Linux' }}
+        shell: bash
+        run: |
+          export XDG_RUNTIME_DIR="$(mktemp -d)" LIBGL_ALWAYS_SOFTWARE=1
+          xvfb-run -a -s "-screen 0 1280x960x24" python tools/smoke_chat_sessions.py
+      - name: Exercise Linux settings center with a software display
+        if: ${{ !cancelled() && steps.smoke-binaries.outcome == 'success' && runner.os == 'Linux' }}
+        shell: bash
+        run: |
+          export XDG_RUNTIME_DIR="$(mktemp -d)" LIBGL_ALWAYS_SOFTWARE=1
+          xvfb-run -a -s "-screen 0 1280x960x24" python tools/smoke_settings_center.py

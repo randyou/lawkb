@@ -4370,6 +4370,32 @@
       "version": "1.19.0"
     },
     {
+      "bom-ref": "pkg:cargo/embed-resource@3.0.12",
+      "licenses": [
+        {
+          "expression": "MIT"
+        }
+      ],
+      "name": "embed-resource",
+      "properties": [
+        {
+          "name": "lawkb:cargo:license-declared",
+          "value": "MIT"
+        },
+        {
+          "name": "lawkb:cargo:workspace-member",
+          "value": "false"
+        },
+        {
+          "name": "lawkb:cargo:source",
+          "value": "registry+https://github.com/rust-lang/crates.io-index"
+        }
+      ],
+      "purl": "pkg:cargo/embed-resource@3.0.12",
+      "type": "library",
+      "version": "3.0.12"
+    },
+    {
       "bom-ref": "pkg:cargo/encoding_rs@0.8.44",
       "licenses": [
         {
@@ -7880,7 +7906,7 @@
       "version": "0.42.1"
     },
     {
-      "bom-ref": "pkg:cargo/lawkb-app@0.1.0",
+      "bom-ref": "pkg:cargo/lawkb-app@0.2.0",
       "licenses": [
         {
           "expression": "MIT"
@@ -7897,12 +7923,12 @@
           "value": "true"
         }
       ],
-      "purl": "pkg:cargo/lawkb-app@0.1.0",
+      "purl": "pkg:cargo/lawkb-app@0.2.0",
       "type": "library",
-      "version": "0.1.0"
+      "version": "0.2.0"
     },
     {
-      "bom-ref": "pkg:cargo/lawkb-cli@0.1.0",
+      "bom-ref": "pkg:cargo/lawkb-cli@0.2.0",
       "licenses": [
         {
           "expression": "MIT"
@@ -7919,12 +7945,12 @@
           "value": "true"
         }
       ],
-      "purl": "pkg:cargo/lawkb-cli@0.1.0",
+      "purl": "pkg:cargo/lawkb-cli@0.2.0",
       "type": "application",
-      "version": "0.1.0"
+      "version": "0.2.0"
     },
     {
-      "bom-ref": "pkg:cargo/lawkb-desktop@0.1.0",
+      "bom-ref": "pkg:cargo/lawkb-desktop@0.2.0",
       "licenses": [
         {
           "expression": "MIT"
@@ -7941,12 +7967,12 @@
           "value": "true"
         }
       ],
-      "purl": "pkg:cargo/lawkb-desktop@0.1.0",
+      "purl": "pkg:cargo/lawkb-desktop@0.2.0",
       "type": "application",
-      "version": "0.1.0"
+      "version": "0.2.0"
     },
     {
-      "bom-ref": "pkg:cargo/lawkb-engine@0.1.0",
+      "bom-ref": "pkg:cargo/lawkb-engine@0.2.0",
       "licenses": [
         {
           "expression": "MIT"
@@ -7963,12 +7989,12 @@
           "value": "true"
         }
       ],
-      "purl": "pkg:cargo/lawkb-engine@0.1.0",
+      "purl": "pkg:cargo/lawkb-engine@0.2.0",
       "type": "library",
-      "version": "0.1.0"
+      "version": "0.2.0"
     },
     {
-      "bom-ref": "pkg:cargo/lawkb-llm@0.1.0",
+      "bom-ref": "pkg:cargo/lawkb-llm@0.2.0",
       "licenses": [
         {
           "expression": "MIT"
@@ -7985,12 +8011,12 @@
           "value": "true"
         }
       ],
-      "purl": "pkg:cargo/lawkb-llm@0.1.0",
+      "purl": "pkg:cargo/lawkb-llm@0.2.0",
       "type": "library",
-      "version": "0.1.0"
+      "version": "0.2.0"
     },
     {
-      "bom-ref": "pkg:cargo/lawkb-worker@0.1.0",
+      "bom-ref": "pkg:cargo/lawkb-worker@0.2.0",
       "licenses": [
         {
           "expression": "MIT"
@@ -8007,9 +8033,9 @@
           "value": "true"
         }
       ],
-      "purl": "pkg:cargo/lawkb-worker@0.1.0",
+      "purl": "pkg:cargo/lawkb-worker@0.2.0",
       "type": "library",
-      "version": "0.1.0"
+      "version": "0.2.0"
     },
     {
       "bom-ref": "pkg:cargo/lazy_static@1.5.1",
@@ -12536,6 +12562,32 @@
       "version": "0.1.21"
     },
     {
+      "bom-ref": "pkg:cargo/serde_spanned@1.1.3",
+      "licenses": [
+        {
+          "expression": "MIT OR Apache-2.0"
+        }
+      ],
+      "name": "serde_spanned",
+      "properties": [
+        {
+          "name": "lawkb:cargo:license-declared",
+          "value": "MIT OR Apache-2.0"
+        },
+        {
+          "name": "lawkb:cargo:workspace-member",
+          "value": "false"
+        },
+        {
+          "name": "lawkb:cargo:source",
+          "value": "registry+https://github.com/rust-lang/crates.io-index"
+        }
+      ],
+      "purl": "pkg:cargo/serde_spanned@1.1.3",
+      "type": "library",
+      "version": "1.1.3"
+    },
+    {
       "bom-ref": "pkg:cargo/serde_urlencoded@0.7.1",
       "licenses": [
         {
@@ -14018,6 +14070,32 @@
       "version": "0.7.20"
     },
     {
+      "bom-ref": "pkg:cargo/toml@1.2.3+spec-1.1.0",
+      "licenses": [
+        {
+          "expression": "MIT OR Apache-2.0"
+        }
+      ],
+      "name": "toml",
+      "properties": [
+        {
+          "name": "lawkb:cargo:license-declared",
+          "value": "MIT OR Apache-2.0"
+        },
+        {
+          "name": "lawkb:cargo:workspace-member",
+          "value": "false"
+        },
+        {
+          "name": "lawkb:cargo:source",
+          "value": "registry+https://github.com/rust-lang/crates.io-index"
+        }
+      ],
+      "purl": "pkg:cargo/toml@1.2.3+spec-1.1.0",
+      "type": "library",
+      "version": "1.2.3+spec-1.1.0"
+    },
+    {
       "bom-ref": "pkg:cargo/toml_datetime@1.1.3+spec-1.1.0",
       "licenses": [
         {
@@ -14094,6 +14172,32 @@
       "purl": "pkg:cargo/toml_parser@1.1.7+spec-1.1.0",
       "type": "library",
       "version": "1.1.7+spec-1.1.0"
+    },
+    {
+      "bom-ref": "pkg:cargo/toml_writer@1.2.0+spec-1.1.0",
+      "licenses": [
+        {
+          "expression": "MIT OR Apache-2.0"
+        }
+      ],
+      "name": "toml_writer",
+      "properties": [
+        {
+          "name": "lawkb:cargo:license-declared",
+          "value": "MIT OR Apache-2.0"
+        },
+        {
+          "name": "lawkb:cargo:workspace-member",
+          "value": "false"
+        },
+        {
+          "name": "lawkb:cargo:source",
+          "value": "registry+https://github.com/rust-lang/crates.io-index"
+        }
+      ],
+      "purl": "pkg:cargo/toml_writer@1.2.0+spec-1.1.0",
+      "type": "library",
+      "version": "1.2.0+spec-1.1.0"
     },
     {
       "bom-ref": "pkg:cargo/tower@0.5.3",
@@ -15004,6 +15108,58 @@
       "purl": "pkg:cargo/version_check@0.9.5",
       "type": "library",
       "version": "0.9.5"
+    },
+    {
+      "bom-ref": "pkg:cargo/vswhom@0.1.0",
+      "licenses": [
+        {
+          "expression": "MIT"
+        }
+      ],
+      "name": "vswhom",
+      "properties": [
+        {
+          "name": "lawkb:cargo:license-declared",
+          "value": "MIT"
+        },
+        {
+          "name": "lawkb:cargo:workspace-member",
+          "value": "false"
+        },
+        {
+          "name": "lawkb:cargo:source",
+          "value": "registry+https://github.com/rust-lang/crates.io-index"
+        }
+      ],
+      "purl": "pkg:cargo/vswhom@0.1.0",
+      "type": "library",
+      "version": "0.1.0"
+    },
+    {
+      "bom-ref": "pkg:cargo/vswhom-sys@0.1.3",
+      "licenses": [
+        {
+          "expression": "MIT"
+        }
+      ],
+      "name": "vswhom-sys",
+      "properties": [
+        {
+          "name": "lawkb:cargo:license-declared",
+          "value": "MIT"
+        },
+        {
+          "name": "lawkb:cargo:workspace-member",
+          "value": "false"
+        },
+        {
+          "name": "lawkb:cargo:source",
+          "value": "registry+https://github.com/rust-lang/crates.io-index"
+        }
+      ],
+      "purl": "pkg:cargo/vswhom-sys@0.1.3",
+      "type": "library",
+      "version": "0.1.3"
     },
     {
       "bom-ref": "pkg:cargo/walkdir@2.5.1",
@@ -16046,6 +16202,32 @@
       "version": "1.0.5"
     },
     {
+      "bom-ref": "pkg:cargo/winreg@0.56.0",
+      "licenses": [
+        {
+          "expression": "MIT"
+        }
+      ],
+      "name": "winreg",
+      "properties": [
+        {
+          "name": "lawkb:cargo:license-declared",
+          "value": "MIT"
+        },
+        {
+          "name": "lawkb:cargo:workspace-member",
+          "value": "false"
+        },
+        {
+          "name": "lawkb:cargo:source",
+          "value": "registry+https://github.com/rust-lang/crates.io-index"
+        }
+      ],
+      "purl": "pkg:cargo/winreg@0.56.0",
+      "type": "library",
+      "version": "0.56.0"
+    },
+    {
       "bom-ref": "pkg:cargo/wit-bindgen@0.57.1",
       "licenses": [
         {
@@ -16881,12 +17063,12 @@
   "dependencies": [
     {
       "dependsOn": [
-        "pkg:cargo/lawkb-app@0.1.0",
-        "pkg:cargo/lawkb-cli@0.1.0",
-        "pkg:cargo/lawkb-desktop@0.1.0",
-        "pkg:cargo/lawkb-engine@0.1.0",
-        "pkg:cargo/lawkb-llm@0.1.0",
-        "pkg:cargo/lawkb-worker@0.1.0"
+        "pkg:cargo/lawkb-app@0.2.0",
+        "pkg:cargo/lawkb-cli@0.2.0",
+        "pkg:cargo/lawkb-desktop@0.2.0",
+        "pkg:cargo/lawkb-engine@0.2.0",
+        "pkg:cargo/lawkb-llm@0.2.0",
+        "pkg:cargo/lawkb-worker@0.2.0"
       ],
       "ref": "lawkb"
     },
@@ -18433,6 +18615,17 @@
     },
     {
       "dependsOn": [
+        "pkg:cargo/cc@1.14.0",
+        "pkg:cargo/memchr@2.8.4",
+        "pkg:cargo/rustc_version@0.4.1",
+        "pkg:cargo/toml@1.2.3+spec-1.1.0",
+        "pkg:cargo/vswhom@0.1.0",
+        "pkg:cargo/winreg@0.56.0"
+      ],
+      "ref": "pkg:cargo/embed-resource@3.0.12"
+    },
+    {
+      "dependsOn": [
         "pkg:cargo/cfg-if@1.0.5",
         "pkg:cargo/core_detect@1.0.0",
         "pkg:cargo/multiversion_no_op@1.0.0",
@@ -19895,9 +20088,9 @@
       "dependsOn": [
         "pkg:cargo/async-trait@0.1.92",
         "pkg:cargo/hex@0.4.3",
-        "pkg:cargo/lawkb-engine@0.1.0",
-        "pkg:cargo/lawkb-llm@0.1.0",
-        "pkg:cargo/lawkb-worker@0.1.0",
+        "pkg:cargo/lawkb-engine@0.2.0",
+        "pkg:cargo/lawkb-llm@0.2.0",
+        "pkg:cargo/lawkb-worker@0.2.0",
         "pkg:cargo/serde@1.0.230",
         "pkg:cargo/serde_json@1.0.157",
         "pkg:cargo/sha2@0.10.9",
@@ -19906,29 +20099,32 @@
         "pkg:cargo/time@0.3.55",
         "pkg:cargo/tokio@1.54.2"
       ],
-      "ref": "pkg:cargo/lawkb-app@0.1.0"
+      "ref": "pkg:cargo/lawkb-app@0.2.0"
     },
     {
       "dependsOn": [
         "pkg:cargo/clap@4.6.10",
-        "pkg:cargo/lawkb-app@0.1.0",
+        "pkg:cargo/lawkb-app@0.2.0",
         "pkg:cargo/serde@1.0.230",
         "pkg:cargo/serde_json@1.0.157",
         "pkg:cargo/tempfile@3.27.0",
         "pkg:cargo/time@0.3.55",
         "pkg:cargo/tokio@1.54.2"
       ],
-      "ref": "pkg:cargo/lawkb-cli@0.1.0"
+      "ref": "pkg:cargo/lawkb-cli@0.2.0"
     },
     {
       "dependsOn": [
+        "pkg:cargo/embed-resource@3.0.12",
         "pkg:cargo/fs2@0.4.3",
-        "pkg:cargo/lawkb-app@0.1.0",
+        "pkg:cargo/lawkb-app@0.2.0",
+        "pkg:cargo/serde@1.0.230",
+        "pkg:cargo/serde_json@1.0.157",
         "pkg:cargo/tempfile@3.27.0",
         "pkg:cargo/time@0.3.55",
         "pkg:cargo/tokio@1.54.2"
       ],
-      "ref": "pkg:cargo/lawkb-desktop@0.1.0"
+      "ref": "pkg:cargo/lawkb-desktop@0.2.0"
     },
     {
       "dependsOn": [
@@ -19945,9 +20141,10 @@
         "pkg:cargo/thiserror@2.0.21",
         "pkg:cargo/time@0.3.55",
         "pkg:cargo/tokio@1.54.2",
+        "pkg:cargo/url@2.5.9",
         "pkg:cargo/uuid@1.29.3"
       ],
-      "ref": "pkg:cargo/lawkb-engine@0.1.0"
+      "ref": "pkg:cargo/lawkb-engine@0.2.0"
     },
     {
       "dependsOn": [
@@ -19963,7 +20160,7 @@
         "pkg:cargo/tokio@1.54.2",
         "pkg:cargo/url@2.5.9"
       ],
-      "ref": "pkg:cargo/lawkb-llm@0.1.0"
+      "ref": "pkg:cargo/lawkb-llm@0.2.0"
     },
     {
       "dependsOn": [
@@ -19980,7 +20177,7 @@
         "pkg:cargo/thiserror@2.0.21",
         "pkg:cargo/zip@9.10.0"
       ],
-      "ref": "pkg:cargo/lawkb-worker@0.1.0"
+      "ref": "pkg:cargo/lawkb-worker@0.2.0"
     },
     {
       "dependsOn": [],
@@ -21300,6 +21497,12 @@
     },
     {
       "dependsOn": [
+        "pkg:cargo/serde_core@1.0.230"
+      ],
+      "ref": "pkg:cargo/serde_spanned@1.1.3"
+    },
+    {
+      "dependsOn": [
         "pkg:cargo/form_urlencoded@1.2.3",
         "pkg:cargo/itoa@1.0.19",
         "pkg:cargo/ryu@1.0.23",
@@ -21700,6 +21903,18 @@
     },
     {
       "dependsOn": [
+        "pkg:cargo/indexmap@2.15.0",
+        "pkg:cargo/serde_core@1.0.230",
+        "pkg:cargo/serde_spanned@1.1.3",
+        "pkg:cargo/toml_datetime@1.1.3+spec-1.1.0",
+        "pkg:cargo/toml_parser@1.1.7+spec-1.1.0",
+        "pkg:cargo/toml_writer@1.2.0+spec-1.1.0",
+        "pkg:cargo/winnow@1.0.5"
+      ],
+      "ref": "pkg:cargo/toml@1.2.3+spec-1.1.0"
+    },
+    {
+      "dependsOn": [
         "pkg:cargo/serde_core@1.0.230"
       ],
       "ref": "pkg:cargo/toml_datetime@1.1.3+spec-1.1.0"
@@ -21718,6 +21933,10 @@
         "pkg:cargo/winnow@1.0.5"
       ],
       "ref": "pkg:cargo/toml_parser@1.1.7+spec-1.1.0"
+    },
+    {
+      "dependsOn": [],
+      "ref": "pkg:cargo/toml_writer@1.2.0+spec-1.1.0"
     },
     {
       "dependsOn": [
@@ -21930,6 +22149,20 @@
     {
       "dependsOn": [],
       "ref": "pkg:cargo/version_check@0.9.5"
+    },
+    {
+      "dependsOn": [
+        "pkg:cargo/cc@1.14.0",
+        "pkg:cargo/libc@0.2.191"
+      ],
+      "ref": "pkg:cargo/vswhom-sys@0.1.3"
+    },
+    {
+      "dependsOn": [
+        "pkg:cargo/libc@0.2.191",
+        "pkg:cargo/vswhom-sys@0.1.3"
+      ],
+      "ref": "pkg:cargo/vswhom@0.1.0"
     },
     {
       "dependsOn": [
@@ -22183,6 +22416,13 @@
         "pkg:cargo/memchr@2.8.4"
       ],
       "ref": "pkg:cargo/winnow@1.0.5"
+    },
+    {
+      "dependsOn": [
+        "pkg:cargo/cfg-if@1.0.5",
+        "pkg:cargo/windows-sys@0.61.2"
+      ],
+      "ref": "pkg:cargo/winreg@0.56.0"
     },
     {
       "dependsOn": [],
@@ -22467,9 +22707,9 @@
           "value": "locked Cargo packages; native runtimes, model packs, and build tools are tracked by release manifests"
         }
       ],
-      "purl": "pkg:github/randyou/lawkb@0.1.0",
+      "purl": "pkg:github/randyou/lawkb@0.2.0",
       "type": "application",
-      "version": "0.1.0"
+      "version": "0.2.0"
     },
     "tools": {
       "components": [
@@ -22488,7 +22728,7 @@
       ]
     }
   },
-  "serialNumber": "urn:uuid:0ac33047-3010-551c-b8d0-176dc8d88d42",
+  "serialNumber": "urn:uuid:957ce264-daa2-5e80-8922-bfa8d5766557",
   "specVersion": "1.5",
   "version": 1
 }

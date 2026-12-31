@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>LawKB · 桌面交互设计稿</title>
+<link rel="icon" href="../../../assets/brand/favicon.ico">
+<link rel="stylesheet" href="prototype.css">
+</head>
+<body>
+<div id="chat" class="screen">
+<nav id="rail" aria-label="会话">
+  <div class="brand bar"><img class="brandLogo" src="../../../assets/brand/logo-compact.svg" alt="LawKB"><button class="flat last" data-i="panel" aria-label="收起会话列表" id="hideRail"></button></div>
+  <button id="newChat" class="primary wide" data-i="plus">新对话<kbd>Ctrl N</kbd></button>
+  <label class="filter"><i data-i="search"></i><input id="find" type="search" aria-label="搜索对话" placeholder="搜索对话"></label>
+  <div id="history" class="scroll"></div>
+  <div class="railFoot">
+   <button id="settingsBtn" aria-keyshortcuts="Control+, Meta+," class="flat wide" data-i="gear">设置<kbd>Ctrl ,</kbd></button>
+  </div>
+</nav>
+<main id="conversation">
+  <header class="bar"><button id="showRail" class="flat" data-i="panel" aria-label="打开会话列表"></button><h1 id="chatTitle"></h1><button id="sourceToggle" class="flat last" data-i="book" aria-controls="sources">法条原文</button></header>
+  <div class="scroll" id="messages" tabindex="0" role="region" aria-label="对话内容">
+   <div class="column" id="timeline"></div>
+  </div>
+  <div class="column dock">
+   <form id="composer">
+    <textarea id="question" rows="2" aria-label="输入法律问题" placeholder="继续追问，或提出新的法律问题…" aria-describedby="keys"></textarea>
+    <div class="row">
+     <span class="context"><i data-i="database"></i>劳动法规</span>
+     <span class="last muted" id="keys">Shift + Enter 换行</span>
+     <button id="send" class="primary" data-i="up" aria-label="发送问题" disabled></button>
+    </div>
+   </form>
+   <p class="fine">设计稿仅含示例数据，请核对法条原文。</p>
+  </div>
+</main>
+<aside id="sources" aria-label="法条原文">
+  <header class="bar"><strong>法条原文</strong><span class="last"></span>
+   <button id="prev" class="flat" data-i="left" aria-label="上一条引用"></button>
+   <span id="page"></span>
+   <button id="next" class="flat" data-i="right" aria-label="下一条引用"></button>
+   <button id="closeSource" data-i="close" class="flat" aria-label="关闭原文"></button>
+  </header>
+  <div class="scroll paper" tabindex="0" role="region" aria-label="条文内容">
+    <div class="cover">
+      <svg viewBox="0 0 160 160" preserveAspectRatio="xMaxYMax meet" aria-hidden="true">
+       <defs>
+        <pattern id="hatch" width="3" height="3" patternUnits="userSpaceOnUse"><path d="M0 3 3 0" stroke="currentColor" stroke-width=".6"/></pattern>
+        <g id="pillar" stroke="currentColor" fill="none" stroke-width=".9">
+          <path d="M-2 0H17V4H-2ZM0 5H15V8H0ZM2 9H13L14 66H1ZM0 67H15V70H0ZM-2 71H17V74H-2Z"/>
+          <path d="M4 10 3 65M6 10 5.8 65M8 10V65M10 10 11 65M12 10 13 65M-1 2H16"/>
+        </g>
+       </defs>
+       <g transform="translate(19 25) rotate(-5 75 80)" fill="none" stroke="currentColor" stroke-width="1">
+        <path d="M0 42 83 0 166 42V45H0ZM10 41 83 5 156 41Z"/>
+        <path d="M20 39 83 9 146 39Z" fill="url(#hatch)"/>
+        <path d="M4 46H162V50H4ZM7 51H159V59H7ZM8 55H158" stroke-dasharray="2 1"/>
+        <path d="M7 60H159M6 62H160M9 64H157M7 139H160V143H7ZM3 144H164V148H3ZM-1 149H168V153H-1ZM-6 154H172V159H-6Z"/>
+        <use href="#pillar" x="12" y="64"/><use href="#pillar" x="37" y="64"/><use href="#pillar" x="62" y="64"/><use href="#pillar" x="87" y="64"/><use href="#pillar" x="112" y="64"/><use href="#pillar" x="137" y="64"/>
+        <path fill="url(#hatch)" d="M29 71h6v58h-6zm25 0h6v58h-6zm25 0h6v58h-6zm25 0h6v58h-6zm25 0h6v58h-6z"/>
+       </g>
+      </svg>
+      <h2>中华人民共和国<br><b>劳动合同法</b></h2><small>2012 年修正</small>
+    </div>
+    <article id="law"></article>
+    <div class="row tools"><button id="copy" data-i="copy">复制条文</button><button data-i="note" id="note">记笔记</button></div>
+    <div id="related"></div>
+  </div>
+</aside>
+</div>
+<div id="settings" hidden>
+ <header class="bar">
+  <div class="backSlot"><button class="flat" id="back" data-i="back" aria-keyshortcuts="Alt+ArrowLeft Meta+[">返回对话</button></div>
+  <h1 id="settingsTitle">设置</h1>
+ </header>
+ <div id="split">
+  <nav id="catalog" aria-label="设置分类">
+   <label class="filter"><i data-i="search"></i><input type="search" id="settingSearch" placeholder="搜索设置" aria-label="按名称或配置键搜索设置" aria-keyshortcuts="Control+F Meta+F"><kbd aria-hidden="true">Ctrl F</kbd></label>
+   <div id="categories"></div>
+   <label id="compactLabel">设置页签<select id="compact"></select></label>
+  </nav>
+  <main id="preferences" aria-labelledby="settingsTitle">
+  <section id="detail" class="scroll" aria-labelledby="heading" tabindex="0">
+   <div class="sheet"><h2 id="heading" tabindex="-1"></h2><p id="intro"></p><div id="fields"></div></div>
+  </section>
+  <footer><div class="row"><button id="reset" class="flat" data-i="undo">还原全部调优预设</button><span id="state" role="status" tabindex="-1" aria-atomic="true"></span><button id="undo" hidden>撤销还原</button><button id="discard" class="last">取消</button><button id="save" class="primary" aria-keyshortcuts="Control+S Meta+S">保存更改</button></div></footer>
+  </main>
+ </div>
+</div>
+<dialog id="memo" aria-labelledby="memoHeading">
+ <form method="dialog"><h2 id="memoHeading">条文笔记</h2><label id="anchor" for="memoText"></label><textarea id="memoText" rows="5"></textarea>
+ <div class="row"><button value="cancel" class="last">取消</button><button class="primary" value="save">保存本次笔记</button></div></form>
+</dialog>
+<dialog id="confirmExit" aria-labelledby="confirmTitle" aria-describedby="confirmHelp"><h2 id="confirmTitle">放弃未保存的更改？</h2><p id="confirmHelp">已保存的调优和已执行的还原会保留。</p><div class="row"><button id="abandon" class="last">放弃更改</button><button id="keep" class="primary">继续编辑</button></div></dialog>
+<div id="status" role="status" aria-atomic="true"></div>
+<script src="prototype.js"></script>
+</body></html>
