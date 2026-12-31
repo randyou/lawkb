@@ -1,6 +1,6 @@
 # LawKB 使用指南
 
-[下载与首次使用](../README.md) · [校验、升级与回滚](release-notes-v0.2.0.md)
+[下载与首次使用](../README.md) · [校验、升级与回滚](release-notes-v0.2.1.md)
 
 ## 桌面工作区
 
@@ -10,16 +10,17 @@
 
 ## CLI 常用操作
 
-以下命令在 CLI 解压目录使用，假设已完成首页的演示。使用真实资料时把演示路径换成自己的目录。
+以下命令在 CLI 解压目录使用，假设已完成首页的演示。将下方路径替换为首页打印的演示目录。备份和恢复请分别选择尚不存在的目录。
 
 ~~~sh
-./bin/lawkb-cli --workspace ../demo index status
-./bin/lawkb-cli --workspace ../demo index verify
-./bin/lawkb-cli --workspace ../demo search "合同样例" --authority all --json
-./bin/lawkb-cli --workspace ../demo search "合同样例" --retrieval lexical-only --explain
-./bin/lawkb-cli --workspace ../demo backup create ../demo-backup
-./bin/lawkb-cli --workspace ../restored backup restore ../demo-backup
-./bin/lawkb-cli --workspace ../restored index rebuild
+demo="/path/to/lawkb-demo"
+./bin/lawkb-cli --workspace "$demo/kb" index status
+./bin/lawkb-cli --workspace "$demo/kb" index verify
+./bin/lawkb-cli --workspace "$demo/kb" search "合同样例" --authority all --json
+./bin/lawkb-cli --workspace "$demo/kb" search "合同样例" --retrieval lexical-only --explain
+./bin/lawkb-cli --workspace "$demo/kb" backup create "$demo/backup"
+./bin/lawkb-cli --workspace "$demo/restored" backup restore "$demo/backup"
+./bin/lawkb-cli --workspace "$demo/restored" index rebuild
 ~~~
 
 恢复目标必须是新的目录。批量导入请先阅读[语料来源与字段映射](china-laws-corpus-import.md)，用 `import-corpus --dry-run` 检查后再导入。使用 `ask --help` 查看生成参数，远端请求需显式授权。反馈问题时请移除个人路径、密钥、真实案情和原始文档。

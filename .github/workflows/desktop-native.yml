@@ -105,6 +105,12 @@ jobs:
       - name: Exercise chat sessions on Windows or macOS
         if: ${{ !cancelled() && steps.smoke-binaries.outcome == 'success' && runner.os != 'Linux' }}
         run: python tools/smoke_chat_sessions.py
+      - name: Check long reader at 200% and restore navigation on Windows
+        if: runner.os == 'Windows'
+        run: |
+          python tools/smoke_reader_zoom.py
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          python tools/smoke_navigation_return.py
       - name: Exercise settings center on Windows or macOS
         if: ${{ !cancelled() && steps.smoke-binaries.outcome == 'success' && runner.os != 'Linux' }}
         run: python tools/smoke_settings_center.py

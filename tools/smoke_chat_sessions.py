@@ -90,11 +90,18 @@ class NativeDriver:
             require(self.child.returncode == 0, f"Driver exited with {self.child.returncode}")
 
 
-def drive(exe, env, script):
-    result = subprocess.run([exe], input=script.encode("utf-8"), env=env,
-                            cwd=exe.parent, capture_output=True, timeout=60)
-    replies = [json.loads(line) for line in result.stdout.splitlines() if line.startswith(b'{"')]
+def drive(exe, env, script, *, timeout=60):
     commands = [line for line in script.splitlines() if line.strip()]
+    try:
+        result = subprocess.run([exe], input=script.encode("utf-8"), env=env,
+                                cwd=exe.parent, capture_output=True, timeout=timeout)
+    except subprocess.TimeoutExpired as error:
+        # Windows may not supply partial pipe output. Never print typed text or paths.
+        completed = sum(line.startswith(b'{"') and line.endswith(b"}")
+                        for line in (error.stdout or b"").splitlines())
+        raise RuntimeError(f"Desktop driver timed out after {timeout}s, "
+                           f"captured replies={completed}/{len(commands)}") from None
+    replies = [json.loads(line) for line in result.stdout.splitlines() if line.startswith(b'{"')]
     for index, reply in enumerate(replies):
         if not reply.get("ok"):
             command = commands[index] if index < len(commands) else "<unknown>"

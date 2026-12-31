@@ -1,10 +1,10 @@
 # 社区版发行策略
 
-## v0.2.0 独立便携包
+## v0.2.x 独立便携包
 
-`unsigned-portable-v1` 适用于 Windows x64 ZIP、macOS arm64 和 Linux x86_64 tar.gz。桌面端与 CLI 各自独立。六包均未签名，未公证。本版不提供安装器、DMG 或 deb。先核对[归档摘要](../release/0.2.0/SHA256SUMS)，再运行包内校验器的 `--mode portable`。校验器会检查产品、来源提交、候选摘要格式、发行决定和文件摘要。它不能认证发布者身份。
+`unsigned-portable-v1` 适用于 Windows x64 ZIP、macOS arm64 和 Linux x86_64 tar.gz。桌面端与 CLI 各自独立。六包均未签名，未公证。本版不提供安装器、DMG 或 deb。先核对[相应版本发布页的 SHA256SUMS](https://github.com/randyou/lawkb/releases)，再运行包内校验器的 `--mode portable`。校验器会检查产品、来源提交、候选摘要格式、发行决定和文件摘要。它不能认证发布者身份。
 
-内部候选仍须按 candidate 模式校验，不得直接上传为正式附件。发行时只更新清单、包内说明和校验器，核对其余文件与原候选逐字节一致。已接受的验证范围限制记录在[发行说明](release-notes-v0.2.0.md)，不代表未执行的测试通过。
+内部候选仍须按 candidate 模式校验，不得直接上传为正式附件。发行时只更新清单、包内说明和校验器，核对其余文件与原候选逐字节一致。已接受的验证范围限制记录在[发行说明](release-notes-v0.2.1.md)，不代表未执行的测试通过。
 
 ## v0.1.x 合包策略
 
