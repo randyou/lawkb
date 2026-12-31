@@ -1,6 +1,6 @@
 # LawKB 使用指南
 
-[下载与首次使用](../README.md) · [校验、升级与回滚](release-notes-v0.2.1.md)
+[下载与首次使用](../README.md) · [校验、升级与回滚](release-notes-v0.2.2.md)
 
 ## 桌面工作区
 

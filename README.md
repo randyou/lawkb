@@ -9,7 +9,11 @@
 
 LawKB is a local-first legal research tool with a desktop app and a standalone CLI. Bring your own documents. Search works offline.
 
-[下载 v0.2.1](https://github.com/randyou/lawkb/releases/tag/v0.2.1) · [升级与回滚](docs/release-notes-v0.2.1.md) · [使用与开发](docs/usage.md) · [反馈问题](https://github.com/randyou/lawkb/issues)
+[下载 v0.2.2](https://github.com/randyou/lawkb/releases/tag/v0.2.2) · [升级与回滚](docs/release-notes-v0.2.2.md) · [使用与开发](docs/usage.md) · [反馈问题](https://github.com/randyou/lawkb/issues)
+
+![LawKB 桌面主界面显示合同归档问题和四条可打开原文的本地引用](assets/screenshots/desktop-main.png)
+
+*Windows 桌面端实拍。图中《合同档案管理办法（示例）》为虚构资料。*
 
 ## 选择一个包
 
@@ -17,11 +21,11 @@ LawKB is a local-first legal research tool with a desktop app and a standalone C
 
 | 平台 | 桌面端 | CLI |
 | --- | --- | --- |
-| Windows x64 | [desktop](https://github.com/randyou/lawkb/releases/download/v0.2.1/lawkb-desktop-v0.2.1-windows-x86_64.zip) | [cli](https://github.com/randyou/lawkb/releases/download/v0.2.1/lawkb-cli-v0.2.1-windows-x86_64.zip) |
-| macOS · Apple Silicon | [desktop](https://github.com/randyou/lawkb/releases/download/v0.2.1/lawkb-desktop-v0.2.1-macos-arm64.tar.gz) | [cli](https://github.com/randyou/lawkb/releases/download/v0.2.1/lawkb-cli-v0.2.1-macos-arm64.tar.gz) |
-| Linux x86_64 | [desktop](https://github.com/randyou/lawkb/releases/download/v0.2.1/lawkb-desktop-v0.2.1-linux-x86_64.tar.gz) | [cli](https://github.com/randyou/lawkb/releases/download/v0.2.1/lawkb-cli-v0.2.1-linux-x86_64.tar.gz) |
+| Windows x64 | [desktop](https://github.com/randyou/lawkb/releases/download/v0.2.2/lawkb-desktop-v0.2.2-windows-x86_64.zip) | [cli](https://github.com/randyou/lawkb/releases/download/v0.2.2/lawkb-cli-v0.2.2-windows-x86_64.zip) |
+| macOS · Apple Silicon | [desktop](https://github.com/randyou/lawkb/releases/download/v0.2.2/lawkb-desktop-v0.2.2-macos-arm64.tar.gz) | [cli](https://github.com/randyou/lawkb/releases/download/v0.2.2/lawkb-cli-v0.2.2-macos-arm64.tar.gz) |
+| Linux x86_64 | [desktop](https://github.com/randyou/lawkb/releases/download/v0.2.2/lawkb-desktop-v0.2.2-linux-x86_64.tar.gz) | [cli](https://github.com/randyou/lawkb/releases/download/v0.2.2/lawkb-cli-v0.2.2-linux-x86_64.tar.gz) |
 
-请同时下载 [SHA256SUMS](https://github.com/randyou/lawkb/releases/download/v0.2.1/SHA256SUMS)，在解压前核对摘要。社区便携包未签名，macOS 未公证。只从项目发布页获取文件，遵守系统及组织的安全策略。不要将新旧版本或两个产品解压到同一目录。
+请同时下载 [SHA256SUMS](https://github.com/randyou/lawkb/releases/download/v0.2.2/SHA256SUMS)，在解压前核对摘要。社区便携包未签名，macOS 未公证。只从项目发布页获取文件，遵守系统及组织的安全策略。不要将新旧版本或两个产品解压到同一目录。
 
 ## 第一次使用桌面端
 
@@ -74,7 +78,7 @@ LawKB is a local-first legal research tool with a desktop app and a standalone C
 - 发行包不包含法规库或生成式大模型。支持 UTF-8 文本、Markdown、DOCX、HTML 和有文字层的 PDF。扫描件需先自行 OCR。
 - 本地检索不需要生成服务。可在 **模型与生成** 中配置服务。授权远程生成前，请确认允许将问题和证据片段发送到所选服务。
 - 资料的完整性、时效和适用范围取决于导入内容。使用前请核对官方原文和生效日期。检索与生成结果仅供研究参考。
-- [已知限制和平台验证范围](docs/release-notes-v0.2.1.md#已知限制)包含读屏、输入法与离线安装的验证情况。
+- [已知限制和平台验证范围](docs/release-notes-v0.2.2.md#已知限制)包含读屏、输入法与离线安装的验证情况。
 
 ## 开发与许可
 

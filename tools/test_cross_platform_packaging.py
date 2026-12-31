@@ -135,6 +135,33 @@ class CrossPlatformPackagingTests(unittest.TestCase):
             ["cargo","build","-p","lawkb-worker","--features","fastembed-embeddings"],
         ])
 
+    @mock.patch("package_release.subprocess.run")
+    def test_windows_release_codegen_for_split_products(self, run):
+        key = "CARGO_PROFILE_RELEASE_CODEGEN_UNITS"
+        for platform, profile, override, expected in (
+            ("windows", "release", None, "1"),
+            ("windows", "release", "8", "8"),
+            ("windows", "debug", None, None),
+            ("linux", "release", None, None),
+            ("macos", "release", None, None),
+        ):
+            for product in ("desktop", "cli"):
+                with self.subTest(platform=platform, profile=profile, product=product, override=override):
+                    run.reset_mock()
+                    env = {"CARGO_TARGET_DIR": "target", "GPUI_FXC_PATH": "fxc.exe"}
+                    if override is not None:
+                        env[key] = override
+                    args = SimpleNamespace(
+                        product=product, profile=profile, platform=platform,
+                        candidate=profile == "release", embedding_pack=Path("pack"),
+                    )
+                    package_release.build_binaries(Path("repo"), args, env)
+                    self.assertEqual(env.get(key), override)
+                    self.assertEqual(run.call_count, 2)
+                    for call in run.call_args_list:
+                        self.assertEqual(call.kwargs["env"].get(key), expected)
+                        self.assertEqual(call.kwargs["env"]["CARGO_TARGET_DIR"], "target")
+
     def test_internal_candidate_is_pinned_and_cannot_pass_release(self):
         with tempfile.TemporaryDirectory() as raw:
             root = Path(raw)

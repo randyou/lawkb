@@ -174,6 +174,11 @@ def check_windows_fxc(env: dict[str, str]) -> None:
 
 
 def build_binaries(repo: Path, args: argparse.Namespace, env: dict[str, str]) -> None:
+    # Windows release packages use the measured single-unit profile. Keep
+    # explicit Cargo overrides for paired builds and leave other targets alone.
+    if args.profile == "release" and detect_platform(args.platform) == "windows":
+        env = env.copy()
+        env.setdefault("CARGO_PROFILE_RELEASE_CODEGEN_UNITS", "1")
     release_flag = ["--release"] if args.profile == "release" else []
     if getattr(args, "candidate", False):
         release_flag.extend(["--locked", "--target-dir", env["CARGO_TARGET_DIR"]])

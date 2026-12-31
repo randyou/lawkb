@@ -1,4 +1,4 @@
-> 以下为开发阶段的构建记录。v0.2.1 正式便携包请参阅[发行说明](release-notes-v0.2.1.md)及[分包策略](community-release-policy.md)。
+> 以下为开发阶段的构建记录。v0.2.2 正式便携包请参阅[发行说明](release-notes-v0.2.2.md)及[分包策略](community-release-policy.md)。
 
 # 分产品便携开发构建（v0.2.0 M5）
 

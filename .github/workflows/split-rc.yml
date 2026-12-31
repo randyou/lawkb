@@ -1,7 +1,7 @@
 name: Verify split portable editions
 on:
   push:
-    branches: [release/v0.2.1]
+    branches: [release/v0.2.2]
     paths:
       - .github/workflows/split-rc.yml
       - Cargo.toml
@@ -10,7 +10,7 @@ on:
       - tools/package_release.py
       - tools/promote_portable.py
       - tools/verify_release_package.py
-      - docs/release-notes-v0.2.1.md
+      - docs/release-notes-v0.2.2.md
 permissions:
   contents: read
 jobs:
@@ -115,13 +115,13 @@ jobs:
           platform, arch = os.environ['PLATFORM'], os.environ['ARCH']
           shared = None
           for product in ('cli', 'desktop'):
-              name = f'lawkb-{product}-v0.2.1-{platform}-{arch}'
+              name = f'lawkb-{product}-v0.2.2-{platform}-{arch}'
               archive = Path('dist') / (name + '.' + os.environ['EXT'])
               checksum = digest(archive)
               assert checksum == Path(str(archive)+'.sha256').read_text().split()[0]
               root = Path('dist') / name
               promote(archive, checksum, os.environ['SOURCE_SHA'], Path('portable'),
-                      Path('docs/release-notes-v0.2.1.md'))
+                      Path('docs/release-notes-v0.2.2.md'))
               worker = 'bin/lawkb-worker' + ('.exe' if platform == 'windows' else '')
               files = {x:digest(root/x) for x in (worker, 'models/embedding/model.onnx',
                                                     'models/embedding/tokenizer.json', 'bin/'+os.environ['LIBRARY'])}
@@ -134,16 +134,16 @@ jobs:
       - name: Retain cli edition for three days
         uses: actions/upload-artifact@v4
         with:
-          name: lawkb-cli-v0.2.1-${{ matrix.platform }}-${{ matrix.arch }}
-          path: portable/lawkb-cli-v0.2.1-${{ matrix.platform }}-${{ matrix.arch }}.${{ matrix.ext }}
+          name: lawkb-cli-v0.2.2-${{ matrix.platform }}-${{ matrix.arch }}
+          path: portable/lawkb-cli-v0.2.2-${{ matrix.platform }}-${{ matrix.arch }}.${{ matrix.ext }}
           retention-days: 3
           compression-level: 0
           if-no-files-found: error
       - name: Retain desktop edition for three days
         uses: actions/upload-artifact@v4
         with:
-          name: lawkb-desktop-v0.2.1-${{ matrix.platform }}-${{ matrix.arch }}
-          path: portable/lawkb-desktop-v0.2.1-${{ matrix.platform }}-${{ matrix.arch }}.${{ matrix.ext }}
+          name: lawkb-desktop-v0.2.2-${{ matrix.platform }}-${{ matrix.arch }}
+          path: portable/lawkb-desktop-v0.2.2-${{ matrix.platform }}-${{ matrix.arch }}.${{ matrix.ext }}
           retention-days: 3
           compression-level: 0
           if-no-files-found: error
