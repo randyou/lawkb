@@ -1,0 +1,117 @@
+name: Unix release size
+on:
+  push:
+    branches: [ci/v022-unix-size]
+permissions:
+  contents: read
+jobs:
+  portable:
+    if: github.repository == 'randyou/lawkb'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {runner: ubuntu-latest, platform: linux, arch: x86_64, lib: libonnxruntime.so, ext: tar.gz}
+          - {runner: macos-latest, platform: macos, arch: arm64, lib: libonnxruntime.dylib, ext: tar.gz}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 240
+    env:
+      SOURCE_SHA: ${{ github.sha }}
+      EXT: ${{ matrix.ext }}
+      PLATFORM: ${{ matrix.platform }}
+      ARCH: ${{ matrix.arch }}
+      LIBRARY: ${{ matrix.lib }}
+      PYTHONDONTWRITEBYTECODE: '1'
+      CARGO_BUILD_JOBS: '3'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.SOURCE_SHA }}
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - uses: dtolnay/rust-toolchain@stable
+      - if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends clang libasound2-dev libclang-dev libegl1 libfontconfig-dev libfreetype-dev libgl1-mesa-dri libvulkan-dev libvulkan1 libwayland-dev libx11-xcb-dev libxcb-randr0-dev libxcb-shape0-dev libxcb-shm0-dev libxcb-xfixes0-dev libxcb-xkb-dev libxcb1-dev libxkbcommon-dev libxkbcommon-x11-dev mesa-vulkan-drivers pkg-config xauth xvfb
+          pkg-config --modversion fontconfig freetype2 xkbcommon
+      - name: Verify native platform and fetch locked inputs
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$SOURCE_SHA"
+          test "$(uname -m)" = "$ARCH"
+          cargo fetch --locked
+          python tools/generate_sbom.py --check
+          # GPUI locates its sibling through a second Cargo graph in build.rs.
+          python - <<'PY'
+          import json, os, subprocess
+          from pathlib import Path
+          cmd = ['cargo', 'metadata', '--format-version', '1']
+          graph = json.loads(subprocess.check_output(cmd + ['--locked', '--offline', '--features', 'lawkb-desktop/gpui-ui,lawkb-worker/fastembed-embeddings']))
+          if os.environ['PLATFORM'] != 'macos':
+              raise SystemExit(0)
+          apple, = [Path(p['manifest_path']).parent for p in graph['packages']
+                    if p['name'] == 'gpui_platform_apple' and p['version'] == '0.3.0']
+          subprocess.run(cmd, cwd=apple, check=True, stdout=subprocess.DEVNULL)
+          subprocess.run(cmd + ['--offline'], cwd=apple, check=True, stdout=subprocess.DEVNULL)
+          PY
+          python "tools/prepare_${PLATFORM}_release_resources.py" --output-root .tmp/resources --cache-dir .tmp/resource-cache
+      - name: Build and verify independent portable archives
+        shell: bash
+        env:
+          CARGO_NET_OFFLINE: 'true'
+        run: |
+          set -euo pipefail
+          for product in cli desktop; do
+            python tools/package_release.py --candidate --product "$product" --embedding-pack .tmp/resources/embedding-pack --onnx-runtime-lib ".tmp/resources/onnxruntime/$LIBRARY"
+          done
+          python - <<'PY'
+          import hashlib, json, os, sys
+          from pathlib import Path
+          sys.path.insert(0, 'tools')
+          from promote_portable import promote
+          shared = None
+          for product in ('cli', 'desktop'):
+              archive, = Path('dist').glob(f'lawkb-{product}-*.tar.gz')
+              def digest(p):
+                  with p.open('rb') as stream:
+                      return hashlib.file_digest(stream, 'sha256').hexdigest()
+              checksum = digest(archive)
+              assert checksum == Path(str(archive)+'.sha256').read_text().split()[0]
+              promote(archive, checksum, os.environ['SOURCE_SHA'], Path('portable'),
+                      Path('docs/release-notes-v0.2.1.md'))
+              root = archive.parent / archive.name.removesuffix('.tar.gz')
+              files = [digest(root / f) for f in ('bin/lawkb-worker', 'models/embedding/model.onnx',
+                       'models/embedding/tokenizer.json', 'bin/'+os.environ['LIBRARY'])]
+              assert shared is None or shared == files
+              shared = files
+              size = (root / 'bin' / ('lawkb-' + product)).stat().st_size
+              worker = (root / 'bin/lawkb-worker').stat().st_size
+              package = (Path('portable') / archive.name).stat().st_size
+              print(f'::notice title={product}::raw={size} worker={worker} archive={package}')
+          PY
+      - name: Exercise packaged CLI with bundled BGE and worker
+        shell: bash
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          from pathlib import Path
+          from tempfile import TemporaryDirectory
+          import json, subprocess
+          exe, = Path('dist').glob('lawkb-cli-*/bin/lawkb-cli')
+          with TemporaryDirectory() as temp:
+              root = Path(temp)
+              sample = root/'example.txt'
+              sample.write_text('合同样例用于检索演示。',encoding='utf8')
+              def call(*args):
+                  return subprocess.check_output([exe.resolve(), '--workspace', root/'kb', *args],cwd=root,timeout=120)
+              call('init')
+              call('import',sample,'--kind','regulation','--external-version-id','demo-v1','--status','effective','--effective-from','2026-01-01')
+              call('index','rebuild')
+              assert b'bge-small-zh-v1.5' in call('index','status')
+              hits = json.loads(call('search','合同样例','--json'))
+              assert hits['evidence_status']=='sufficient' and hits['hits']
+          PY
