@@ -1,9 +1,16 @@
-name: Split portable RC verification
+name: Verify split portable editions
 on:
   push:
-    branches: [ci/lawkb-v020-d7856e4]
+    branches: [release/v0.2.1]
     paths:
       - .github/workflows/split-rc.yml
+      - Cargo.toml
+      - Cargo.lock
+      - crates/**
+      - tools/package_release.py
+      - tools/promote_portable.py
+      - tools/verify_release_package.py
+      - docs/release-notes-v0.2.1.md
 permissions:
   contents: read
 jobs:
@@ -13,11 +20,14 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {runner: ubuntu-latest, platform: linux, arch: x86_64, lib: libonnxruntime.so}
+          - {runner: ubuntu-latest, platform: linux, arch: x86_64, lib: libonnxruntime.so, ext: tar.gz}
+          - {runner: macos-latest, platform: macos, arch: arm64, lib: libonnxruntime.dylib, ext: tar.gz}
+          - {runner: windows-latest, platform: windows, arch: x86_64, lib: onnxruntime.dll, ext: zip}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 150
     env:
-      SOURCE_SHA: 95eef62e5e11e064b1b6670f90e1437d9b1cbe02
+      SOURCE_SHA: ${{ github.sha }}
+      EXT: ${{ matrix.ext }}
       PLATFORM: ${{ matrix.platform }}
       ARCH: ${{ matrix.arch }}
       LIBRARY: ${{ matrix.lib }}
@@ -32,6 +42,32 @@ jobs:
         with:
           python-version: '3.13'
       - uses: dtolnay/rust-toolchain@stable
+      - name: Locate Windows FXC
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $candidates = @()
+          $command = Get-Command fxc.exe -ErrorAction SilentlyContinue
+          if ($command) {
+            $candidates += $command.Source
+          }
+          foreach ($root in @(
+            "${env:ProgramFiles(x86)}\Windows Kits\10\bin",
+            "$env:ProgramFiles\Windows Kits\10\bin"
+          )) {
+            if (Test-Path $root) {
+              $candidates += Get-ChildItem $root -Filter fxc.exe -Recurse -ErrorAction SilentlyContinue |
+                Where-Object { $_.Directory.Name -ieq "x64" } |
+                Sort-Object FullName -Descending |
+                Select-Object -First 1 -ExpandProperty FullName
+            }
+          }
+          $fxc = $candidates | Where-Object { $_ -and (Test-Path $_) } | Select-Object -First 1
+          if (-not $fxc) {
+            throw "Microsoft fxc.exe (x64) was not found in PATH or the Windows SDK. DXC is not runtime-compatible with GPUI's D3D11 shaders."
+          }
+          "GPUI_FXC_PATH=$fxc" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          Write-Host "Using GPUI_FXC_PATH=$fxc"
       - if: runner.os == 'Linux'
         run: |
           sudo apt-get update
@@ -69,7 +105,9 @@ jobs:
             python tools/package_release.py --candidate --product "$product" --embedding-pack .tmp/resources/embedding-pack --onnx-runtime-lib ".tmp/resources/onnxruntime/$LIBRARY"
           done
           python - <<'PY'
-          import hashlib, json, os, subprocess, sys, tarfile
+          import hashlib, json, os, subprocess, sys
+          sys.path.insert(0, 'tools')
+          from promote_portable import promote
           from pathlib import Path
           def digest(p):
               with p.open('rb') as stream:
@@ -77,43 +115,35 @@ jobs:
           platform, arch = os.environ['PLATFORM'], os.environ['ARCH']
           shared = None
           for product in ('cli', 'desktop'):
-              name = f'lawkb-{product}-v0.2.0-{platform}-{arch}'
-              archive = Path('dist') / (name + '.tar.gz')
+              name = f'lawkb-{product}-v0.2.1-{platform}-{arch}'
+              archive = Path('dist') / (name + '.' + os.environ['EXT'])
               checksum = digest(archive)
               assert checksum == Path(str(archive)+'.sha256').read_text().split()[0]
-              dest = Path('.tmp/check') / product
-              with tarfile.open(archive) as source:
-                  assert all(m.isfile() and m.name.startswith(name + '/') for m in source)
-                  source.extractall(dest, filter='data')
-              root = dest / name
-              meta = json.loads((root/'release-manifest.json').read_bytes())['package']
-              assert meta['source_commit'] == os.environ['SOURCE_SHA'] and meta['product'] == product
-              subprocess.run([sys.executable, 'verify-package.py', '.', '--mode', 'candidate'], cwd=root, check=True)
-              files = {x:digest(root/x) for x in ('bin/lawkb-worker', 'models/embedding/model.onnx', 'bin/'+os.environ['LIBRARY'])}
+              root = Path('dist') / name
+              promote(archive, checksum, os.environ['SOURCE_SHA'], Path('portable'),
+                      Path('docs/release-notes-v0.2.1.md'))
+              worker = 'bin/lawkb-worker' + ('.exe' if platform == 'windows' else '')
+              files = {x:digest(root/x) for x in (worker, 'models/embedding/model.onnx',
+                                                    'models/embedding/tokenizer.json', 'bin/'+os.environ['LIBRARY'])}
               assert files['models/embedding/model.onnx'] == '1294ea4b6331115a353d81f96b85e8c8d7fdcc284453d5b2fab5b016230aad38'
               assert shared is None or files == shared
               shared = files
               print(name, checksum, files)
           PY
 
-      - name: Retain cli candidate for three days
+      - name: Retain cli edition for three days
         uses: actions/upload-artifact@v4
         with:
-          name: lawkb-cli-v0.2.0-${{ matrix.platform }}-${{ matrix.arch }}-95eef62
-          path: |
-            dist/lawkb-cli-v0.2.0-${{ matrix.platform }}-${{ matrix.arch }}.tar.gz
-            dist/lawkb-cli-v0.2.0-${{ matrix.platform }}-${{ matrix.arch }}.tar.gz.sha256
+          name: lawkb-cli-v0.2.1-${{ matrix.platform }}-${{ matrix.arch }}
+          path: portable/lawkb-cli-v0.2.1-${{ matrix.platform }}-${{ matrix.arch }}.${{ matrix.ext }}
           retention-days: 3
           compression-level: 0
           if-no-files-found: error
-
-      - name: Retain desktop candidate for three days
+      - name: Retain desktop edition for three days
         uses: actions/upload-artifact@v4
         with:
-          name: lawkb-desktop-v0.2.0-${{ matrix.platform }}-${{ matrix.arch }}-95eef62
-          path: |
-            dist/lawkb-desktop-v0.2.0-${{ matrix.platform }}-${{ matrix.arch }}.tar.gz
-            dist/lawkb-desktop-v0.2.0-${{ matrix.platform }}-${{ matrix.arch }}.tar.gz.sha256
+          name: lawkb-desktop-v0.2.1-${{ matrix.platform }}-${{ matrix.arch }}
+          path: portable/lawkb-desktop-v0.2.1-${{ matrix.platform }}-${{ matrix.arch }}.${{ matrix.ext }}
           retention-days: 3
           compression-level: 0
           if-no-files-found: error
