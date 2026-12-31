@@ -10,7 +10,7 @@ on:
         type: string
   push:
     branches: [feature/linux-official-package]
-    tags: ["v*"]
+    tags: ["v0.1.*"]
 
 permissions:
   contents: read
