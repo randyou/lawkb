@@ -7906,7 +7906,7 @@
       "version": "0.42.1"
     },
     {
-      "bom-ref": "pkg:cargo/lawkb-app@0.2.1",
+      "bom-ref": "pkg:cargo/lawkb-app@0.2.2",
       "licenses": [
         {
           "expression": "MIT"
@@ -7923,12 +7923,12 @@
           "value": "true"
         }
       ],
-      "purl": "pkg:cargo/lawkb-app@0.2.1",
+      "purl": "pkg:cargo/lawkb-app@0.2.2",
       "type": "library",
-      "version": "0.2.1"
+      "version": "0.2.2"
     },
     {
-      "bom-ref": "pkg:cargo/lawkb-cli@0.2.1",
+      "bom-ref": "pkg:cargo/lawkb-cli@0.2.2",
       "licenses": [
         {
           "expression": "MIT"
@@ -7945,12 +7945,12 @@
           "value": "true"
         }
       ],
-      "purl": "pkg:cargo/lawkb-cli@0.2.1",
+      "purl": "pkg:cargo/lawkb-cli@0.2.2",
       "type": "application",
-      "version": "0.2.1"
+      "version": "0.2.2"
     },
     {
-      "bom-ref": "pkg:cargo/lawkb-desktop@0.2.1",
+      "bom-ref": "pkg:cargo/lawkb-desktop@0.2.2",
       "licenses": [
         {
           "expression": "MIT"
@@ -7967,12 +7967,12 @@
           "value": "true"
         }
       ],
-      "purl": "pkg:cargo/lawkb-desktop@0.2.1",
+      "purl": "pkg:cargo/lawkb-desktop@0.2.2",
       "type": "application",
-      "version": "0.2.1"
+      "version": "0.2.2"
     },
     {
-      "bom-ref": "pkg:cargo/lawkb-engine@0.2.1",
+      "bom-ref": "pkg:cargo/lawkb-engine@0.2.2",
       "licenses": [
         {
           "expression": "MIT"
@@ -7989,12 +7989,12 @@
           "value": "true"
         }
       ],
-      "purl": "pkg:cargo/lawkb-engine@0.2.1",
+      "purl": "pkg:cargo/lawkb-engine@0.2.2",
       "type": "library",
-      "version": "0.2.1"
+      "version": "0.2.2"
     },
     {
-      "bom-ref": "pkg:cargo/lawkb-llm@0.2.1",
+      "bom-ref": "pkg:cargo/lawkb-llm@0.2.2",
       "licenses": [
         {
           "expression": "MIT"
@@ -8011,12 +8011,12 @@
           "value": "true"
         }
       ],
-      "purl": "pkg:cargo/lawkb-llm@0.2.1",
+      "purl": "pkg:cargo/lawkb-llm@0.2.2",
       "type": "library",
-      "version": "0.2.1"
+      "version": "0.2.2"
     },
     {
-      "bom-ref": "pkg:cargo/lawkb-worker@0.2.1",
+      "bom-ref": "pkg:cargo/lawkb-worker@0.2.2",
       "licenses": [
         {
           "expression": "MIT"
@@ -8033,9 +8033,9 @@
           "value": "true"
         }
       ],
-      "purl": "pkg:cargo/lawkb-worker@0.2.1",
+      "purl": "pkg:cargo/lawkb-worker@0.2.2",
       "type": "library",
-      "version": "0.2.1"
+      "version": "0.2.2"
     },
     {
       "bom-ref": "pkg:cargo/lazy_static@1.5.1",
@@ -17063,12 +17063,12 @@
   "dependencies": [
     {
       "dependsOn": [
-        "pkg:cargo/lawkb-app@0.2.1",
-        "pkg:cargo/lawkb-cli@0.2.1",
-        "pkg:cargo/lawkb-desktop@0.2.1",
-        "pkg:cargo/lawkb-engine@0.2.1",
-        "pkg:cargo/lawkb-llm@0.2.1",
-        "pkg:cargo/lawkb-worker@0.2.1"
+        "pkg:cargo/lawkb-app@0.2.2",
+        "pkg:cargo/lawkb-cli@0.2.2",
+        "pkg:cargo/lawkb-desktop@0.2.2",
+        "pkg:cargo/lawkb-engine@0.2.2",
+        "pkg:cargo/lawkb-llm@0.2.2",
+        "pkg:cargo/lawkb-worker@0.2.2"
       ],
       "ref": "lawkb"
     },
@@ -20088,9 +20088,9 @@
       "dependsOn": [
         "pkg:cargo/async-trait@0.1.92",
         "pkg:cargo/hex@0.4.3",
-        "pkg:cargo/lawkb-engine@0.2.1",
-        "pkg:cargo/lawkb-llm@0.2.1",
-        "pkg:cargo/lawkb-worker@0.2.1",
+        "pkg:cargo/lawkb-engine@0.2.2",
+        "pkg:cargo/lawkb-llm@0.2.2",
+        "pkg:cargo/lawkb-worker@0.2.2",
         "pkg:cargo/serde@1.0.230",
         "pkg:cargo/serde_json@1.0.157",
         "pkg:cargo/sha2@0.10.9",
@@ -20099,32 +20099,32 @@
         "pkg:cargo/time@0.3.55",
         "pkg:cargo/tokio@1.54.2"
       ],
-      "ref": "pkg:cargo/lawkb-app@0.2.1"
+      "ref": "pkg:cargo/lawkb-app@0.2.2"
     },
     {
       "dependsOn": [
         "pkg:cargo/clap@4.6.10",
-        "pkg:cargo/lawkb-app@0.2.1",
+        "pkg:cargo/lawkb-app@0.2.2",
         "pkg:cargo/serde@1.0.230",
         "pkg:cargo/serde_json@1.0.157",
         "pkg:cargo/tempfile@3.27.0",
         "pkg:cargo/time@0.3.55",
         "pkg:cargo/tokio@1.54.2"
       ],
-      "ref": "pkg:cargo/lawkb-cli@0.2.1"
+      "ref": "pkg:cargo/lawkb-cli@0.2.2"
     },
     {
       "dependsOn": [
         "pkg:cargo/embed-resource@3.0.12",
         "pkg:cargo/fs2@0.4.3",
-        "pkg:cargo/lawkb-app@0.2.1",
+        "pkg:cargo/lawkb-app@0.2.2",
         "pkg:cargo/serde@1.0.230",
         "pkg:cargo/serde_json@1.0.157",
         "pkg:cargo/tempfile@3.27.0",
         "pkg:cargo/time@0.3.55",
         "pkg:cargo/tokio@1.54.2"
       ],
-      "ref": "pkg:cargo/lawkb-desktop@0.2.1"
+      "ref": "pkg:cargo/lawkb-desktop@0.2.2"
     },
     {
       "dependsOn": [
@@ -20144,7 +20144,7 @@
         "pkg:cargo/url@2.5.9",
         "pkg:cargo/uuid@1.29.3"
       ],
-      "ref": "pkg:cargo/lawkb-engine@0.2.1"
+      "ref": "pkg:cargo/lawkb-engine@0.2.2"
     },
     {
       "dependsOn": [
@@ -20160,7 +20160,7 @@
         "pkg:cargo/tokio@1.54.2",
         "pkg:cargo/url@2.5.9"
       ],
-      "ref": "pkg:cargo/lawkb-llm@0.2.1"
+      "ref": "pkg:cargo/lawkb-llm@0.2.2"
     },
     {
       "dependsOn": [
@@ -20177,7 +20177,7 @@
         "pkg:cargo/thiserror@2.0.21",
         "pkg:cargo/zip@9.10.0"
       ],
-      "ref": "pkg:cargo/lawkb-worker@0.2.1"
+      "ref": "pkg:cargo/lawkb-worker@0.2.2"
     },
     {
       "dependsOn": [],
@@ -22707,9 +22707,9 @@
           "value": "locked Cargo packages; native runtimes, model packs, and build tools are tracked by release manifests"
         }
       ],
-      "purl": "pkg:github/randyou/lawkb@0.2.1",
+      "purl": "pkg:github/randyou/lawkb@0.2.2",
       "type": "application",
-      "version": "0.2.1"
+      "version": "0.2.2"
     },
     "tools": {
       "components": [
@@ -22728,7 +22728,7 @@
       ]
     }
   },
-  "serialNumber": "urn:uuid:c8f1bf25-750c-513e-a2e3-2d1aff73f5a0",
+  "serialNumber": "urn:uuid:c7579d44-3e71-5c63-9ab4-472c3a8c4f23",
   "specVersion": "1.5",
   "version": 1
 }
