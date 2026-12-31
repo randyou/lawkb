@@ -34,17 +34,40 @@ LawKB is a local-first legal research tool with a desktop app and a standalone C
 
 ## 用命令行试一次
 
-在解压后的 CLI 目录运行。以下命令使用合成资料，请为演示选择空目录。
+在解压后的 CLI 目录选择一组命令。每次运行都会创建新的临时演示目录，下面的资料仅用于检索演示。请把正式资料保存在持久工作区。
 
-~~~sh
-echo "合同样例用于检索演示。" > ../sample.txt
-./bin/lawkb-cli --workspace ../demo init
-./bin/lawkb-cli --workspace ../demo import ../sample.txt --kind regulation --external-version-id demo-v1 --status effective --effective-from 2026-01-01
-./bin/lawkb-cli --workspace ../demo index rebuild
-./bin/lawkb-cli --workspace ../demo search "合同样例" --explain
+**Windows PowerShell**
+
+~~~powershell
+& {
+    $ErrorActionPreference = 'Stop'
+    $demo = Join-Path ([IO.Path]::GetTempPath()) ("lawkb-" + [guid]::NewGuid())
+    New-Item -ItemType Directory -Path $demo | Out-Null
+    Write-Output $demo
+    Set-Content -LiteralPath "$demo/sample.txt" -Encoding utf8 -Value '合同样例用于检索演示。'
+    ./bin/lawkb-cli.exe --workspace "$demo/kb" init
+    ./bin/lawkb-cli.exe --workspace "$demo/kb" import "$demo/sample.txt" --kind regulation --external-version-id demo-v1 --status effective --effective-from 2026-01-01
+    ./bin/lawkb-cli.exe --workspace "$demo/kb" index rebuild
+    ./bin/lawkb-cli.exe --workspace "$demo/kb" search "合同样例" --explain
+}
 ~~~
 
-Windows PowerShell 请先用 `Set-Content -Encoding utf8 ../sample.txt '合同样例用于检索演示。'` 代替第一行。完整示例见[使用指南](docs/usage.md)。
+**macOS / Linux**
+
+~~~sh
+(
+    set -eu
+    demo=$(mktemp -d)
+    echo "$demo"
+    echo "合同样例用于检索演示。" > "$demo/sample.txt"
+    ./bin/lawkb-cli --workspace "$demo/kb" init
+    ./bin/lawkb-cli --workspace "$demo/kb" import "$demo/sample.txt" --kind regulation --external-version-id demo-v1 --status effective --effective-from 2026-01-01
+    ./bin/lawkb-cli --workspace "$demo/kb" index rebuild
+    ./bin/lawkb-cli --workspace "$demo/kb" search "合同样例" --explain
+)
+~~~
+
+首行输出为演示目录，请记下该路径。继续查看[索引、备份与恢复示例](docs/usage.md)。
 
 ## 数据、模型与边界
 
