@@ -3,6 +3,7 @@
 ## v0.2.2 体积优化
 
 - [x] README 增加 Windows 主界面实拍，核对图像和引用路径。使用合成资料。
+- [x] 对照现有 Windows 发行参数，验证 CLI、桌面与 Worker 的独立构建和显式覆盖。见[同机测试](https://github.com/randyou/lawkb/actions/runs/52977895858)。
 - [ ] 核验三端独立便携包、桌面与核心测试及公开下载摘要。
 
 ## v0.2.1 一工作日维护版
