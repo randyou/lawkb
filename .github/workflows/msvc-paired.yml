@@ -1,0 +1,214 @@
+name: Windows paired release comparison
+on:
+  push:
+    branches: [ci/v022-msvc-paired]
+permissions:
+  contents: read
+jobs:
+  size:
+    if: github.repository == 'randyou/lawkb'
+    runs-on: windows-latest
+    timeout-minutes: 355
+    env:
+      CARGO_BUILD_JOBS: '3'
+      PYTHONDONTWRITEBYTECODE: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Locate Windows FXC
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $candidates = @()
+          $command = Get-Command fxc.exe -ErrorAction SilentlyContinue
+          if ($command) {
+            $candidates += $command.Source
+          }
+          foreach ($root in @(
+            "${env:ProgramFiles(x86)}\Windows Kits\10\bin",
+            "$env:ProgramFiles\Windows Kits\10\bin"
+          )) {
+            if (Test-Path $root) {
+              $candidates += Get-ChildItem $root -Filter fxc.exe -Recurse -ErrorAction SilentlyContinue |
+                Where-Object { $_.Directory.Name -ieq "x64" } |
+                Sort-Object FullName -Descending |
+                Select-Object -First 1 -ExpandProperty FullName
+            }
+          }
+          $fxc = $candidates | Where-Object { $_ -and (Test-Path $_) } | Select-Object -First 1
+          if (-not $fxc) {
+            throw "Microsoft fxc.exe (x64) was not found in PATH or the Windows SDK. DXC is not runtime-compatible with GPUI's D3D11 shaders."
+          }
+          "GPUI_FXC_PATH=$fxc" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          Write-Host "Using GPUI_FXC_PATH=$fxc"
+      - name: Verify toolchain and dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+          rustc -vV
+          rustc -vV | grep -q 'host: x86_64-pc-windows-msvc'
+          echo "::notice title=Toolchain::$(rustc -V)"
+          cargo fetch --locked
+          python tools/generate_sbom.py --check
+          python tools/prepare_windows_release_resources.py --output-root .tmp/resources --cache-dir .tmp/resource-cache
+      - name: Build s8 on this runner
+        shell: bash
+        env:
+          CARGO_NET_OFFLINE: 'true'
+          CARGO_PROFILE_RELEASE_CODEGEN_UNITS: '8'
+          CARGO_PROFILE_RELEASE_OPT_LEVEL: 's'
+        run: |
+          set -euo pipefail
+          for product in cli desktop; do
+            python tools/package_release.py --candidate --product "$product" --embedding-pack .tmp/resources/embedding-pack --onnx-runtime-lib .tmp/resources/onnxruntime/onnxruntime.dll
+          done
+          python tools/check_windows_desktop_manifest.py dist/lawkb-desktop-*/bin/lawkb-desktop.exe --require-long-path --min-stack-reserve-mib 16
+          python - <<'PY'
+          import hashlib, json, os, zipfile
+          from pathlib import Path
+          label = 's' + os.environ['CARGO_PROFILE_RELEASE_CODEGEN_UNITS']
+          worker = None
+          for product in ('cli', 'desktop'):
+              archive, = Path('dist').glob('lawkb-' + product + '-*-windows-x86_64.zip')
+              with zipfile.ZipFile(archive) as z:
+                  root = archive.stem + '/'
+                  pkg = json.loads(z.read(root + 'release-manifest.json'))['package']
+                  assert pkg['source_commit'] == os.environ['GITHUB_SHA'] and pkg['product'] == product
+                  info = z.getinfo(root + 'bin/lawkb-' + product + '.exe')
+                  data = z.read(root + 'bin/lawkb-worker.exe')
+                  digest = hashlib.sha256(data).hexdigest()
+                  assert worker is None or worker == digest
+                  worker = digest
+                  print(f"::notice title={label}-{product}::raw={info.file_size} archive={archive.stat().st_size} worker={len(data)}")
+          source = Path('dist').resolve()
+          dest = Path('.tmp', label).resolve()
+          assert source.parent == Path.cwd() and dest.parent == Path.cwd()/'.tmp' and not dest.exists()
+          source.rename(dest)
+          PY
+          cargo clean --release --target-dir target
+      - name: Build s1 on this runner
+        shell: bash
+        env:
+          CARGO_NET_OFFLINE: 'true'
+          CARGO_PROFILE_RELEASE_CODEGEN_UNITS: '1'
+          CARGO_PROFILE_RELEASE_OPT_LEVEL: 's'
+        run: |
+          set -euo pipefail
+          for product in cli desktop; do
+            python tools/package_release.py --candidate --product "$product" --embedding-pack .tmp/resources/embedding-pack --onnx-runtime-lib .tmp/resources/onnxruntime/onnxruntime.dll
+          done
+          python tools/check_windows_desktop_manifest.py dist/lawkb-desktop-*/bin/lawkb-desktop.exe --require-long-path --min-stack-reserve-mib 16
+          python - <<'PY'
+          import hashlib, json, os, zipfile
+          from pathlib import Path
+          label = 's' + os.environ['CARGO_PROFILE_RELEASE_CODEGEN_UNITS']
+          worker = None
+          for product in ('cli', 'desktop'):
+              archive, = Path('dist').glob('lawkb-' + product + '-*-windows-x86_64.zip')
+              with zipfile.ZipFile(archive) as z:
+                  root = archive.stem + '/'
+                  pkg = json.loads(z.read(root + 'release-manifest.json'))['package']
+                  assert pkg['source_commit'] == os.environ['GITHUB_SHA'] and pkg['product'] == product
+                  info = z.getinfo(root + 'bin/lawkb-' + product + '.exe')
+                  data = z.read(root + 'bin/lawkb-worker.exe')
+                  digest = hashlib.sha256(data).hexdigest()
+                  assert worker is None or worker == digest
+                  worker = digest
+                  print(f"::notice title={label}-{product}::raw={info.file_size} archive={archive.stat().st_size} worker={len(data)}")
+          source = Path('dist').resolve()
+          dest = Path('.tmp', label).resolve()
+          assert source.parent == Path.cwd() and dest.parent == Path.cwd()/'.tmp' and not dest.exists()
+          source.rename(dest)
+          PY
+      - name: Cross-read both indexes and alternate 40 CLI pairs per mode
+        shell: bash
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import json
+          import os
+          import statistics
+          import subprocess
+          from pathlib import Path
+          from tempfile import TemporaryDirectory
+          from time import perf_counter
+
+          labels = ("s8", "s1")
+          paths = {}
+          for label in labels:
+              exe, = Path(".tmp", label).glob("lawkb-cli-*/bin/lawkb-cli.exe")
+              paths[label] = exe.resolve()
+          assert paths["s8"].stat().st_size != paths["s1"].stat().st_size
+          modes = ("startup", "hybrid", "lexical")
+          samples = {k: {label: [] for label in labels} for k in modes}
+          ref = {}
+          with TemporaryDirectory() as tmp:
+              root = Path(tmp)
+              env = {k: os.environ[k] for k in ("SYSTEMROOT", "WINDIR", "COMSPEC")}
+              env.update(PATH=str(Path(env["SYSTEMROOT"]) / "System32"), HF_HUB_OFFLINE="1", TRANSFORMERS_OFFLINE="1")
+              for key in ("HOME", "USERPROFILE", "LOCALAPPDATA", "APPDATA", "TEMP", "TMP"):
+                  (root / key).mkdir()
+                  env[key] = str(root / key)
+
+              def invoke(label, *args, bad=False):
+                  start = perf_counter()
+                  p = subprocess.run([paths[label], "--workspace", root/"kb", *args],
+                                     cwd=root, env=env, capture_output=True, timeout=120)
+                  ms = (perf_counter() - start) * 1000
+                  if bad:
+                      assert p.returncode == 1 and b"pdf" in p.stderr.lower(), (label, p.returncode)
+                  else:
+                      assert p.returncode == 0, (label, p.returncode, p.stderr[:200])
+                  return p.stdout, ms
+
+              invoke("s8", "init")
+              pdf = root / "truncated.pdf"
+              pdf.write_bytes(b"%PDF-1.4\ntruncated\n")
+              for label in labels:
+                  invoke(label, "import", pdf, "--kind", "regulation", "--external-version-id", label,
+                         "--status", "effective", bad=True)
+              sample = root / "example.txt"
+              sample.write_text("合同样例用于检索演示。", encoding="utf8")
+              invoke("s1", "import", sample, "--kind", "regulation", "--external-version-id", "demo-v1",
+                     "--status", "effective", "--effective-from", "2026-01-01")
+
+              def measure(label, mode):
+                  if mode == "startup":
+                      output, ms = invoke(label, "--version")
+                      assert b"lawkb" in output.lower()
+                      return ms
+                  flags = ["--retrieval", "lexical-only"] if mode == "lexical" else []
+                  output, ms = invoke(label, "search", "合同样例", "--as-of", "2026-12-19", "--json", *flags)
+                  data = json.loads(output)
+                  assert "合同样例" in data["hits"][0]["excerpt"]
+                  if mode == "hybrid":
+                      assert data["evidence_status"] == "sufficient"
+                  result = (data["evidence_status"], [h["block_id"] for h in data["hits"]])
+                  assert ref.setdefault(mode, result) == result
+                  return ms
+
+              for builder in labels:
+                  invoke(builder, "index", "rebuild")
+                  for label in labels:
+                      invoke(label, "index", "verify")
+                      assert b"bge-small-zh-v1.5" in invoke(label, "index", "status")[0]
+                      for mode in modes:
+                          measure(label, mode)
+                  for i in range(20):
+                      for mode in modes:
+                          for label in (labels if i % 2 == 0 else labels[::-1]):
+                              samples[mode][label].append(round(measure(label, mode), 3))
+
+          for mode, pair in samples.items():
+              for label, values in pair.items():
+                  assert len(values) == 40
+                  print(f"::notice title={label}-{mode}::p50={statistics.median(values):.3f} p95={sorted(values)[37]:.3f}")
+              changes = [100*(b/a-1) for a,b in zip(pair["s8"], pair["s1"])]
+              print(f"::notice title=delta-{mode}::paired={statistics.median(changes):.2f} first8={statistics.median(changes[::2]):.2f} first1={statistics.median(changes[1::2]):.2f}")
+          Path(".tmp/paired-times.json").write_text(json.dumps(samples), encoding="utf8")
+          PY
