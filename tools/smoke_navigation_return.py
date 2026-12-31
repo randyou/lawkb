@@ -14,6 +14,7 @@ def smoke(binaries, root):
     env["GPUI_KIT_DRIVER_SIZE"] = "1280x600"
     draft = "长段落草稿仅用于本地界面测试。" * 140
     field = "id:tuning-evidence-cjk_overlap-strong_min_bigrams"
+    # Bound the whole sequence, including typing the full long draft on hosted runners.
     rows = drive(exe, env, setup + f"""click label:返回对话
 click label:输入法律问题
 type {query}
@@ -73,7 +74,7 @@ click "label:新对话 2"
 wait 250
 find label:输入法律问题
 quit
-""")
+""", timeout=240)
     require(len(rows) == 14 and all(len(row) == 1 for row in rows), "Missing return controls")
     (before, top, deep, appearance, back, search, cleared, workspace, returned, typed,
      first, resumed, restored, other) = (row[0] for row in rows)
