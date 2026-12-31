@@ -1,0 +1,161 @@
+name: Windows release profiles
+on:
+  push:
+    branches: [ci/v022-msvc-profiles]
+permissions:
+  contents: read
+jobs:
+  size:
+    if: github.repository == 'randyou/lawkb'
+    name: MSVC ${{ matrix.profile }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {profile: s8, opt: 's', units: '8'}
+          - {profile: z8, opt: 'z', units: '8'}
+          - {profile: s1, opt: 's', units: '1'}
+    runs-on: windows-latest
+    timeout-minutes: 260
+    env:
+      CARGO_BUILD_JOBS: '3'
+      CARGO_PROFILE_RELEASE_OPT_LEVEL: ${{ matrix.opt }}
+      CARGO_PROFILE_RELEASE_CODEGEN_UNITS: ${{ matrix.units }}
+      PYTHONDONTWRITEBYTECODE: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Locate Windows FXC
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $candidates = @()
+          $command = Get-Command fxc.exe -ErrorAction SilentlyContinue
+          if ($command) {
+            $candidates += $command.Source
+          }
+          foreach ($root in @(
+            "${env:ProgramFiles(x86)}\Windows Kits\10\bin",
+            "$env:ProgramFiles\Windows Kits\10\bin"
+          )) {
+            if (Test-Path $root) {
+              $candidates += Get-ChildItem $root -Filter fxc.exe -Recurse -ErrorAction SilentlyContinue |
+                Where-Object { $_.Directory.Name -ieq "x64" } |
+                Sort-Object FullName -Descending |
+                Select-Object -First 1 -ExpandProperty FullName
+            }
+          }
+          $fxc = $candidates | Where-Object { $_ -and (Test-Path $_) } | Select-Object -First 1
+          if (-not $fxc) {
+            throw "Microsoft fxc.exe (x64) was not found in PATH or the Windows SDK. DXC is not runtime-compatible with GPUI's D3D11 shaders."
+          }
+          "GPUI_FXC_PATH=$fxc" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          Write-Host "Using GPUI_FXC_PATH=$fxc"
+      - name: Verify toolchain and dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "::notice title=Profile::opt=$CARGO_PROFILE_RELEASE_OPT_LEVEL units=$CARGO_PROFILE_RELEASE_CODEGEN_UNITS"
+          rustc -vV
+          rustc -vV | grep -q 'host: x86_64-pc-windows-msvc'
+          echo "::notice title=Toolchain::$(rustc -V)"
+          cargo fetch --locked
+          python tools/generate_sbom.py --check
+          python tools/prepare_windows_release_resources.py --output-root .tmp/resources --cache-dir .tmp/resource-cache
+      - name: Build release products and check native resources
+        shell: bash
+        env:
+          CARGO_NET_OFFLINE: 'true'
+        run: |
+          set -euo pipefail
+          for product in cli desktop; do
+            python tools/package_release.py --candidate --product "$product" --embedding-pack .tmp/resources/embedding-pack --onnx-runtime-lib .tmp/resources/onnxruntime/onnxruntime.dll
+          done
+          python tools/check_windows_desktop_manifest.py dist/lawkb-desktop-*/bin/lawkb-desktop.exe --require-long-path --min-stack-reserve-mib 16
+      - name: Measure EXEs against published Windows v0.2.1
+        shell: bash
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          from pathlib import Path
+          import hashlib, json, os, zipfile
+          baseline = {'cli': 298189312, 'desktop': 327190528, 'worker': 5381632}
+          shared = None
+          sizes = {}
+          for product in ('cli', 'desktop'):
+              archive, = Path('dist').glob(f'lawkb-{product}-*-windows-x86_64.zip')
+              with zipfile.ZipFile(archive) as z:
+                  pkg = json.loads(z.read(archive.stem+'/release-manifest.json'))['package']
+                  assert pkg['source_commit'] == os.environ['GITHUB_SHA'] and pkg['product'] == product
+                  for item in (product, 'worker'):
+                      meta = z.getinfo(f'{archive.stem}/bin/lawkb-{item}.exe')
+                      sizes[item] = meta.file_size
+                      if item == product:
+                          print(f'::notice title=package-{product}::bytes={archive.stat().st_size}')
+                      print(f'::notice title={item}::raw={meta.file_size} zipped={meta.compress_size} previous={baseline[item]}')
+                  worker = hashlib.sha256(z.read(archive.stem+'/bin/lawkb-worker.exe')).hexdigest()
+                  assert shared is None or worker == shared
+                  shared = worker
+          assert all(sizes[k] < baseline[k] for k in ('cli','desktop'))
+          PY
+      - name: Check invalid PDF rejection and measure new CLI processes
+        shell: bash
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          from pathlib import Path
+          from tempfile import TemporaryDirectory
+          from statistics import median
+          from time import perf_counter
+          import json, os, subprocess
+
+          exe, = Path('dist').glob('lawkb-cli-*/bin/lawkb-cli.exe')
+          exe = exe.resolve()
+          with TemporaryDirectory() as temp:
+              root = Path(temp)
+              env = dict(os.environ, HF_HUB_OFFLINE='1', TRANSFORMERS_OFFLINE='1')
+              def call(*args, reject=False):
+                  cmd = [exe, '--workspace', root/'kb', *args]
+                  p = subprocess.run(cmd, cwd=root, env=env, capture_output=True, timeout=120)
+                  if reject:
+                      assert p.returncode == 1 and b'pdf' in p.stderr.lower(), (p.returncode, p.stderr[:300])
+                  else:
+                      assert p.returncode == 0, p.stderr[:300]
+                  return p.stdout
+              call('init')
+              bad = root/'broken.pdf'
+              bad.write_bytes(b'%PDF-1.4\ntruncated\n')
+              call('import', bad, '--kind', 'regulation', '--external-version-id', 'bad', '--status', 'effective', reject=True)
+              sample = root/'example.txt'
+              sample.write_text('合同样例用于检索演示。', encoding='utf8')
+              call('import', sample, '--kind', 'regulation', '--external-version-id', 'demo-v1',
+                   '--status', 'effective', '--effective-from', '2026-01-01')
+              call('index', 'rebuild')
+              call('index', 'verify')
+              assert b'bge-small-zh-v1.5' in call('index', 'status')
+              timings = {'startup': [], 'hybrid': [], 'lexical': []}
+              for i in range(21):
+                  for mode, args in [('startup', ['--version']), ('hybrid', []), ('lexical', ['--retrieval', 'lexical-only'])]:
+                      start = perf_counter()
+                      if mode == 'startup':
+                          out = call(*args)
+                      else:
+                          out = call('search', '合同样例', '--as-of', '2026-12-19', '--json', *args)
+                      ms = 1000 * (perf_counter() - start)
+                      if mode == 'startup':
+                          assert b'lawkb' in out.lower()
+                      else:
+                          data = json.loads(out)
+                          assert '合同样例' in data['hits'][0]['excerpt']
+                          if mode == 'hybrid':
+                              assert data['evidence_status'] == 'sufficient'
+                      if i:
+                          timings[mode].append(ms)
+              for mode, values in timings.items():
+                  print(f'::notice title={mode}::median_ms={median(values):.1f} p95_ms={sorted(values)[18]:.1f}')
+          PY
