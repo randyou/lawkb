@@ -134,7 +134,7 @@ def verify_package(
     mode: str = "development",
     require_signed: bool = False,
 ) -> tuple[dict[str, Any], list[str], list[str]]:
-    if mode not in {"development", "candidate", "community", "release"}:
+    if mode not in {"development", "candidate", "portable", "community", "release"}:
         fail(f"unsupported mode: {mode}")
     if not package_dir.exists() or package_dir.is_symlink() or not package_dir.is_dir():
         fail(f"package directory does not exist or is a symlink: {package_dir}")
@@ -156,15 +156,15 @@ def verify_package(
     if product not in {"bundle", "cli", "desktop"}:
         fail("manifest package.product must be bundle, cli or desktop")
     split = product != "bundle"
-    if mode == "candidate":
-        if not split or package.get("distribution_channel") != "candidate-split":
-            fail("candidate mode requires a split candidate")
+    if mode in {"candidate", "portable"}:
+        if not split or package.get("distribution_channel") != f"{mode}-split":
+            fail(f"{mode} mode requires a split {mode}")
         commit = package.get("source_commit")
         if not isinstance(commit, str) or not re.fullmatch(r"[0-9a-f]{40}", commit):
-            fail("candidate requires a source commit")
+            fail(f"{mode} requires a source commit")
         expected_name = f"lawkb-{product}-v{package.get('version')}-{package.get('platform')}"
         if package.get("name") != expected_name or package.get("profile") != "release":
-            fail("candidate product, version or release profile mismatch")
+            fail(f"{mode} product, version or release profile mismatch")
     elif package.get("distribution_channel") == "candidate-split":
         fail("internal candidate requires candidate mode")
     elif split and (mode != "development" or package.get("distribution_channel") != "development-split"):
@@ -580,6 +580,32 @@ def verify_package(
             else:
                 warnings.append(message)
 
+    if mode == "portable":
+        if (
+            package.get("distribution_policy") != "unsigned-portable-v1"
+            or signed or notarized or signature_status != "unsigned"
+            or package.get("artifact_signing") != "none"
+            or not re.fullmatch(r"[0-9a-f]{64}", str(package.get("candidate_sha256", "")))
+        ):
+            fail("portable policy or candidate provenance mismatch")
+        required = {
+            f"{platform_name}-code-signing", "offline-release-acceptance",
+            "production-embedding-model-pack", "split-product-candidate-acceptance",
+        }
+        if not required.issubset(seen_unresolved) or any(
+            item["blocking_release"] or item["status"] not in {"resolved", "excluded"}
+            or not nonempty(item.get("reason"))
+            or (item["id"] in required and item["status"] != "resolved")
+            for item in unresolved
+        ):
+            fail("portable distribution requires explicit release decisions")
+        inventory = manifest.get("portable_sha256")
+        if not isinstance(inventory, dict) or set(inventory) != package_files - {"release-manifest.json"}:
+            fail("portable file inventory mismatch")
+        for name, expected in inventory.items():
+            if sha256_file(root / name) != expected:
+                fail(f"portable digest mismatch: {name}")
+
     if mode == "candidate" and not any(
         item["id"] == "split-product-candidate-acceptance"
         and item["status"] == "pending" and item["blocking_release"]
@@ -605,7 +631,7 @@ def main() -> int:
     parser.add_argument("package_dir", type=Path)
     parser.add_argument(
         "--mode",
-        choices=("development", "candidate", "community", "release"),
+        choices=("development", "candidate", "portable", "community", "release"),
         default="development",
     )
     parser.add_argument("--require-signed", action="store_true")

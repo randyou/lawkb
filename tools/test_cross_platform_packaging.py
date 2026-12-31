@@ -163,7 +163,7 @@ class CrossPlatformPackagingTests(unittest.TestCase):
                 manifest = package / "release-manifest.json"
                 data = json.loads(manifest.read_bytes())
                 self.assertEqual(data["package"]["source_commit"], "a" * 40)
-                for mode in ("development", "community", "release"):
+                for mode in ("development", "portable", "community", "release"):
                     with self.assertRaises(VerificationError):
                         verify_package(package, mode=mode)
                 for key, bad in (("source_commit", "unknown"), ("profile", "debug"),
@@ -172,6 +172,30 @@ class CrossPlatformPackagingTests(unittest.TestCase):
                     manifest.write_text(json.dumps(altered), encoding="utf8")
                     with self.assertRaises(VerificationError):
                         verify_package(package, mode="candidate")
+                import hashlib
+
+                portable = json.loads(json.dumps(data))
+                portable["package"].update(distribution_channel="portable-split",
+                                           distribution_policy="unsigned-portable-v1",
+                                           candidate_sha256="b" * 64)
+                portable["portable_sha256"] = {
+                    path.relative_to(package).as_posix(): hashlib.sha256(path.read_bytes()).hexdigest()
+                    for path in package.rglob("*") if path.is_file() and path != manifest
+                }
+                manifest.write_text(json.dumps(portable), encoding="utf8")
+                with self.assertRaisesRegex(VerificationError, "release decisions"):
+                    verify_package(package, mode="portable")
+                for item in portable["unresolved_release_inputs"]:
+                    if item["blocking_release"] or item["status"] == "pending":
+                        item.update(status="resolved", blocking_release=False, reason="test decision")
+                manifest.write_text(json.dumps(portable), encoding="utf8")
+                verify_package(package, mode="portable")
+                with self.assertRaises(VerificationError):
+                    verify_package(package, mode="release")
+                portable["portable_sha256"]["README.md"] = "0" * 64
+                manifest.write_text(json.dumps(portable), encoding="utf8")
+                with self.assertRaisesRegex(VerificationError, "digest mismatch"):
+                    verify_package(package, mode="portable")
                 data["unresolved_release_inputs"] = []
                 manifest.write_text(json.dumps(data), encoding="utf8")
                 with self.assertRaisesRegex(VerificationError, "pending release gate"):
