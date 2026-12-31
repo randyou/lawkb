@@ -11,6 +11,10 @@ LawKB is a local-first legal research tool with a desktop app and a standalone C
 
 [下载 v0.2.1](https://github.com/randyou/lawkb/releases/tag/v0.2.1) · [升级与回滚](docs/release-notes-v0.2.1.md) · [使用与开发](docs/usage.md) · [反馈问题](https://github.com/randyou/lawkb/issues)
 
+![LawKB 桌面主界面显示合同归档问题和四条可打开原文的本地引用](assets/screenshots/desktop-main.png)
+
+*Windows 桌面端实拍。图中《合同档案管理办法（示例）》为虚构资料。*
+
 ## 选择一个包
 
 日常查阅和做笔记选 **桌面端**。批量导入、脚本和结构化输出选 **CLI**。每个包都包含独立的解析进程、BGE 嵌入模型和 ONNX Runtime，只需下载所用的产品。
