@@ -14,7 +14,6 @@ jobs:
       matrix:
         include:
           - {runner: ubuntu-latest, platform: linux, arch: x86_64, lib: libonnxruntime.so}
-          - {runner: macos-latest, platform: macos, arch: arm64, lib: libonnxruntime.dylib}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 150
     env:
@@ -33,6 +32,11 @@ jobs:
         with:
           python-version: '3.13'
       - uses: dtolnay/rust-toolchain@stable
+      - if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends clang libasound2-dev libclang-dev libegl1 libfontconfig-dev libfreetype-dev libgl1-mesa-dri libvulkan-dev libvulkan1 libwayland-dev libx11-xcb-dev libxcb-randr0-dev libxcb-shape0-dev libxcb-shm0-dev libxcb-xfixes0-dev libxcb-xkb-dev libxcb1-dev libxkbcommon-dev libxkbcommon-x11-dev mesa-vulkan-drivers pkg-config xauth xvfb
+          pkg-config --modversion fontconfig freetype2 xkbcommon
       - name: Verify native platform and fetch locked inputs
         shell: bash
         run: |
